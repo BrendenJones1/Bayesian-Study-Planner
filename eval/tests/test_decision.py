@@ -148,6 +148,9 @@ def test_criterion_3_solve_dp_rejects_a_budget_that_is_not_whole_hours_or_stress
         solve_dp(P3, S3, 0.4, -1)
     with pytest.raises(TypeError):
         solve_dp(P3, S3, 0.4, 2.5)
+    for solve in (solve_dp, solve_greedy, compare):
+        with pytest.raises(TypeError, match="not True"):  # a bool is an int in Python; it is not a budget
+            solve(P3, S3, 0.4, True)
     with pytest.raises(ValueError, match="0..10"):
         solve_dp(P3, S3[:6], 0.4, 12)
 
@@ -371,8 +374,10 @@ def test_criterion_9_apply_bounds_uses_the_graded_weight_so_a_partly_graded_cour
 def test_criterion_9_reasons_carry_no_causal_wording_and_percent_inputs_are_refused():
     for bound in apply_bounds([LOCKED, UNREACHABLE]):
         assert "you will" not in bound.reason.lower()  # CLAUDE.md rule 6
-    with pytest.raises(ValueError, match="fractions"):
-        apply_bounds([{"score": 90, "graded_weight": 0.3, "target": 60}])
+    # a percent in any one field is refused, even when the other two are fractions
+    for percent in ({"score": 90}, {"graded_weight": 70}, {"target": 60}, {"score": -0.1}):
+        with pytest.raises(ValueError, match="fractions"):
+            apply_bounds([{**LOCKED, **percent}])
 
 
 def test_criterion_9_bounds_come_before_any_inference_the_module_imports_only_the_standard_library():
@@ -467,5 +472,12 @@ def test_criterion_10_format_eu_table_names_courses_by_position_when_no_names_ar
     text = format_eu_table([[0.5] * 6, [0.5] * 6], FLAT_S, 0.4, (0, 0))
     assert sum(line.startswith("course 1") for line in text.splitlines()) == 6
     assert sum(line.startswith("course 2") for line in text.splitlines()) == 6
-    with pytest.raises(ValueError):
-        format_eu_table([[0.5] * 6, [0.5] * 6], FLAT_S, 0.4, (0,))  # one chosen action per course
+
+
+def test_criterion_10_format_eu_table_refuses_a_chosen_plan_that_is_not_one_action_per_course():
+    p = [[0.5] * 6, [0.5] * 6]
+    for hours in ((0,), (0, 0, 0), (6, 0), (0, -1)):  # too few, too many, above 5 h, below 0 h
+        with pytest.raises(ValueError, match="one action from"):
+            format_eu_table(p, FLAT_S, 0.4, hours)
+    with pytest.raises(ValueError, match="0..10"):  # the plan's total needs its own stress value
+        format_eu_table(p, FLAT_S[:6], 0.4, (5, 5))

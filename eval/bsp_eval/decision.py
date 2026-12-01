@@ -1,4 +1,4 @@
-"""Decision layer of the v3 design (docs/overview-v3.md, "Decision layer (outside the networks)").
+"""Decision layer of the v3 design (docs/design-v3.md, "Decision layer"; docs/overview-v3.md).
 
 It sits outside the Bayesian networks and never imports pgmpy. The networks supply two sets of
 numbers and this module only does arithmetic on them:
@@ -31,7 +31,8 @@ must agree on p and s, so the two pipelines break a tie the same way, and sums t
 on paper but differ in the last floating-point bit are still ties. Among tied plans the one
 with fewer total hours wins. Among tied plans with the same total, the hours go to the earlier
 course: the plan that is lexicographically largest when read in course order wins, e.g. (1, 0)
-beats (0, 1) and (2, 0, 0) beats (1, 1, 0).
+beats (0, 1) and (2, 0, 0) beats (1, 1, 0). Course order is the order of the rows of ``p``:
+callers sort the courses by exam date, then by course code, before calling.
 
 Stress never changes P(grade) (invariant 5e): ``s`` only enters through ``lam * s[h]``.
 """
@@ -83,6 +84,8 @@ def _check(p: Sequence[Sequence[float]], s: Sequence[float], top: int) -> None:
 def _budget(p: Sequence[Sequence[float]], s: Sequence[float], H: int,
             fixed: Sequence[bool] | None) -> tuple[int, Sequence[bool]]:
     """The largest total the plan can use, min(H, 5 * courses not fixed), and fixed with its default filled in."""
+    if isinstance(H, bool):  # True is an int in Python and would pass as 1 hour
+        raise TypeError(f"H must be a whole number of hours, not {H!r}")
     if index(H) < 0:  # index() also rejects a fractional H: the caller floors free time to whole hours
         raise ValueError(f"H must be a whole number of hours >= 0; got {H}")
     fixed = [False] * len(p) if fixed is None else fixed
@@ -95,6 +98,9 @@ def _budget(p: Sequence[Sequence[float]], s: Sequence[float], H: int,
 
 def plan_eu(p: Sequence[Sequence[float]], s: Sequence[float], lam: float, hours: Sequence[int]) -> float:
     """EU of a plan: the sum of p[c][h_c], added in course order, minus lam * s[total hours]."""
+    if len(hours) != len(p) or any(h not in ACTIONS for h in hours):
+        raise ValueError(f"a plan is one action from {ACTIONS} per course; got {tuple(hours)} for {len(p)} courses")
+    _check(p, s, sum(hours))
     return sum(row[h] for row, h in zip(p, hours, strict=True)) - lam * s[sum(hours)]
 
 
@@ -186,7 +192,7 @@ def compare(p: Sequence[Sequence[float]], s: Sequence[float], lam: float, H: int
 
 def _bound(score: float, graded_weight: float, target: float) -> Bound | None:
     """bound(c, G, target) of extension/src/model/bounds.ts: c * G + R < t gives 0, c * G >= t gives 1, R = 1 - G."""
-    if not (0 <= graded_weight <= 1 and 0 <= target <= 1 and score >= 0):
+    if not (0 <= score <= 1 and 0 <= graded_weight <= 1 and 0 <= target <= 1):
         raise ValueError("score, graded_weight and target are fractions (0.8, not 80); "
                          f"got {score}, {graded_weight}, {target}")
     floor = score * graded_weight  # final grade with 0 on everything still ungraded
@@ -229,6 +235,7 @@ def format_eu_table(p: Sequence[Sequence[float]], s: Sequence[float], lam: float
     when omitted. Columns: hours, P(final >= t), E[stress next], EU, as in ``eu_table``. The
     last line gives the plan's own totals, where stress is taken at the total hours.
     """
+    plan = plan_eu(p, s, lam, hours)  # first: it refuses a plan that is not one action from ACTIONS per course
     table = eu_table(p, s, lam)
     names = names or [f"course {c + 1}" for c in range(len(p))]
     width = max([len("course"), *map(len, names)])
@@ -238,5 +245,5 @@ def format_eu_table(p: Sequence[Sequence[float]], s: Sequence[float], lam: float
             mark = "  <- chosen" if r.hours == chosen else ""
             lines.append(f"{name:<{width}}  {r.hours:>5}  {r.p:>11.4f}  {r.e_stress:>14.4f}  {r.eu:>7.4f}{mark}")
     total = sum(hours)
-    lines.append(f"plan: {total} h in total, E[stress next] {s[total]:.4f}, EU {plan_eu(p, s, lam, hours):.4f}")
+    lines.append(f"plan: {total} h in total, E[stress next] {s[total]:.4f}, EU {plan:.4f}")
     return "\n".join(lines)
