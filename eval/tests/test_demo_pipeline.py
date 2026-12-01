@@ -4,13 +4,18 @@ Everything runs on the published priors/tables/cpts-v3.json with pgmpy, offline:
 blocked, no Google library is imported and no credential exists.
 """
 
+import contextlib
 import datetime as dt
+import functools
+import io
 import json
 import os
 import re
+import shlex
 import socket
 import subprocess
 import sys
+import tempfile
 import types
 from dataclasses import replace
 from pathlib import Path
@@ -23,6 +28,7 @@ from bsp_eval.demo import google_client, pipeline
 from bsp_eval.demo.calendar import DEFAULT_TZ, FREEBUSY_URL
 from bsp_eval.network_v3 import build_grade_network, load_cpts, query_final
 from bsp_eval.personas import PERSONAS, SCENARIOS, Course
+from bsp_eval.scenarios import build_scenarios, plan_day
 from bsp_priors.hand_built_v3 import p_at_least
 from pgmpy.inference import VariableElimination
 
@@ -593,3 +599,116 @@ def test_live_refuses_the_primary_calendar_under_either_name_when_the_account_em
         assert code == 2 and "primary calendar" in err and out == ""
     else:
         assert google_client.live_config(os.environ) == ("/x/client.json", calendar)
+
+
+# --- #246: any named scenario, so the video shows every action -----------------------------------------
+
+
+@functools.cache
+def cached(*args: str) -> tuple[str, str]:
+    """(stdout, the .ics text or "") of one dry-run command, run once per test session."""
+    with tempfile.TemporaryDirectory() as out_dir, contextlib.redirect_stdout(io.StringIO()) as buf:
+        assert demo.main([*args, "--out", out_dir]) == 0
+        files = list(Path(out_dir).glob("*.ics"))
+        return buf.getvalue(), files[0].read_text() if files else ""
+
+
+def video_commands() -> list[list[str]]:
+    """The commands of the README's "Video sequence" block as argument lists, without `--out`."""
+    block = (ROOT / "eval" / "README.md").read_text().split("## Video sequence")[1].split("```sh")[1].split("```")[0]
+    cmds = [shlex.split(x.split("#")[0])[3:] for x in block.splitlines() if x.startswith("python -m bsp_eval.demo")]
+    return [c[:c.index("--out")] + c[c.index("--out") + 2:] if "--out" in c else c for c in cmds]
+
+
+def ics_hours(ics: str) -> dict[str, float]:
+    """Course -> hours written to the .ics, from each event's SUMMARY, DTSTART and DTEND."""
+    hours: dict[str, float] = {}
+    for ev in ics.split("BEGIN:VEVENT")[1:]:
+        f = {k: v for k, _, v in (line.partition(":") for line in ev.replace("\r\n ", "").splitlines())}
+        t = [dt.datetime.strptime(f[k], "%Y%m%dT%H%M%SZ") for k in ("DTSTART", "DTEND")]
+        course = f["SUMMARY"].split(":")[0]
+        hours[course] = hours.get(course, 0) + (t[1] - t[0]).total_seconds() / 3600
+    return hours
+
+
+def normalized(out: str, label: str) -> str:
+    """The output with the .ics path and the installed tz database's UTC offsets replaced."""
+    out = re.sub(r"^Wrote .*$", f"Wrote <OUT>/bsp-{label}-2026-12-07.ics", out, flags=re.MULTILINE)
+    return re.sub(r'[+-]\d\d:\d\d(?=")', "<offset>", out)
+
+
+def test_scenario_accepts_every_scenario_name_and_list_scenarios_prints_them_one_line_each(capsys):
+    names = {s.name: s.what for s in build_scenarios()}  # includes rest-day
+    assert len(names) == 46 and set(SCENARIOS) <= set(names) and "far-below-grades" in names
+    code, out, _ = run(capsys, "--list-scenarios")
+    assert code == 0
+    lines = out.splitlines()
+    assert sorted(lines) == sorted(f"{n} \u2014 {what}" for n, what in names.items())
+    for name in names:  # every name parses; a mistyped one is refused
+        assert demo._args(["--scenario", name]).scenario == name
+    with pytest.raises(SystemExit):
+        demo._args(["--scenario", "no-such-scenario"])
+    assert dp_plan(cached("--scenario", "persona-typical")[0]) == dp_plan(cached("--persona", "typical")[0])
+
+
+def test_far_below_scenario_with_lambda_grades_gives_a_5_hour_mandatory_opaque_block_in_the_log_and_the_ics():
+    for args in (("--scenario", "far-below-grades"), ("--scenario", "far-below-wellbeing", "--lambda", "grades")):
+        out, ics = cached(*args)
+        assert dp_plan(out) == {"MATH 100": 5}
+        event = out.split('"summary": "MATH 100: 5 h study (mandatory)"')[1].split("\n}")[0]  # that event's body
+        assert '"transparency": "opaque"' in event
+        assert "SUMMARY:MATH 100: 5 h study (mandatory)" in ics and "TRANSP:OPAQUE" in ics
+        assert ics_hours(ics) == {"MATH 100": 5}
+
+
+def test_far_below_scenario_with_lambda_wellbeing_gives_a_rest_day_chosen_by_expected_utility_and_says_so():
+    out, ics = cached("--scenario", "far-below-wellbeing")
+    assert dp_plan(out) == {"MATH 100": 0} and not ics
+    assert "Rest day produced by expected utility: the network was asked about MATH 100" in out
+    assert "bounds first" not in out and "produced by bounds" not in out  # the network was queried, nothing settled it
+    assert [h for h, *_ in eu_rows(out)["MATH 100"]] == list(ACTIONS)  # a real EU table, all six actions
+    assert printed_requests(out) == [("POST", FREEBUSY_URL)]  # nothing to write on an empty calendar
+    assert "produced by the hours budget" in cached("--scenario", "far-below-wellbeing", "--hours", "0")[0]
+    bounds_out, _ = cached("--scenario", "rest-day")  # the other kind of rest day says it is bounds, with reasons
+    assert "Rest day produced by bounds: every course was settled before any inference" in bounds_out
+    assert "already locked in" in bounds_out and "out of reach" in bounds_out
+
+
+def test_readme_sequence_of_at_most_four_commands_shows_every_action_a_multi_course_day_and_a_rest_day():
+    cmds = video_commands()
+    assert 1 <= len(cmds) <= 4
+    plans, written = [], set()
+    for args in cmds:
+        out, ics = cached(*args)
+        plans.append(dp_plan(out))
+        hours = ics_hours(ics)
+        assert all(hours[c] == h for c, h in plans[-1].items() if h)  # every planned hour is on the calendar
+        written |= {h for h in plans[-1].values() if h}
+    assert {h for p in plans for h in p.values()} == set(ACTIONS) and written == set(ACTIONS) - {0}
+    assert any(len(set(p.values())) >= 3 for p in plans)  # a multi-course day with different hours per course
+    assert any(set(p.values()) == {0} for p in plans)  # a rest day
+    assert "(mandatory)" in "".join(cached(*a)[1] for a in cmds)
+
+
+def test_every_plan_in_the_sequence_is_the_models_own_choice_and_no_flag_overrides_the_plan(capsys, monkeypatch):
+    monkeypatch.setenv("COLUMNS", "300")  # so --help does not wrap an option name
+    scenarios = {s.name: s for s in build_scenarios()}
+    for args in video_commands():
+        assert args[0] == "--scenario" and set(args[2:]) <= {"--lambda", "grades", "balanced", "wellbeing"}
+        persona = scenarios[args[1]].persona
+        persona = replace(persona, lam=args[args.index("--lambda") + 1]) if "--lambda" in args else persona
+        assert dp_plan(cached(*args)[0]) == plan_day(persona, CPTS).plan
+    with pytest.raises(SystemExit):
+        demo._args(["--help"])
+    flags = set(re.findall(r"--[a-z-]+", capsys.readouterr().out))
+    assert flags == {"--help", "--persona", "--scenario", "--list-scenarios", "--hours", "--busy", "--out", "--date",
+                     "--lambda", "--live"}  # nothing that names hours per course
+
+
+@pytest.mark.parametrize("label, args", [("typical", ("--persona", "typical")), ("rest-day", ("--scenario", "rest-day"))])
+def test_persona_and_rest_day_output_stay_identical_to_main_apart_from_the_rest_reason_line(label, args):
+    kind = "persona" if args[0] == "--persona" else "scenario"
+    got = normalized(cached(*args)[0], label)
+    if label == "rest-day":  # the one line this issue adds: why the day is a rest day
+        got = "".join(x for x in got.splitlines(keepends=True) if not x.startswith("Rest day produced by"))
+    assert got == (Path(__file__).parent / "expected" / f"demo-{kind}-{label}.txt").read_text()

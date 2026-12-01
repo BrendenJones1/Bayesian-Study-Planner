@@ -39,7 +39,8 @@ from bsp_eval.demo.pipeline import (
     stored_records,
 )
 from bsp_eval.network_v3 import load_cpts
-from bsp_eval.personas import PERSONAS, SCENARIOS
+from bsp_eval.personas import PERSONAS, SCENARIOS, Persona
+from bsp_eval.scenarios import build_scenarios
 
 DRY_RUN_CALENDAR = "test-calendar"  # stands in for BSP_GOOGLE_CALENDAR_ID in a dry run when it is not set
 
@@ -54,9 +55,11 @@ def _now() -> dt.datetime:
 
 def _args(argv: Sequence[str] | None) -> argparse.Namespace:
     ap = argparse.ArgumentParser(prog="python -m bsp_eval.demo", description=__doc__.splitlines()[0])
-    who = ap.add_mutually_exclusive_group(required=True)
+    who = ap.add_mutually_exclusive_group()
     who.add_argument("--persona", choices=sorted(PERSONAS), help="which simulated student")
-    who.add_argument("--scenario", choices=sorted(SCENARIOS), help="a named scenario instead of a persona")
+    who.add_argument("--scenario", choices=sorted(_scenarios()), metavar="NAME",
+                     help="a named scenario instead of a persona (see --list-scenarios)")
+    who.add_argument("--list-scenarios", action="store_true", help="print every scenario name and exit")
     ap.add_argument("--hours", type=int, help="manual hours budget, used when there is no free/busy data")
     ap.add_argument("--busy", help="busy intervals (inline JSON or a JSON file) to compute H from")
     ap.add_argument("--out", type=Path, default=Path("."), help="directory for the .ics file (default: .)")
@@ -65,12 +68,27 @@ def _args(argv: Sequence[str] | None) -> argparse.Namespace:
                          "reproducible; with --live, today's local date)")
     ap.add_argument("--lambda", dest="lam", choices=list(LAMBDA_PRESETS), help="override the persona's setting")
     ap.add_argument("--live", action="store_true", help="send the requests to Google (needs the env variables)")
-    return ap.parse_args(argv)
+    a = ap.parse_args(argv)
+    if not (a.persona or a.scenario or a.list_scenarios):
+        ap.error("one of --persona, --scenario or --list-scenarios is required")
+    return a
+
+
+def _scenarios() -> dict[str, tuple[str, Persona]]:
+    """Every name --scenario accepts -> (what it is, the persona): `rest-day` and each scenario of
+    `bsp_eval.scenarios.build_scenarios()`. The persona carries its own lambda preset."""
+    out = {n: (p.description, p) for n, p in SCENARIOS.items()}
+    return out | {s.name: (s.what, s.persona) for s in build_scenarios()}
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     a = _args(argv)
-    persona = PERSONAS[a.persona] if a.persona else SCENARIOS[a.scenario]
+    if a.list_scenarios:
+        for name, (what, _) in _scenarios().items():
+            print(f"{name} \u2014 {what}")
+        return 0
+    persona = PERSONAS[a.persona] if a.persona else _scenarios()[a.scenario][1]
+    label = a.persona or a.scenario  # names the .ics: scenarios share personas, so the persona's name would collide
     picked = a.date is not None
     a.date = a.date or (_today() if a.live else DEFAULT_DATE)
     start = WINDOW_START
@@ -136,7 +154,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         print("Rest day: every course is at 0 h, so no .ics file is written.")
         return 0
     a.out.mkdir(parents=True, exist_ok=True)
-    path = a.out / f"bsp-{persona.name}-{a.date}.ics"
+    path = a.out / f"bsp-{label}-{a.date}.ics"
     path.write_text(ics)
     print(f"Wrote {path}")
     return 0

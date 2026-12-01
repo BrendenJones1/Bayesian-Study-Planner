@@ -214,6 +214,23 @@ def _plan_text(codes: Sequence[str], hours: Sequence[int]) -> str:
     return ", ".join(f"{c} = {h} h" for c, h in zip(codes, hours))
 
 
+def rest_reason(day: Day) -> str:
+    """One line saying what produced an all-zero plan: bounds, expected utility, or a budget of 0 h.
+
+    A course settled by bounds was never queried (5g); any other course went through the network and
+    the EU table, so a 0 for it is the EU's choice, unless H = 0 left no hours to give.
+    """
+    settled = [f"{c.code} ({b.reason})" for c, b in zip(day.courses, day.bounds) if b is not None]
+    asked = [c.code for c, b in zip(day.courses, day.bounds) if b is None]
+    if not asked:
+        return "Rest day produced by bounds: every course was settled before any inference: " + "; ".join(settled) + "."
+    if day.H == 0:
+        return "Rest day produced by the hours budget: H = 0 h, so no hours could be given."
+    line = ("Rest day produced by expected utility: the network was asked about " + ", ".join(asked)
+            + " and the EU table chose 0 h for each")
+    return line + ("; bounds settled " + "; ".join(settled) if settled else "") + "."
+
+
 def report(day: Day) -> str:
     """The EU table for every course and action, the DP plan, the greedy plan and the EU difference."""
     lines = [f"Persona: {day.persona} (simulated data)   planned day: {day.date}   lambda: {day.lam_name} ({day.lam})",
@@ -229,7 +246,7 @@ def report(day: Day) -> str:
               f"Greedy plan: {_plan_text(day.codes, day.result.greedy.hours)}  (EU {day.result.greedy.eu:.4f})",
               f"EU difference (DP - greedy): {day.result.greedy_loss:.4f}"]
     if not any(day.result.dp.hours):
-        lines.append("Rest day: no study blocks.")
+        lines += ["Rest day: no study blocks.", rest_reason(day)]
     return "\n".join(lines)
 
 
