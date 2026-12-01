@@ -1,0 +1,633 @@
+# Bayesian Study Planner — GitHub issue plan for the v3 design (docs/design-v3.md)
+#
+# Same format as issues-v2.yaml (see its header for previous_titles, depends_on, design_section,
+# remove_labels). v3 replaces the v2 network, so this plan adds new issues and never rewrites a v2
+# issue: superseded v2 issues stay open, lose claude-ready and get superseded-v3 plus a comment.
+#
+# Labels used here beyond v2's:
+#   pm-active      being worked by the overnight PM run; the nightly workflow must not pick it
+#   superseded-v3  a v2 issue replaced by a v3 issue (never closed by the plan)
+#
+# The action set is A = {0, 1, 2, 3, 4, 5} hours per course per day everywhere in this plan.
+# Stories are in priority order. Week 13 = spec-critical (video Dec 5), Week 14 = report and polish.
+#
+# Run:  python create_issues.py --repo OWNER/REPO --plan issues-v3.yaml --dry-run
+
+design_doc_url: "https://github.com/BrendenJones1/Bayesian-Study-Planner/blob/main/docs/design-v3.md"
+
+labels:
+  - {name: "type:story",     color: "5319e7", description: "User story (parent issue)"}
+  - {name: "type:task",      color: "1d76db", description: "Implementation task (sub-issue)"}
+  - {name: "type:spike",     color: "fbca04", description: "Time-boxed investigation"}
+  - {name: "type:stretch",   color: "c5def5", description: "Future / push goal (v2+)"}
+  - {name: "area:extension", color: "0e8a16", description: "Chrome extension, Canvas client, UI"}
+  - {name: "area:model",     color: "b60205", description: "Bayesian model, predictions"}
+  - {name: "area:planner",   color: "d93f0b", description: "Joint allocator, scheduling"}
+  - {name: "area:priors",    color: "006b75", description: "Nightly Python priors job"}
+  - {name: "area:eval",      color: "0052cc", description: "Evaluation and model selection"}
+  - {name: "area:infra",     color: "bfdadc", description: "Repo, CI, automation"}
+  - {name: "area:docs",      color: "d4c5f9", description: "Report, README, presentation"}
+  - {name: "priority:p1",    color: "b60205", description: "Must ship for the course"}
+  - {name: "priority:p2",    color: "fbca04", description: "Should ship if time allows"}
+  - {name: "claude-ready",   color: "7057ff", description: "Specified well enough; the nightly agent may pick it"}
+  - {name: "needs-human",    color: "000000", description: "Requires Brenden's judgment, data or decision"}
+  - {name: "blocked",        color: "ededed", description: "Waiting on something else"}
+  - {name: "pm-active",      color: "5319e7", description: "Being worked by the overnight PM run; nightly workflow must skip"}
+  - {name: "superseded-v3",  color: "bfd4f2", description: "v2 issue replaced by a v3 issue (not closed)"}
+  - {name: "review:pass",    color: "0e8a16", description: "Reviewer agent: all criteria met"}
+  - {name: "review:changes", color: "d93f0b", description: "Reviewer agent: changes requested"}
+
+# Titles match the existing milestones, so they are reused, not duplicated.
+milestones:
+  - {key: w13, title: "Week 13 – Evaluation and video", due_on: "2026-12-05T07:59:00Z", description: "Held-out evaluation, three-model ladder, personas, sensitivity sweeps, presentation video."}
+  - {key: w14, title: "Week 14 – Final deliverables", due_on: "2026-12-12T07:59:00Z", description: "Report, README, packaged extension."}
+  - {key: future, title: "Future (v2+)", due_on: null, description: "Push goals. Never blocks the course deliverable."}
+
+stories:
+
+  # ================================================================ 1. Learning
+  - key: L
+    title: "Story: Every learned table comes from a CSV I can show, counted and smoothed"
+    milestone: w13
+    labels: ["type:story", "area:priors", "priority:p1"]
+    story: "As the author of the report, I want each learned table built from its own CSV by Laplace counting, with the data points per parameter reported, so that the spec's learning requirement is met and checkable."
+    design_section: "Learning the tables"
+    tasks:
+      - title: "OULAD CSV builders for module difficulty, mastery and exam standing (#5, #6, #10)"
+        labels: ["type:task", "area:priors", "priority:p1", "pm-active"]
+        context: |
+          New module priors/bsp_priors/oulad_v3.py; reuse helpers from ingest_oulad.py where they fit (do not change the v2
+          builders or their CSVs). Raw OULAD is not committed: the builder takes --raw <dir> and writes to priors/tables/v3/.
+          Every column is computed as docs/design-v3.md (Learning the tables) specifies. Tests use small synthetic frames,
+          never the raw files. Commit the three CSVs built from the real data (aggregated and discretised only, as
+          docs/data-licences.md allows for OULAD).
+        criteria:
+          - "`python -m bsp_priors.oulad_v3 --raw <dir> --out priors/tables/v3` writes oulad_module_difficulty.csv, oulad_mastery.csv and oulad_exam_standing.csv with the columns named in design-v3 (Learning the tables)"
+          - "Module difficulty (#5): one row per scored non-exam assessment; module_difficulty is easy / med / hard from the assessment's class mean against its presentation's mean with the +/-5 point cut; course_difficulty is the presentation's third among all presentations"
+          - "Mastery (#6): one row per student and assessment; mastery is the third of the student's score rank within that assessment of that presentation; study_so_far is the third, within the presentation, of the student's VLE activity dated strictly before the assessment date"
+          - "Exam standing (#10): one row per student and exam; exam_standing is the decile (1 to 10) of the exam score rank within the module presentation; overall_mastery and exam_difficulty are the round-half-up mean level of that student's mastery and of the module difficulties over assessments dated before the exam; preparation is the third, within the presentation, of VLE activity in the pre-exam window"
+          - "No leakage: a test with an event dated on or after the assessment shows it changes no parent column (invariant 5b)"
+          - "Ranks are within the module presentation: a test with two presentations of different score scales gives the same thirds and deciles in each (invariant 5c)"
+          - "Withdrawn students appear in no CSV (invariant 5h)"
+          - "Each CSV has a split column (train / test) assigned by student, so no student is in both (invariant 5b); a test checks this"
+          - "No raw score, click count or student id is written to any CSV; a test checks the column set"
+          - "Raw OULAD is read with '?' as missing; a missing exam date is the presentation's last day; a test covers both"
+          - "Pending-question support: oulad_mastery.csv also has mastery_course (the third of the score's rank among all assessment scores of the module presentation), and the builder also writes oulad_exam_standing_proxy.csv (every assessment as an exam proxy: its own module difficulty as exam_difficulty, the decile of its score among all assessment scores of the presentation); the default tables do not use either"
+          - "The builder prints P(mastery | module_difficulty) under both mastery columns and the count per exam_difficulty level of the real exams; the PR body quotes them"
+          - "The row count and the count per parent combination of each real CSV are printed by the builder and recorded in the PR body"
+
+      - title: "StudentLife count CSVs for stress now and stress next at W = 3, with the window-validation code (#16, #18)"
+        labels: ["type:task", "area:priors", "priority:p1", "pm-active"]
+        context: |
+          New module priors/bsp_priors/studentlife_v3.py; reuse ingest_studentlife.py and fit.py (do not change the v2 outputs).
+          The raw StudentLife download is not on disk, only the derived tables built with a 3-day window, and
+          docs/data-licences.md does not allow row-level StudentLife CSVs in the repo. So this task publishes count CSVs for the
+          default W = 3 and implements the validation; choosing W on the real data is the next task (needs the raw files).
+        criteria:
+          - "priors/tables/v3/studentlife_stress_now_counts.csv has one row per (load_now, stress_now) with the train count, and studentlife_stress_next_counts.csv one row per (stress_now, load_tomorrow, stress_next) with the train count; both are built from the existing derived data and the build command is in the PR body"
+          - "The counts reproduce the v2 stress_now and stress_next tables after alpha = 1 smoothing; a test compares them with priors/tables/cpts.json"
+          - "`build_rows(responses, deadlines, W)` computes, from row-level frames, load as the unweighted count of deadlines in [day, day + W - 1] with cut points 0 / 1 / 2+, load_tomorrow as the same window shifted one day, and pairs consecutive responses of the same student only; tests on synthetic frames cover W = 1 and W = 3 and show two students are never paired"
+          - "`validate_window(responses, deadlines, windows=(1, 2, 3, 5, 7))` learns P(stress | load) on train students with alpha = 1 and returns the held-out log-loss per W on test students, split by student; a synthetic test where W = 2 generated the data picks W = 2"
+          - "priors/tables/v3/studentlife_window.json records W = 3 with status 'default, not validated on real data' so nothing downstream claims a validated window"
+          - "No student id, response text or timestamp finer than the day is written to any output; a test checks the column set"
+          - "The total train responses and pairs, and the smallest count in any parent combination, are quoted in the PR body"
+
+      - title: "Choose the load window W on the real StudentLife data"
+        labels: ["type:task", "area:priors", "priority:p2", "needs-human"]
+        depends_on:
+          - "StudentLife count CSVs for stress now and stress next at W = 3, with the window-validation code (#16, #18)"
+        context: "Needs Brenden to re-download the raw StudentLife dataset (it is not on disk) under its licence terms. Until then W = 3 is the stated default."
+        criteria:
+          - "validate_window is run on the raw StudentLife responses and deadlines for W in {1, 2, 3, 5, 7}; the five held-out log-losses are written to priors/tables/v3/studentlife_window.json with status 'validated'"
+          - "If the best W is not 3, the count CSVs and cpts-v3.json are rebuilt with it and the fixtures regenerated; both test suites pass"
+          - "The report quotes the five log-losses and the chosen W"
+
+      - title: "UBC Grades linking table: exam standing decile to percent bin, smoothed (#11)"
+        labels: ["type:task", "area:priors", "priority:p1", "pm-active"]
+        context: |
+          New module priors/bsp_priors/linking_v3.py. Input is the committed priors/tables/ubc_grade_bins.csv (course, year,
+          bin, students). Equipercentile linking — Kolen & Brennan, Test Equating, Scaling, and Linking. The Canvas exam
+          statistics source in overview-v3 is not built here (question raised for Brenden).
+        criteria:
+          - "`linking_counts(bin_counts)` orders students by percent bin, cuts them into ten equal-rank deciles and returns a 10 x 11 matrix of students per (decile, bin), fractional at decile boundaries, whose rows each sum to N / 10 and whose columns sum to the bin counts"
+          - "`linking_table(bin_counts)` applies (n + 1) / (N_decile + 11): every entry is above zero and every row sums to 1 (invariant 5a)"
+          - "Higher deciles never get a lower expected percent: a monotonicity test on three real courses and on a synthetic skewed distribution"
+          - "Courses are pooled over the last five years in the file; a course with fewer than 300 students in those years falls back to the pooled table (the threshold is a named constant), and the builder prints how many courses qualify"
+          - "`python -m bsp_priors.linking_v3 --bins priors/tables/ubc_grade_bins.csv --out priors/tables/v3/ubc_linking_counts.csv` writes one row per course (and the pooled default), decile and bin with the count"
+          - "A course with all students in one bin still produces a valid table with no zero entry"
+
+      - title: "Learn every v3 table by Laplace counting, publish cpts-v3.json and report data points per parameter"
+        labels: ["type:task", "area:priors", "priority:p1", "pm-active"]
+        depends_on:
+          - "OULAD CSV builders for module difficulty, mastery and exam standing (#5, #6, #10)"
+          - "StudentLife count CSVs for stress now and stress next at W = 3, with the window-validation code (#16, #18)"
+          - "UBC Grades linking table: exam standing decile to percent bin, smoothed (#11)"
+          - "Hand-built and deterministic table generators with one constants module (#4, #7, #8, #9, #12, #17)"
+        context: |
+          New module priors/bsp_priors/publish_v3.py, reusing the counting in fit.py. Writes priors/tables/cpts-v3.json in the
+          schema of design-v3 (Learning the tables). priors/tables/cpts.json (v2) is not touched. The counts report is
+          priors/bsp_priors/counts_report.py writing docs/v3-data-counts.md.
+        criteria:
+          - "`python -m bsp_priors.publish_v3 --out priors/tables/cpts-v3.json` writes every table named in the design-v3 schema with parents, parent_states, states, values, kind, source and explanation"
+          - "Learned tables #5, #6, #10, #16, #18 are (N(x,u) + 1) / (N(u) + |X|) from the train rows of their CSV; a test recomputes one cell of each by hand"
+          - "Exam standing (#10) is counted on (overall_mastery, preparation) and the same smoothed columns are used for every exam_difficulty level, because the real exams have one difficulty level (overview-v3: coarsen a table that falls short); the table's explanation says so and a test checks the three slices are equal"
+          - "`--variant course_relative` (not the default, never committed as cpts-v3.json) instead uses mastery_course and oulad_exam_standing_proxy.csv with all 27 parent rows counted, and writes to the given --out; a test builds both variants from synthetic CSVs"
+          - "No learned or linking table has a zero entry and every row sums to 1 within 1e-9 (invariant 5a)"
+          - "Raw counts are stored next to each learned and linking table and reproduce its values"
+          - "Hand-built tables (#4, #7, #17) and the constants are copied from hand_built_v3 and constants_v3, not retyped; a test compares them"
+          - "`python -m bsp_priors.counts_report` writes docs/v3-data-counts.md with, for every learned table and the linking table: rows in the CSV, free parameters, data points per free parameter, and the smallest count in any parent combination"
+          - "The report flags any table below 10 data points per free parameter and any parent combination with no data; the PR body quotes the flagged lines (these become questions for Brenden, not silent fixes)"
+          - "The committed priors/tables/cpts-v3.json is the output of the command on the committed CSVs; a test rebuilds it and compares everything except built_at"
+
+  # ================================================================ 2. pgmpy network
+  - key: N
+    title: "Story: The v3 networks run in pgmpy with a built-in inference algorithm"
+    milestone: w13
+    labels: ["type:story", "area:model", "area:eval", "priority:p1"]
+    story: "As the author of the report, I want the grade and stress networks built in pgmpy for any K from 3 to 8 and queried with VariableElimination so that the inference task and both query variables are demonstrated with a built-in algorithm."
+    design_section: "Grade network"
+    tasks:
+      - title: "Hand-built and deterministic table generators with one constants module (#4, #7, #8, #9, #12, #17)"
+        labels: ["type:task", "area:model", "area:priors", "priority:p1", "pm-active"]
+        design_section: "Learning the tables"
+        context: |
+          New modules priors/bsp_priors/constants_v3.py and priors/bsp_priors/hand_built_v3.py. Formulas and constant values
+          are in design-v3 (Learning the tables, Decision layer). Pure functions returning nested lists or numpy arrays with
+          the state order of design-v3. Docstrings cite the basis of each rule.
+        criteria:
+          - "constants_v3.py holds every assumed number (theta, cram factors, preparation gain, diminishing factor and spacing multipliers, lambda presets, daily cap, default W, stress weights), each with a comment naming its sensitivity check (invariant 5f)"
+          - "`study_hours_prior()` has six states 0, 1, 2, 3, 4, 5 with probability 1/6 each"
+          - "`preparation_table()` has shape (3 study so far, 6 hours, 3 days left, 3 levels), rows sum to 1, and matches the design-v3 formula on three hand-computed cells"
+          - "Preparation is monotone: expected level never falls when study so far rises or when hours rise, the gain per extra hour never grows, and for the same hours it is higher with more days left"
+          - "`load_tomorrow_table()` has shape (3 base load, 6 hours, 3 days left, 3 levels): up one level with chance min(1, theta * hours * cram), high stays high, 0 hours changes nothing"
+          - "`exam_difficulty_table(K)` and `overall_mastery_table(K, weights=None)` return the 3^K-row deterministic tables for K = 3 to 8 using round-half-up (floor(mean + 0.5)); a test pins K = 4 with mean 0.5 and 1.5"
+          - "`overall_mastery_table` with coverage weights uses the weighted mean; equal weights reproduce the unweighted table"
+          - "`final_pct_table(w)` returns P(final bin | coursework bin, exam bin) for the 11 UBC bins with each bin's mass spread uniformly; columns sum to 1; w = 0 returns the coursework bin and w = 1 the exam bin"
+          - "`p_at_least(dist, t)` spreads the bin containing t uniformly: a test with t = 50, 72 and 90"
+
+      - title: "pgmpy v3 networks: variable K, parameter tying, VariableElimination for Final % and Stress next"
+        labels: ["type:task", "area:model", "area:eval", "priority:p1", "pm-active"]
+        depends_on:
+          - "Hand-built and deterministic table generators with one constants module (#4, #7, #8, #9, #12, #17)"
+        context: |
+          New module eval/bsp_eval/network_v3.py (the v2 eval/bsp_eval/network.py stays). It takes the tables as a dict in the
+          cpts-v3.json schema, so its tests use a small synthetic dict built in the test file; a further test loads
+          priors/tables/cpts-v3.json when that file exists. No action node: Study hours is a root set as evidence.
+        design_section: "Inference"
+        criteria:
+          - "`build_grade_network(cpts, K, w, coverage=None, course=None)` returns a pgmpy model that passes check_model for K = 3, 4, 6 and 8, with nodes and edges exactly as the design-v3 grade network table (13 + 2(K - 1) nodes)"
+          - "Parameter tying: every Difficulty D_i has the same table and every Mastery M_i has the same table, for every K"
+          - "`build_stress_network(cpts)` returns a pgmpy model with nodes #14 to #18 plus Days left and Study hours and the design-v3 edges"
+          - "No node represents an action, utility or plan (invariant 5l); Study hours has the six states 0 to 5"
+          - "`query_final(model, evidence, hours)` uses pgmpy VariableElimination and returns the 11-bin Final % distribution for each of the six hours values; `p_final_at_least(model, evidence, hours, t)` returns P(final >= t)"
+          - "`expected_stress_next(model, evidence, hours)` uses VariableElimination and returns E[stress next] with weights 0 / 0.5 / 1; total hours above 5 are evaluated at 5 and Days left is the nearest exam, as design-v3 (Inference) states"
+          - "Backward then forward: with Study so far unobserved, observing two modules' mastery as high raises P(Study so far = high) and P(mastery of an ungraded module = high) above their priors"
+          - "With Course difficulty observed, evidence on one module's difficulty changes no other module's difficulty distribution"
+          - "Stress evidence (Load now, Base load tomorrow, Stress now) never changes P(final >= t) (invariant 5e)"
+          - "More study hours never lowers P(final >= t) for the synthetic tables, all else equal"
+          - "A K = 8 grade query for all six hours values finishes in under 60 seconds on CI"
+
+  # ================================================================ 3. Decision layer
+  - key: D
+    title: "Story: The plan is the best expected utility over six actions per course"
+    milestone: w13
+    labels: ["type:story", "area:planner", "priority:p1"]
+    story: "As a student, I want hours chosen for every course from 0 to 5 by expected utility within my free time so that the plan balances my chance of my target against tomorrow's stress."
+    design_section: "Decision layer"
+    tasks:
+      - title: "Decision layer in Python: EU for all six actions per course, exact DP over total hours, greedy comparison, bounds first"
+        labels: ["type:task", "area:planner", "area:eval", "priority:p1", "pm-active"]
+        context: |
+          New module eval/bsp_eval/decision.py. Pure functions with no pgmpy import: inputs are p[c][a] = P(final >= t_c | hours a)
+          for a in 0..5 and s[h] = E[stress next | total hours h]. The network supplies those numbers elsewhere.
+          Greedy is the marginal allocation of Fox (1966), Discrete optimization via marginal analysis, Management Science 13(3).
+        criteria:
+          - "ACTIONS is (0, 1, 2, 3, 4, 5) and every function accepts and returns all six; a test fails if any course's EU table has fewer than six rows (invariant 5i)"
+          - "`eu_table(p, s, lam)` returns, for every course and every action, P(final >= t), the stress term and the EU of taking that action alone"
+          - "`solve_dp(p, s, lam, H)` returns the plan (one action per course) maximising sum_c p[c][h_c] - lam * s[sum h_c] subject to sum h_c <= H, by dynamic programming over courses and total hours"
+          - "DP is exact: on 200 random instances (1 to 5 courses, H from 0 to 12, non-monotone p allowed) it equals brute-force enumeration of all 6^n plans"
+          - "Ties go to fewer total hours, then to the earlier course; a test pins both"
+          - "H = 0 returns 0 hours for every course; H above 5n never assigns more than 5 hours to a course"
+          - "`solve_greedy(p, s, lam, H)` adds one hour at a time to the course with the largest marginal EU gain and stops when no hour helps; a test shows a threshold-shaped p where greedy is worse than the DP"
+          - "`compare(p, s, lam, H)` returns the DP plan, the greedy plan and the EU loss of greedy; greedy is never used to choose the plan (invariant 5k)"
+          - "`apply_bounds(courses)` gives P = 1 for every action when the target is already locked in and P = 0 when it is unreachable, with a reason string, before any inference is asked for (invariant 5g); such a course gets 0 hours"
+          - "`format_eu_table(...)` prints one row per course and action with hours, P(final >= t), E[stress next], EU, and marks the chosen action"
+
+      - title: "Decision layer in TypeScript: EU table, exact DP and greedy comparison, held to Python by fixtures"
+        labels: ["type:task", "area:planner", "area:extension", "priority:p1", "claude-ready"]
+        depends_on:
+          - "Decision layer in Python: EU for all six actions per course, exact DP over total hours, greedy comparison, bounds first"
+        context: |
+          extension/src/planner/: new dp.ts (and greedy.ts) next to the v2 plan.ts, which stays until the parking task. The
+          Python side writes shared/fixtures/decision-v3.json from eval/bsp_eval/decision.py (add a small generator script and
+          a pytest that the committed file is current).
+        criteria:
+          - "shared/fixtures/decision-v3.json holds at least 40 cases (1 to 5 courses, H from 0 to 12, three lambda presets) with p, s, lam, H, the DP plan, its EU, the greedy plan and its EU, generated by the Python decision module"
+          - "`solveDp` reproduces the plan and EU of every fixture case (EU within 1e-9)"
+          - "`solveGreedy` reproduces the greedy plan of every fixture case and is exported for comparison only; no caller uses it to choose a plan (invariant 5k)"
+          - "`euTable` returns six rows per course, hours 0 to 5 (invariant 5i)"
+          - "Ties go to fewer total hours, then the earlier course, matching Python on the fixture's tie cases"
+          - "A pytest fails when shared/fixtures/decision-v3.json differs from what the generator produces"
+
+  # ================================================================ 4. Google Calendar
+  - key: C
+    title: "Story: The chosen action for every course is on my Google Calendar"
+    milestone: w13
+    labels: ["type:story", "area:planner", "area:extension", "priority:p1"]
+    story: "As a student, I want free/busy to set my hours budget and every chosen action written as study blocks, updated or deleted when the plan changes, so that the plan lives where I already look."
+    design_section: "Calendar"
+    tasks:
+      - title: "Python calendar layer: plan to events for every action, splitting, titles, rest day, .ics and a dry-run request log"
+        labels: ["type:task", "area:planner", "area:eval", "priority:p1", "pm-active"]
+        context: |
+          New subpackage eval/bsp_eval/demo/ with calendar.py (pure functions) and ics.py. No Google import and no network
+          here: this task produces the request descriptions (method, URL, JSON body) that the pipeline task sends or prints.
+          Titles carry a course code and hours only (privacy rule 1).
+        criteria:
+          - "`free_blocks(busy, window_start, window_end, own_blocks)` returns the free intervals of at least 1 hour inside the study window, after removing busy intervals that coincide with the planner's own stored blocks"
+          - "`budget_hours(free, cap)` is min(whole free hours in blocks of at least 1 h, cap); the default cap is 6"
+          - "`plan_to_events(plan, free, date)` writes h hours of blocks for every course with h from 1 to 5, in whole hours, split across free blocks of at least 1 hour when no single block fits; a test covers each of the six actions"
+          - "Titles: '<COURSE>: <h> h study', '<COURSE>: 1 h review' for the 1-hour action, and '(mandatory)' appended on every piece of a 5-hour action; a test asserts no title contains a percent sign, a probability, a grade or the word stress"
+          - "A 5-hour action's events have transparency opaque (busy); 1 to 4 hour actions have transparency transparent"
+          - "`sync_requests(plan, free, date, stored)` returns the Google Calendar API requests to move from the stored state to the new plan: insert for new blocks, patch for changed ones, delete for removed ones, addressing only event ids in stored"
+          - "A course at 0 hours gets a delete for each of its stored blocks that day and no insert"
+          - "A rest day (every course at 0) produces only deletes of the planner's own blocks for that day and no insert of any kind"
+          - "Re-running sync_requests with an unchanged plan produces no requests"
+          - "`to_ics(events)` returns a valid VCALENDAR with one VEVENT per block (UID, DTSTART, DTEND, SUMMARY, TRANSP) and nothing for a rest day; a test parses it back"
+          - "A multi-course day with different hours per course (for example 3, 0 and 2) produces non-overlapping events inside free time"
+
+      - title: "Python demo pipeline: persona to pgmpy VE to EU table to DP plan to Google Calendar, dry-run by default"
+        labels: ["type:task", "area:eval", "area:planner", "priority:p1", "pm-active"]
+        design_section: "Python demo pipeline"
+        depends_on:
+          - "pgmpy v3 networks: variable K, parameter tying, VariableElimination for Final % and Stress next"
+          - "Learn every v3 table by Laplace counting, publish cpts-v3.json and report data points per parameter"
+          - "Decision layer in Python: EU for all six actions per course, exact DP over total hours, greedy comparison, bounds first"
+          - "Python calendar layer: plan to events for every action, splitting, titles, rest day, .ics and a dry-run request log"
+        context: |
+          eval/bsp_eval/demo/__main__.py plus eval/bsp_eval/personas.py (struggling, typical, advanced; simulated data only).
+          Google libraries are an optional extra of the eval package (eval[calendar]) imported lazily, so CI and dry-run need
+          none. Credentials come from BSP_GOOGLE_CLIENT_SECRETS and BSP_GOOGLE_CALENDAR_ID; the token cache and the event-id
+          state file live outside the repo or are gitignored. Never commit credentials.
+        criteria:
+          - "`python -m bsp_eval.demo --persona struggling|typical|advanced` runs with no credentials and no network (dry-run is the default) and exits 0"
+          - "It prints, for every course of the persona, the EU table with all six actions (P(final >= t), E[stress next], EU) computed from pgmpy VariableElimination on priors/tables/cpts-v3.json"
+          - "It prints the DP plan (hours per course), the greedy plan and the EU difference"
+          - "Dry-run prints each Google Calendar API request it would send (method, URL, JSON body): one freeBusy query, then the inserts, patches and deletes; and writes an .ics file of the plan to --out"
+          - "Without free/busy data the budget H comes from --hours (the manual fallback); with --busy <json> it is computed from the given busy intervals"
+          - "`--live` refuses to run unless BSP_GOOGLE_CLIENT_SECRETS and BSP_GOOGLE_CALENDAR_ID are set, and refuses the calendar id 'primary'"
+          - "Live mode requests only the scopes calendar.freebusy and calendar.events, and only inserts, patches or deletes event ids recorded in its own state file; a test with a fake service asserts no events.list or events.get call is made"
+          - "The three personas produce at least two different plans under the Balanced setting; a test asserts the struggling and advanced personas differ"
+          - "A persona with at least three courses gets different hours for at least two of them on one day; a rest-day scenario prints only deletes"
+          - "No path, test or default reduces the action set below six values (invariant 5i)"
+          - "eval/README.md documents the commands, the environment variables and the dry-run output"
+
+      - title: "Extension: hours budget H from Google free/busy, excluding the planner's own blocks, with the manual fallback"
+        labels: ["type:task", "area:extension", "area:planner", "priority:p1", "claude-ready"]
+        context: |
+          Builds on extension/src/calendar/freebusy.ts and extension/src/planner/availability.ts. Only extension/src/calendar/
+          may call Google (rule 1). Free time for tomorrow inside the study window, and for today from now to the window's end.
+        criteria:
+          - "`freeBlocks(busy, window, ownBlocks)` returns free intervals of at least 1 hour inside the study window after removing busy intervals that coincide with the planner's own stored blocks"
+          - "`budgetHours` is min(whole free hours, daily cap); the cap defaults to 6 and is a setting"
+          - "The budget for today uses only the time from now to the end of the window; a test fixes the clock"
+          - "When Google is not connected or the request fails, the budget is the manual hours for that weekday and the UI says which source was used"
+          - "The request asks only for free/busy (scope calendar.freebusy) and no event titles or details are read; a test inspects the request"
+          - "The study window (default 08:00 to 22:00) is a setting stored locally"
+
+      - title: "Extension: write every action in A to Google Calendar (1 to 5 h blocks, split, mandatory, per-course delete, rest day)"
+        labels: ["type:task", "area:extension", "area:planner", "priority:p1", "claude-ready"]
+        depends_on:
+          - "Extension: hours budget H from Google free/busy, excluding the planner's own blocks, with the manual fallback"
+        context: |
+          New extension/src/calendar/events.ts (pure planToEvents and syncRequests) and the Google calls. Same rules as the
+          Python calendar layer (design-v3, Calendar). Supersedes the Google half of v2 issue #110. The planner stores the ids
+          of the events it creates and addresses only those.
+        criteria:
+          - "`planToEvents(plan, free, date)` writes h hours of blocks for every course with h from 1 to 5, whole hours, split across free blocks of at least 1 hour when needed; a test covers each of the six actions"
+          - "Titles are '<COURSE>: <h> h study', '<COURSE>: 1 h review' for 1 hour and '(mandatory)' on every piece of a 5-hour action; no title contains a grade, a probability or stress"
+          - "5-hour actions are written with transparency opaque (busy); 1 to 4 hour actions transparent"
+          - "A course at 0 hours has its stored planner blocks for that day deleted and nothing written"
+          - "A rest day (every course at 0) deletes all of the planner's stored blocks for that day and writes nothing, not even a marker"
+          - "Only event ids stored by the planner are patched or deleted; no events.list or events.get request exists in extension/src/calendar/ (a test greps the request builders)"
+          - "Requests go only to www.googleapis.com with scope calendar.events and only after Connect; the manifest test still passes"
+          - "A multi-course plan with different hours per course produces non-overlapping events inside free time"
+
+      - title: "Extension: re-plan today on demand and tomorrow nightly, updating or deleting only the planner's own events"
+        labels: ["type:task", "area:extension", "area:planner", "priority:p1", "claude-ready"]
+        depends_on:
+          - "Extension: write every action in A to Google Calendar (1 to 5 h blocks, split, mandatory, per-course delete, rest day)"
+          - "Decision layer in TypeScript: EU table, exact DP and greedy comparison, held to Python by fixtures"
+          - "Extension evidence builder and cpts-v3.json loader for the v3 networks"
+        context: "chrome.alarms nightly job plus a 'Plan today' button. Supersedes v2 issue #111."
+        criteria:
+          - "The nightly alarm plans tomorrow: reads Canvas (GET only), builds evidence, runs the v3 inference for all six actions per course, solves the DP within H and syncs the calendar"
+          - "'Plan today' does the same for today using today's remaining free time"
+          - "Re-planning a day patches blocks whose time or hours changed, deletes blocks no longer in the plan and inserts new ones; unchanged blocks cause no request"
+          - "Events not created by the planner are never patched or deleted; a test with a foreign event id in the calendar shows it untouched"
+          - "A new grade, a timer session, a stress tap or a changed deadline changes the evidence used by the next plan; one test per input"
+          - "The last plan, its EU table and the time it ran are stored locally and shown in the popup"
+
+      - title: "Extension: .ics export of the plan when Google is not connected"
+        labels: ["type:task", "area:extension", "area:planner", "priority:p2", "claude-ready"]
+        depends_on:
+          - "Extension: write every action in A to Google Calendar (1 to 5 h blocks, split, mandatory, per-course delete, rest day)"
+        context: "Reuses planToEvents; with no free/busy data the blocks are placed from the start of the study window. Supersedes the .ics half of v2 issue #110."
+        criteria:
+          - "'Download .ics' is offered when Google is not connected and produces a VCALENDAR with one VEVENT per study block (UID, DTSTART, DTEND, SUMMARY, TRANSP)"
+          - "A rest day exports a calendar with no events"
+          - "Titles follow the same rule as the Google blocks and carry no grade, probability or stress"
+          - "The UI says the file is a one-time import, not a live sync"
+          - "No network request is made to produce the file"
+
+  # ================================================================ 5. Inputs
+  - key: I
+    title: "Story: The planner has my exam dates, study so far, stress and deadlines"
+    milestone: w13
+    labels: ["type:story", "area:extension", "priority:p1"]
+    story: "As a student, I want exam dates, study so far, my stress level and my deadlines taken from Canvas and the timer, with manual correction, so that the plan works even where Canvas has gaps."
+    design_section: "Inputs and evidence"
+    tasks:
+      - title: "Exam dates from Canvas assignments and calendar events, with manual entry and correction"
+        labels: ["type:task", "area:extension", "priority:p1", "claude-ready"]
+        context: "Builds on extension/src/canvas/ (propose.ts, addExam.ts, undated.ts). Canvas stays GET only (rule 2); manual dates are stored locally."
+        criteria:
+          - "Exam candidates are read from Canvas assignments and from Canvas calendar events with GET requests only"
+          - "The student can add an exam with a course, a date and the modules it covers (3 to 8), stored locally"
+          - "The student can correct the date of an exam found in Canvas; the correction wins until they clear it"
+          - "Days left is le2 / d3_7 / gt7 from the exam date and today's date; a test covers the 2, 3, 7 and 8 day boundaries"
+          - "An exam with fewer than 3 modules is rejected with a message; more than 8 is capped at 8 with a message"
+          - "No POST, PUT, PATCH or DELETE to Canvas is added (CI guardrail passes)"
+
+      - title: "Study so far evidence order: override, then timer, then inferred, with UI"
+        labels: ["type:task", "area:extension", "area:model", "priority:p1", "claude-ready"]
+        context: "Pure function in extension/src/model/ plus a small control in the popup. The timer keeps the spacing definition sum of min(1, minutes/30). Invariant 5j."
+        criteria:
+          - "`studySoFarEvidence(course, now)` returns the manual override when one is set and no timer session for that course started after it"
+          - "A timer session for that course after the override ends the override; clearing it ends it too"
+          - "With no active override and at least one timer session, the level comes from the timer: the spacing count, sum over days of min(1, minutes / 30), mapped to low / med / high with the cut points in cpts-v3.json (the rule is implemented here; it is not in the code today)"
+          - "With neither, Study so far is left unobserved and the function says the network infers it from graded modules"
+          - "The popup shows the level in use and its source (set by you, from the timer, inferred), lets the student set low / med / high and clear it"
+          - "Copy says 'students like you', never 'you will' (rule 6)"
+
+      - title: "Stress tap sets Stress now as evidence"
+        labels: ["type:task", "area:extension", "area:model", "priority:p1", "claude-ready"]
+        context: "A tap is direct evidence on node #16 (the simple version; the noisy self-report node is an open instructor question)."
+        criteria:
+          - "The popup offers low / med / high for today's stress; the tap is stored locally with its date"
+          - "A tap dated today is passed as evidence Stress now; a tap from an earlier day is not"
+          - "Without a tap Stress now is unobserved and inferred from Load now"
+          - "The tap never changes P(final >= t) for any action; it can change the chosen hours (invariant 5e); one test for each half"
+          - "The tap is never sent anywhere; a test asserts no network call"
+
+      - title: "Load windows: exams counted as deadlines in [today, today + W - 1], the same window shifted for base load tomorrow"
+        labels: ["type:task", "area:extension", "area:model", "priority:p1", "claude-ready"]
+        context: "extension/src/model/stress.ts today counts deadlines in a fixed window; W and the cut points come from cpts-v3.json."
+        criteria:
+          - "Load now counts Canvas deadlines dated in [today, today + W - 1], unweighted, with cut points 0 / 1 / 2+"
+          - "Base load tomorrow counts the same window shifted one day, [tomorrow, tomorrow + W - 1], with the same W"
+          - "Exams count as deadlines whether they come from a Canvas assignment, a Canvas calendar event or manual entry; one test per source"
+          - "An exam and an assignment for the same item are counted once"
+          - "W is read from cpts-v3.json (cut_points.load_deadlines_window_days), never hard-coded; a test changes it"
+          - "A helper recounts with exams as 2 deadlines for the sensitivity check and is not used by the planner"
+
+      - title: "Measure how often Canvas hides score_statistics and fall back to the predicted difficulty"
+        labels: ["type:task", "area:extension", "priority:p2", "needs-human"]
+        context: "Needs Brenden's real Canvas courses to measure; the fallback itself is testable. Related: spike #12."
+        criteria:
+          - "Module difficulty is observed only when a graded item has score_statistics; otherwise D_i is left unobserved and predicted from Course difficulty"
+          - "The observed level is easy / med / hard from the item's class mean against the course mean with the +/-5 point cut"
+          - "The popup's data page reports, per course, how many graded items had class statistics visible"
+          - "Brenden records the share of items with hidden statistics across his courses in the report"
+
+  # ================================================================ 6. TypeScript parity
+  - key: S
+    title: "Story: The extension's inference matches pgmpy on the v3 networks"
+    milestone: w13
+    labels: ["type:story", "area:model", "area:extension", "priority:p1"]
+    story: "As a student, I want the extension's numbers to be the same as the graded pgmpy model so that what I see is what the report describes."
+    design_section: "Inference"
+    tasks:
+      - title: "Golden vectors for v3 from pgmpy: K = 3, 4 and 6 and all six hours values"
+        labels: ["type:task", "area:model", "area:eval", "priority:p1", "pm-active"]
+        depends_on:
+          - "pgmpy v3 networks: variable K, parameter tying, VariableElimination for Final % and Stress next"
+          - "Learn every v3 table by Laplace counting, publish cpts-v3.json and report data points per parameter"
+        context: "New eval/make_fixtures_v3.py writing shared/fixtures/inference-v3.json from priors/tables/cpts-v3.json. shared/fixtures/inference.json (v2) is not touched."
+        criteria:
+          - "shared/fixtures/inference-v3.json holds grade vectors for K = 3, 4 and 6, each with all six hours values, and each vector records its evidence, w, coverage, target t, the 11-bin Final % distribution and P(final >= t)"
+          - "The vectors cover: all modules graded, some graded, none graded; Study so far observed and unobserved; module difficulty observed and unobserved; every Days left state; coverage weights given and absent"
+          - "It holds stress vectors for every hours value 0 to 5 and total hours 6 (evaluated at 5), with and without a Stress now tap, for every Days left state, each with the Stress next distribution and E[stress next]"
+          - "Every number comes from pgmpy VariableElimination through eval/bsp_eval/network_v3.py"
+          - "A pytest regenerates the file and fails if the committed copy differs beyond 1e-12"
+          - "shared/fixtures/README.md describes the v3 file's fields"
+
+      - title: "TypeScript v3 inference: exact port that reproduces pgmpy on every v3 vector"
+        labels: ["type:task", "area:model", "area:extension", "priority:p1", "claude-ready"]
+        depends_on:
+          - "Golden vectors for v3 from pgmpy: K = 3, 4 and 6 and all six hours values"
+        context: |
+          New extension/src/model/v3/ next to the v2 model files, which stay until the parking task. Deterministic and
+          hand-built tables are regenerated from extension constants that mirror constants_v3.py; learned and linking tables are
+          read from cpts-v3.json and never re-estimated (rule 4). Exploiting structure (convolving level sums instead of
+          enumerating 3^K rows) is fine as long as every vector matches.
+        criteria:
+          - "`queryFinal(cpts, evidence, hours)` matches the Final % distribution and P(final >= t) of every grade vector in shared/fixtures/inference-v3.json within 1e-9"
+          - "`expectedStressNext(cpts, evidence, hours)` matches every stress vector within 1e-9, including total hours 6"
+          - "Vectors for K = 3, 4 and 6 and all six hours values each run as a named test case, so a failure names K and hours"
+          - "The TypeScript constants equal the constants block of cpts-v3.json; a test compares every one"
+          - "No code path estimates a learned or linking table from data in the extension"
+          - "A K = 8 query for all six hours values takes under 200 ms in the test environment"
+          - "Stress evidence never changes queryFinal (invariant 5e)"
+
+      - title: "Extension evidence builder and cpts-v3.json loader for the v3 networks"
+        labels: ["type:task", "area:model", "area:extension", "priority:p1", "claude-ready"]
+        depends_on:
+          - "TypeScript v3 inference: exact port that reproduces pgmpy on every v3 vector"
+        context: "extension/src/priors/cpts.ts and extension/src/model/evidence.ts are v2; add v3 versions beside them. cpts-v3.json is bundled with the extension until the Pages workflow is updated by hand."
+        criteria:
+          - "The loader validates cpts-v3.json (model_version 3.x, every table present, rows sum to 1) and rejects a v2 file with a clear message"
+          - "Mastery evidence for module i is the third of the student's class percentile on that module's graded items; ungraded modules are left unobserved"
+          - "Course difficulty and the course's linking table are chosen by course code, with the pooled default when the course is not in the file"
+          - "Coursework % is the 11-bin evidence from the Canvas current grade excluding the exam; the exam weight w comes from the assignment group weights or manual entry"
+          - "Targets already locked in or unreachable get P = 1 or 0 with the reason before inference runs (invariant 5g)"
+          - "Only data dated before now is used as evidence; a test with a future-dated grade shows it is ignored"
+
+      - title: "Popup: EU table for all six actions per course and tonight's plan"
+        labels: ["type:task", "area:extension", "priority:p2", "claude-ready"]
+        depends_on:
+          - "Extension evidence builder and cpts-v3.json loader for the v3 networks"
+          - "Decision layer in TypeScript: EU table, exact DP and greedy comparison, held to Python by fixtures"
+        context: "extension/src/ui/Tonight.tsx shows three actions today. UI calls the model and planner functions and never reimplements them."
+        criteria:
+          - "For each course the popup lists the six actions 0 to 5 h with P(final >= target), E[stress next] and EU, and marks the planned hours"
+          - "The plan line shows hours per course and the budget H with its source"
+          - "Courses resolved by bounds show the reason instead of a table"
+          - "Copy says 'students like you' and never 'you will' (rule 6); a test scans the rendered text"
+          - "No view shows fewer than six actions (invariant 5i)"
+
+  # ================================================================ 7. Demonstrations and evaluation
+  - key: E
+    title: "Story: Simulated students show the schedule adapts"
+    milestone: w13
+    labels: ["type:story", "area:eval", "priority:p1"]
+    story: "As the author of the report and video, I want personas, difficulty scenarios, a week-long simulation and held-out checks so that I can show the system adapts and that its probabilities are honest."
+    design_section: "Evaluation and demonstration"
+    tasks:
+      - title: "Personas and difficulty scenarios as tests that assert different actions"
+        labels: ["type:task", "area:eval", "priority:p1", "pm-active"]
+        depends_on:
+          - "Python demo pipeline: persona to pgmpy VE to EU table to DP plan to Google Calendar, dry-run by default"
+        context: "eval/tests/test_personas_v3.py over eval/bsp_eval/personas.py and a new eval/bsp_eval/scenarios.py. Expected actions are asserted as relations (more than, differs from) unless the design fixes a number. Supersedes v2 issue #53."
+        criteria:
+          - "Struggling, typical and advanced personas each have a test stating the hours the planner chooses under Balanced, and the three are not all the same"
+          - "The struggling persona is given at least as many hours as the advanced persona for the same exam under Grades first"
+          - "Difficulty scenario: the same student with easy modules and with hard modules; the chosen actions are recorded under the default tables and under the course_relative variant, and the test asserts they differ under at least one of them (spec requirement). If they are equal under the default, the results file and the PR body say so in the first line (question for Brenden)"
+          - "Days-left scenario: the same student at gt7, d3_7 and le2 days left; the test records the three actions and asserts at least two differ"
+          - "Lambda scenario: Grades first never gives fewer total hours than Well-being first for the same evidence"
+          - "Known behaviour: a student far below the target is told to rest at Well-being first, and the test's docstring explains the threshold reward"
+          - "A multi-course scenario gives different hours to at least two courses on the same day"
+          - "Every scenario's EU table has six actions per course (invariant 5i)"
+          - "The results table is written to eval/results/personas_v3.md for the report"
+
+      - title: "Seven-day simulation per persona with nightly re-planning and calendar output"
+        labels: ["type:task", "area:eval", "area:planner", "priority:p1", "pm-active"]
+        depends_on:
+          - "Python demo pipeline: persona to pgmpy VE to EU table to DP plan to Google Calendar, dry-run by default"
+        context: "New eval/bsp_eval/simulate.py. Simulated data only, seeded. Each night re-plans tomorrow with the evidence revealed so far, as the extension's nightly job does."
+        criteria:
+          - "`simulate(persona, days=7, seed)` re-plans each night for the 7 days before an exam, revealing simulated grades, timer sessions, deadlines and stress taps along the way, and returns each day's evidence, EU table and plan"
+          - "The same seed gives the same week; a test runs it twice"
+          - "Each night's plan uses only evidence dated before that night (no leakage); a test checks a grade revealed on day 4 does not affect days 1 to 3"
+          - "Each day's calendar requests come from the calendar layer's sync_requests, so re-planned days patch or delete the earlier blocks; a rest day inside the week produces only deletes"
+          - "At least one persona has three courses and at least one day with different hours per course"
+          - "`python -m bsp_eval.simulate --persona all --out eval/results/sim_v3` writes, per persona, a day-by-day table (hours per course, P(final >= t), E[stress next], H) and one .ics for the week"
+          - "eval/results/sim_v3/summary.md shows the three personas' weeks side by side and states, from the numbers, whether the struggling persona studies more hours than the advanced one"
+          - "Every day's EU table has six actions per course (invariant 5i)"
+
+      - title: "Held-out calibration on OULAD for mastery, exam standing and P(final >= t)"
+        labels: ["type:task", "area:eval", "priority:p1", "claude-ready"]
+        depends_on:
+          - "pgmpy v3 networks: variable K, parameter tying, VariableElimination for Final % and Stress next"
+          - "Learn every v3 table by Laplace counting, publish cpts-v3.json and report data points per parameter"
+        context: "New eval/bsp_eval/heldout_v3.py using the test split of the v3 CSVs (split by student). Supersedes v2 issue #112. The raw OULAD files are not in CI, so tests use small synthetic frames and the real run is a command whose output is committed under eval/results/."
+        criteria:
+          - "Tables are learned on train students only and scored on test students only; a test asserts no student is in both"
+          - "For #6 (mastery) and #10 (exam standing): multi-class Brier score and log-loss on held-out rows, against a baseline that predicts the marginal"
+          - "End to end: P(final >= t) for held-out students at two targets, with Brier score, log-loss and a 10-bin calibration table, against a baseline that uses coursework only"
+          - "`python -m bsp_eval.heldout_v3 --tables priors/tables/v3 --out eval/results/heldout_v3` writes the metrics as JSON and a calibration plot as PNG"
+          - "The committed results are quoted in eval/results/heldout_v3/README.md with the command that produced them"
+          - "If the model does not beat the baseline on a metric, the README says so plainly"
+
+      - title: "Sensitivity sweeps: theta, lambda, cram factors, preparation constants, exams as 2 deadlines, W"
+        labels: ["type:task", "area:eval", "priority:p1", "claude-ready"]
+        depends_on:
+          - "Python demo pipeline: persona to pgmpy VE to EU table to DP plan to Google Calendar, dry-run by default"
+        context: "New eval/bsp_eval/sensitivity_v3.py over the personas. Each assumed number in constants_v3.py gets its sweep (invariant 5f). Supersedes v2 issue #114."
+        criteria:
+          - "theta in {0, 0.1, 0.2, 0.3}: the chosen hours per persona and course for each value"
+          - "The three lambda presets: the chosen hours per persona for each"
+          - "Cram factors and each preparation constant varied one at a time over a stated range; the table shows where a chosen action changes"
+          - "Exams counted as 2 deadlines, and by grade weight: whether any chosen action changes"
+          - "W in {1, 2, 3, 5, 7}: whether any chosen action changes, using the StudentLife tables rebuilt for that W when available"
+          - "`python -m bsp_eval.sensitivity_v3 --out eval/results/sensitivity_v3.md` writes all tables; a test runs a reduced sweep and checks the shape"
+          - "Every constant in constants_v3.py is covered by a sweep; a test compares the names"
+
+      - title: "Greedy versus DP report across personas and simulated days"
+        labels: ["type:task", "area:eval", "area:planner", "priority:p2", "claude-ready"]
+        depends_on:
+          - "Seven-day simulation per persona with nightly re-planning and calendar output"
+        context: "Uses decision.compare over every simulated day plus random instances. Greedy is a comparison only (invariant 5k)."
+        criteria:
+          - "For every persona and simulated day: whether greedy found the DP optimum and its EU loss"
+          - "The report states the optimality rate, the average loss and the worst loss, and shows the worst case's EU table"
+          - "It includes at least one instance where greedy fails and explains it by the threshold reward"
+          - "`python -m bsp_eval.greedy_report --out eval/results/greedy_vs_dp.md` writes it; a test checks the three summary numbers are present and consistent with the rows"
+
+      - title: "Live calendar demo: every action in A on a test Google Calendar, with screenshots"
+        labels: ["type:task", "area:eval", "area:docs", "priority:p1", "needs-human"]
+        depends_on:
+          - "Python demo pipeline: persona to pgmpy VE to EU table to DP plan to Google Calendar, dry-run by default"
+        context: "Needs Brenden's Google OAuth client and a dedicated test calendar (checklist in the 'v3 PM: questions for Brenden' issue). Graded requirement; must work by Dec 5."
+        criteria:
+          - "The pipeline run with --live writes blocks of 1, 2, 3, 4 and 5 hours to the test calendar, the 5-hour block shown as busy and titled mandatory"
+          - "A multi-course day shows different hours per course"
+          - "A rest day removes the planner's blocks for that day and leaves every other event untouched"
+          - "Re-running after a changed plan updates the blocks instead of duplicating them"
+          - "Screenshots of the Google Calendar (and of Apple Calendar through the Google account) are saved for the report and video"
+
+  # ================================================================ 8. Report
+  - key: R
+    title: "Story: The report has every section the spec names"
+    milestone: w14
+    labels: ["type:story", "area:docs", "priority:p1"]
+    story: "As the grader, I want the inference task, the query variables, the actions, the utility, the learned variables with their data, and every CPT documented so that each spec requirement can be checked in the report."
+    design_section: "Report map"
+    tasks:
+      - title: "README shows the v3 Bayesian network diagram near the top, kept in sync by a test"
+        labels: ["type:task", "area:docs", "priority:p1", "pm-active"]
+        milestone: w13
+        context: "Asked for by Brenden on Dec 1. A Mermaid diagram rendered by GitHub, right after the intro. The test lives in shared/tests/test_readme.py."
+        criteria:
+          - "README.md has a section 'The Bayesian network' before 'Install' with a mermaid diagram of the grade network and the stress network"
+          - "The diagram names all 18 nodes of design-v3, shows the per-module plate (i = 1 to K, 3 to 8) and marks the two query variables Final % and Stress next"
+          - "Every edge in the diagram is a parent relation in the design-v3 node tables and none is missing; the test parses the mermaid block and compares it with a list in the test"
+          - "The text under it says the action is not a node: the decision layer sets Study hours to each of 0 to 5"
+
+      - title: "CPT appendix generated from cpts-v3.json: every table with an explanation of its parameters"
+        labels: ["type:task", "area:docs", "area:priors", "priority:p1", "claude-ready"]
+        depends_on:
+          - "Learn every v3 table by Laplace counting, publish cpts-v3.json and report data points per parameter"
+        context: "New priors/bsp_priors/cpt_appendix.py writing docs/report/cpt-appendix.md. Spec: 'handcraft the model variables and CPTs clearly with an explanation of the parameters'."
+        criteria:
+          - "`python -m bsp_priors.cpt_appendix --cpts priors/tables/cpts-v3.json --out docs/report/cpt-appendix.md` writes one section per node #1 to #18"
+          - "Learned and linking tables are printed in full with their counts, source dataset, CSV file, the smoothing formula and data points per free parameter"
+          - "Hand-built tables are printed in full with their formula, each constant's value and meaning, and its sensitivity check"
+          - "Deterministic tables (#8, #9, #12) are given as their rule plus an excerpt (K = 3 for #8 and #9, one w for #12)"
+          - "Each section says what the parameters mean in a sentence a grader can read without the code"
+          - "A test fails when the committed appendix differs from what the command produces"
+
+      - title: "Report sections the spec names: inference task and query variables, actions, utility, variables of interest for learning, limitations"
+        labels: ["type:task", "area:docs", "priority:p1", "claude-ready"]
+        depends_on:
+          - "CPT appendix generated from cpts-v3.json: every table with an explanation of its parameters"
+        context: "Drafts under docs/report/ that Brenden edits into the final report (v2 issue #58 stays his). Numbers are quoted from committed results files, never invented; where a result does not exist yet the draft says 'pending' with the issue number."
+        criteria:
+          - "docs/report/inference.md states the inference task, P(Final % >= t | evidence, hours = a) and E[Stress next | evidence, hours = a], names the query variables Final % and Stress next, the evidence sets and the algorithm (pgmpy VariableElimination)"
+          - "docs/report/actions-and-utility.md defines A = {0, 1, 2, 3, 4, 5} hours per course per day, maps the spec's three examples to 5, 1 and 0 hours, gives the utility function, lambda and the DP, and never describes the action set as three actions"
+          - "docs/report/learning.md names the variables of interest (#5, #6, #10, #16, #18, and the linking table #11), each with its data source, CSV, row unit, smoothing and data points per free parameter taken from docs/v3-data-counts.md"
+          - "docs/report/limitations.md lists every limitation in design-v3 (Assumptions and limitations)"
+          - "docs/report/network.md gives the node tables, the diagram, and says the network has 22 random variables at K = 3 and why the ~10-variable cap of the 1-person option does not apply"
+          - "A test checks each file exists, has the required headings and contains no 'you will'"
+
+  # ================================================================ 9. Parking v2
+  - key: P
+    title: "Story: v2 nodes and the personal offset are parked, not deleted"
+    milestone: w14
+    labels: ["type:story", "area:model", "area:infra", "priority:p2"]
+    story: "As the developer, I want the v2 network and the personal offset off the active path but kept in the repo so that v3 is what runs and v2 remains as history."
+    design_section: "Out of scope and future work"
+    tasks:
+      - title: "Park the v2 network nodes and the personal offset in code: off the active path, nothing deleted"
+        labels: ["type:task", "area:model", "area:extension", "area:priors", "priority:p2", "claude-ready"]
+        depends_on:
+          - "Extension: re-plan today on demand and tomorrow nightly, updating or deleting only the planner's own events"
+          - "Popup: EU table for all six actions per course and tonight's plan"
+        context: "v2 nodes: Action, Study before the exam, Timeliness, Graded so far, Item weight, Perf thirds, Final standing, Grade | Final standing, the deciles bridge. Parked: personal offset. Asking before deleting anything is a standing rule."
+        criteria:
+          - "No module on the extension's active path (popup, nightly job, planner, calendar) imports the v2 inference, the v2 plan search or the offset; a test walks the import graph from the entry points"
+          - "The v2 TypeScript model and planner files live under a parked/ folder (or are marked parked in a header comment) and their tests still run"
+          - "priors: offset.py and the v2 publish path stay importable and tested, and publish_v3 does not call them"
+          - "The three-value ACTION_HOURS constant is not used by any active code"
+          - "No file is deleted by the PR; `git diff --diff-filter=D --name-only main` is empty"
+          - "CLAUDE.md 'Parked v2 rules' and design-v3 'Out of scope and future work' name what was parked and where it lives"
+
+      - title: "Update the workflows and CI guardrails for v3 (by hand)"
+        labels: ["type:task", "area:infra", "priority:p1", "needs-human"]
+        milestone: w13
+        context: "Workflows are protected by CLAUDE.md rule 7, so Brenden applies these edits; agents must not."
+        criteria:
+          - "claude.yml, claude-nightly.yml and claude-review.yml read docs/design-v3.md instead of docs/design-v2.md"
+          - "claude-review.yml checks the v3 invariants (5a to 5l, with 5d parked) and fails a PR that narrows the action set below six values"
+          - "claude-nightly.yml skips issues labelled pm-active"
+          - "The priors publish workflow also publishes priors/tables/cpts-v3.json to Pages, or the decision to bundle it in the extension is recorded here"
