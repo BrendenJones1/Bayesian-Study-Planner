@@ -8,4 +8,4 @@ dependencies = ["pgmpy>=1.0"]
 dev = ["pytest", "ruff", "nbconvert", "ipykernel"]
 
 [tool.setuptools]
-packages = ["bsp_eval"]
+packages = ["bsp_eval", "bsp_eval.demo"]
