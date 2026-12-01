@@ -4,26 +4,30 @@ import type { Cpts } from "../priors/cpts";
 import type { Availability, Settings } from "../storage/db";
 import type { Loaded } from "./open";
 import { Tonight } from "./Tonight";
-import { tomorrowHours, type Hours } from "../calendar/freebusy";
+import { tomorrowHours, type Hours as CalendarHours } from "../calendar/freebusy";
 import { availableHours } from "../planner/availability";
 import type { CourseCache, Submission } from "../canvas/load";
-import { Grades } from "./Grades";
+import { Courses } from "./Courses";
 import { confirmDueAt } from "../canvas/undated";
 import type { StudySession } from "../storage/db";
 import { deleteSession, editSession } from "../timer/sessions";
 import { Sessions } from "./Sessions";
-import { AddExam } from "./AddExam";
 import { Undated } from "./Undated";
 import { Timer } from "./Timer";
+import { MyCourses } from "./MyCourses";
+import { isTicked, visibleCourses } from "./visibleCourses";
+import { Hours } from "./Hours";
+import { saveAvailability } from "../planner/availability";
 
 export function App({
   initial = [],
   submissions: initialSubmissions = [],
   load,
   initialCpts = null,
-  availability = { id: "default", weekly_defaults: [], busy_blocks: [] },
+  availability: initialAvailability = { id: "default", weekly_defaults: [], busy_blocks: [] },
   settings = { id: "default", lambda_preset: "balanced" },
   saveSettings = async () => {},
+  putAvailability = async () => {},
   firstUse,
   save,
   initialSessions = [],
@@ -43,6 +47,7 @@ export function App({
   availability?: Availability;
   settings?: Settings;
   saveSettings?: (s: Settings) => Promise<void>;
+  putAvailability?: (a: Availability) => Promise<void>;
   firstUse?: string | null;
   initial?: CourseCache[];
   submissions?: Submission[];
@@ -51,9 +56,10 @@ export function App({
   putSession?: (s: StudySession) => Promise<void>;
   removeSession?: (id: string) => Promise<unknown>;
 }) {
-  const [courses, setCourses] = useState(initial);
+  const [allCourses, setCourses] = useState(initial);
   const [submissions, setSubmissions] = useState(initialSubmissions);
   const [cpts, setCpts] = useState(initialCpts);
+  const [availability, setAvailability] = useState(initialAvailability);
   const [prefs, setPrefs] = useState(settings);
   const [step, setStep] = useState<string | null>(load ? "Loading…" : null);
   const [errors, setErrors] = useState<string[]>([]);
@@ -74,7 +80,7 @@ export function App({
   const [failed, setFailed] = useState(false);
   const ok = () => setFailed(false);
   const fail = () => setFailed(true);
-  const [cal, setCal] = useState<Hours | undefined>();
+  const [cal, setCal] = useState<CalendarHours | undefined>();
   const connectCal = async () => {
     const now = new Date();
     const manual = availableHours(availability, now);
@@ -84,7 +90,8 @@ export function App({
       setCal({ hours: manual, note: "Could not sign in to Google Calendar; using your manual availability tonight." });
     }
   };
-  const savePrefs =(next: Settings) => {
+  const courses = visibleCourses(allCourses, prefs, new Date());
+  const savePrefs = (next: Settings) => {
     setPrefs(next);
     saveSettings(next).then(ok, fail);
   };
@@ -97,6 +104,11 @@ export function App({
       {notes.map((m) => <p role="note" key={m}>{m}</p>)}
       {connect && !cal && <button onClick={connectCal}>Connect Google Calendar</button>}
       {cal?.note && <p role="note">{cal.note}</p>}
+      <MyCourses
+        courses={allCourses}
+        isTicked={(c) => isTicked(c, prefs, new Date())}
+        onToggle={(id, t) => savePrefs({ ...prefs, ticked: { ...prefs.ticked, [id]: t } })}
+      />
       <Tonight
         calendarHours={cal && !cal.note ? cal.hours : undefined}
         courses={courses}
@@ -110,26 +122,28 @@ export function App({
         onTarget={(id, t) => savePrefs({ ...prefs, targets: { ...prefs.targets, [id]: t } })}
         onPreset={(p: LambdaPreset) => savePrefs({ ...prefs, lambda_preset: p })}
       />
+      <Hours availability={availability} onSave={(a) => saveAvailability(putAvailability, a).then(() => setAvailability(a))} />
       <Timer courses={courses} save={putSession} />
       <Undated
         courses={courses}
+        submissions={submissions}
         onSet={(c, i, d) =>
-          confirmDueAt(courses, c, i, d, save).then((next) => {
+          confirmDueAt(allCourses, c, i, d, save).then((next) => {
             ok();
             setCourses(next);
           }, fail)
         }
       />
-      <AddExam
+      <Courses
         courses={courses}
+        submissions={submissions}
         onChange={(c) =>
           save(c).then(() => {
             ok();
-            setCourses(courses.map((x) => (x.canvas_course_id === c.canvas_course_id ? c : x)));
+            setCourses(allCourses.map((x) => (x.canvas_course_id === c.canvas_course_id ? c : x)));
           }, fail)
         }
       />
-      <Grades courses={courses} submissions={submissions} />
       <Sessions
         courses={courses}
         sessions={sessions}
