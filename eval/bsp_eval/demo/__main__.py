@@ -72,9 +72,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     if a.live:
         try:
             busy = google_client.query_busy(service, freebusy)
-        except google_client.FreeBusyError as e:
+        except google_client.FreeBusyError as e:  # a configuration mistake: falling back would hide it
             print(f"error: {e}", file=sys.stderr)
             return 2
+        except Exception as e:  # noqa: BLE001 - any failure of the call itself (network, auth, quota)
+            if a.hours is None:
+                print(f"error: the live free/busy call failed ({type(e).__name__}: {e}); pass --hours N to plan "
+                      "with a manual budget instead. Nothing was sent", file=sys.stderr)
+                return 2
+            print(f"warning: the live free/busy call failed ({type(e).__name__}: {e}); the budget comes from "
+                  f"--hours {a.hours} instead", file=sys.stderr)
+            busy = None
     elif a.busy:
         busy = parse_busy(a.busy)
     else:

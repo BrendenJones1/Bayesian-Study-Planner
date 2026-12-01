@@ -216,8 +216,10 @@ class FakeEvents:
 class FakeService:
     """Stands in for googleapiclient's Calendar v3 Resource; records every call."""
 
-    def __init__(self, busy: list, gone: set[str] = frozenset(), errors: dict[str, list] | None = None):
+    def __init__(self, busy: list, gone: set[str] = frozenset(), errors: dict[str, list] | None = None,
+                 fail: Exception | None = None):
         self.log: list = []
+        self.fail = fail  # raised by the freeBusy call itself, like a dropped connection
         self._events = FakeEvents(self.log, set(gone))
         self.busy = busy
         self.errors = errors or {}  # calendar id -> the `errors` Google returns for it
@@ -225,6 +227,8 @@ class FakeService:
     def freebusy(self):
         def query(body):
             self.log.append(("freebusy.query", {"body": body}))
+            if self.fail:
+                return types.SimpleNamespace(execute=lambda: (_ for _ in ()).throw(self.fail))
             return types.SimpleNamespace(execute=lambda: {"calendars": {
                 i["id"]: {"errors": self.errors[i["id"]], "busy": []} if i["id"] in self.errors
                 else {"busy": self.busy} for i in body["items"]}})
@@ -431,6 +435,28 @@ def test_a_per_calendar_error_in_the_freebusy_reply_stops_the_run_with_a_clear_m
     assert err.startswith("error: ") and CALENDAR in err and "notFound" in err
     assert [n for n, _ in service.log] == ["freebusy.query"]  # no event was written, no manual-hours fallback
     assert not (tmp_path / "demo-state.json").exists()
+
+
+def test_a_failed_live_freebusy_call_falls_back_to_manual_hours_and_says_so_and_without_hours_stops(
+        capsys, tmp_path, monkeypatch):
+    service = FakeService(busy=[], fail=ConnectionError("network is down"))
+    monkeypatch.setattr(google_client, "STATE_PATH", tmp_path / "demo-state.json")
+    monkeypatch.setattr(google_client, "build_service", lambda secrets, **kw: service)
+    monkeypatch.setenv("BSP_GOOGLE_CLIENT_SECRETS", str(tmp_path / "client.json"))
+    monkeypatch.setenv("BSP_GOOGLE_CALENDAR_ID", CALENDAR)
+
+    code, out, err = run(capsys, "--persona", "typical", "--live", "--hours", "3", "--out", str(tmp_path))
+    assert code == 0
+    assert "Hours budget H = 3 h, from manual hours (3 h" in out  # the source that set the budget
+    assert "warning:" in err and "ConnectionError" in err and "--hours 3" in err
+    names = [n for n, _ in service.log]
+    assert names[0] == "freebusy.query" and "events.insert" in names  # the plan was still written
+    assert not {"events.list", "events.get"} & set(names)
+
+    service.log.clear()
+    code, out, err = run(capsys, "--persona", "typical", "--live", "--out", str(tmp_path))
+    assert code == 2 and err.startswith("error: ") and "--hours" in err and "Hours budget" not in out
+    assert [n for n, _ in service.log] == ["freebusy.query"]  # nothing was written
 
 
 @pytest.mark.parametrize("account, calendar, refused", [

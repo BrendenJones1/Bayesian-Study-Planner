@@ -41,7 +41,10 @@ python -m bsp_eval.demo --persona typical --live                 # send the requ
 | `--lambda grades\|balanced\|wellbeing` | Override the persona's λ preset (0.1 / 0.4 / 1.0) |
 | `--live` | Send the requests to Google instead of printing them only |
 
-Budget order: `--live` uses the live free/busy reply; otherwise `--busy`, then `--hours`, then the persona's own
+Budget order: `--live` uses the live free/busy reply. If that call fails (network, auth), it falls back to `--hours`
+and says so on stderr (the report line "Hours budget H = ... from ..." names the source); with no `--hours` it stops
+with exit code 2 before writing anything. A free/busy reply that reports an error for a calendar (a mistyped id)
+always stops the run: it is a mistake to fix, not an outage to work around. Otherwise `--busy`, then `--hours`, then the persona's own
 busy intervals (the typical persona has 09:00–18:00 busy), then the persona's manual hours.
 
 ## Live mode
