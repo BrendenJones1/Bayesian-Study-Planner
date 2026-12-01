@@ -61,7 +61,8 @@ python -m bsp_eval.demo --persona typical --live --date 2026-12-07
 `--live` refuses to run (exit code 2, nothing sent) unless both variables are set, and refuses the calendar id
 `primary`. It asks for exactly two scopes, `https://www.googleapis.com/auth/calendar.freebusy` and
 `https://www.googleapis.com/auth/calendar.events`. The first run opens the browser for consent; the token is cached
-at `~/.config/bsp/token.json`. The ids of the events the demo creates are kept in `~/.config/bsp/demo-state.json`,
+at `~/.config/bsp/token.json`, created with mode 0600 (the directory with 0700) so it is never readable by others, even
+briefly; the state file is written the same way. The ids of the events the demo creates are kept in `~/.config/bsp/demo-state.json`,
 outside the repo, and only those ids are ever patched or deleted. The demo never calls `events.list` or
 `events.get`, so it cannot read or touch anything it did not write. The free/busy query covers `primary` and the
 test calendar and returns busy times only, never titles. Event titles carry the course code and hours only.

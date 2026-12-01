@@ -390,3 +390,28 @@ def test_eval_readme_documents_the_commands_the_environment_variables_and_the_dr
                    "~/.config/bsp/demo-state.json", "calendar.freebusy", "calendar.events",
                    "DRY RUN", "P(final>=t)", "DP plan:", "Greedy plan:", "EU difference", FREEBUSY_URL]:
         assert needle in text, needle
+
+
+# --- #236: hardening of live mode ---------------------------------------------------------------------
+
+
+def test_the_oauth_token_file_is_created_with_mode_0600_from_the_start(monkeypatch, tmp_path):
+    fake_google_modules(monkeypatch, {})
+    old_umask = os.umask(0)  # a permissive umask: only an explicit mode keeps the file private
+    created: list[tuple[str, int]] = []
+    real_open = os.open
+    monkeypatch.setattr(os, "open", lambda path, flags, mode=0o777, **kw: created.append((str(path), mode))
+                        or real_open(path, flags, mode, **kw))
+    try:
+        token = tmp_path / "cfg" / "token.json"  # the directory does not exist yet
+        google_client.build_service("/x/client.json", token)
+        state = tmp_path / "cfg" / "demo-state.json"
+        google_client.save_state([{"event_id": "e1"}], state)
+        token.chmod(0o644)  # a loose file left by an older run is narrowed on the next write
+        google_client.build_service("/x/client.json", token)
+    finally:
+        os.umask(old_umask)
+    assert (token.stat().st_mode & 0o777, state.stat().st_mode & 0o777) == (0o600, 0o600)
+    assert (tmp_path / "cfg").stat().st_mode & 0o777 == 0o700
+    assert [(Path(p).name, m) for p, m in created] == [("token.json", 0o600), ("demo-state.json", 0o600),
+                                                       ("token.json", 0o600)]

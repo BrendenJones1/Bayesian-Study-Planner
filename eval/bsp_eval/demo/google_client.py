@@ -49,6 +49,19 @@ def live_config(env: Mapping[str, str] = os.environ) -> tuple[str, str]:
     return secrets, calendar
 
 
+def _write_private(path: Path, text: str) -> None:
+    """Write `text` to `path` readable by the owner only, from the first byte.
+
+    The file is created with mode 0600 (never world-readable even briefly; an existing file is
+    narrowed to 0600 too) and a missing parent directory is created with mode 0700.
+    """
+    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        os.fchmod(f.fileno(), 0o600)
+        f.write(text)
+
+
 def build_service(secrets: str, token_path: Path = TOKEN_PATH) -> Any:
     """An authorised Calendar v3 service with exactly SCOPES, the token cached at token_path.
 
@@ -66,9 +79,7 @@ def build_service(secrets: str, token_path: Path = TOKEN_PATH) -> Any:
         creds.refresh(Request())
     if not creds or not creds.valid:
         creds = InstalledAppFlow.from_client_secrets_file(secrets, list(SCOPES)).run_local_server(port=0)
-    token_path.parent.mkdir(parents=True, exist_ok=True)
-    token_path.write_text(creds.to_json())
-    token_path.chmod(0o600)
+    _write_private(token_path, creds.to_json())
     return build("calendar", "v3", credentials=creds, cache_discovery=False)
 
 
@@ -80,8 +91,7 @@ def load_state(path: Path = STATE_PATH) -> list[dict[str, Any]]:
 
 
 def save_state(records: Sequence[Mapping[str, Any]], path: Path = STATE_PATH) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(list(records), indent=2))
+    _write_private(path, json.dumps(list(records), indent=2))
 
 
 def query_busy(service: Any, request: Mapping[str, Any]) -> list[dict[str, str]]:
