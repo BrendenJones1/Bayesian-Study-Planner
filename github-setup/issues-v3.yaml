@@ -483,7 +483,7 @@ stories:
           - "Struggling, typical and advanced personas each have a test stating the hours the planner chooses under Balanced, and the three are not all the same"
           - "The struggling persona is given at least as many hours as the advanced persona for the same exam under Grades first"
           - "Difficulty scenario: the same student with easy modules and with hard modules; the chosen actions are recorded under the default tables and under the course_relative variant, and the test asserts they differ under at least one of them (spec requirement). If they are equal under the default, the results file and the PR body say so in the first line (question for Brenden)"
-          - "Days-left scenario: the same student at gt7, d3_7 and le2 days left; the test records the three actions and asserts at least two differ"
+          - "Days-left scenario: the same student at gt7, d3_7 and le2 days left; the test records the chosen hours at each and asserts at least two differ"
           - "Lambda scenario: Grades first never gives fewer total hours than Well-being first for the same evidence"
           - "Known behaviour: a student far below the target is told to rest at Well-being first, and the test's docstring explains the threshold reward"
           - "A multi-course scenario gives different hours to at least two courses on the same day"
