@@ -21,6 +21,12 @@ describe("Days left", () => {
     expect(daysLeft(planned, exam(-1))).toBeNull();
   });
 
+  it("an unparseable date returns null, never a state", () => {
+    expect(daysLeft("garbage", exam(3))).toBeNull();
+    expect(daysLeft(planned, "garbage")).toBeNull();
+    expect(daysLeft(planned, new Date(NaN))).toBeNull();
+  });
+
   it("counts local calendar days, not 24-hour spans, and accepts ISO strings", () => {
     expect(wholeDaysBetween(new Date(2026, 9, 1, 23, 0), new Date(2026, 9, 2, 0, 30))).toBe(1);
     expect(wholeDaysBetween(new Date(2026, 9, 1, 0, 30), new Date(2026, 9, 2, 23, 0))).toBe(1);

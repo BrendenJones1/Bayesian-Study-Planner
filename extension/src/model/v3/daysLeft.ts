@@ -17,5 +17,6 @@ export function wholeDaysBetween(planned: Date | string, exam: Date | string): n
  */
 export function daysLeft(planned: Date | string, exam: Date | string): DaysLeft | null {
   const n = wholeDaysBetween(planned, exam);
+  if (Number.isNaN(n)) return null; // an unparseable date is never planned
   return n <= 0 ? null : n <= 2 ? "le2" : n <= 7 ? "d3_7" : "gt7";
 }
