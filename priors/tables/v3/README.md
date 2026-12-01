@@ -47,3 +47,23 @@ Cite both:
   Sci. Data 4:170171, doi: 10.1038/sdata.2017.171 (2017).
 - Kuzilek, J., Hlosta, M., & Zdrahal, Z. (2015). Open University Learning Analytics
   dataset [Dataset]. UCI Machine Learning Repository. https://doi.org/10.24432/C5KK69.
+
+## UBC Grades: linking (#11) and course difficulty (#1 evidence)
+
+Built by
+`python -m bsp_priors.linking_v3 --bins priors/tables/ubc_grade_bins.csv --out priors/tables/v3/ubc_linking_counts.csv --difficulty-out priors/tables/v3/ubc_course_difficulty.csv`
+from the committed `priors/tables/ubc_grade_bins.csv` (see `docs/design-v3.md`, Learning the tables, "#11 Linking").
+
+| File | Table | One row | Columns |
+| --- | --- | --- | --- |
+| `ubc_linking_counts.csv` | #11 P(exam % bin \| exam standing decile) | one (course, decile, bin) cell of the equipercentile linking counts, before smoothing; the block `pooled` is all courses, then one block per course with at least 300 students | `course`, `decile`, `bin`, `count` |
+| `ubc_course_difficulty.csv` | #1 course difficulty labels | one UBCO course | `course`, `course_difficulty` |
+
+`count` is the number of students (fractional where a bin straddles a decile boundary) over the last five years in the
+file, 2021 to 2025. `course_difficulty` is `easy` / `med` / `hard`: thirds of a course's average grade relative to its
+department's average over the same years. No raw score crosses between datasets.
+
+Source: UBC PAIR grade distributions, compiled at github.com/DonneyF/ubc-pair-grade-data.
+Grade distribution data: UBC PAIR (source: github.com/DonneyF/ubc-pair-grade-data).
+Modified: summed over years and counted into deciles and percent bins; course difficulty is a rank within the school.
+Used by the project owner's decision; see `docs/data-licences.md` (written consent from UBC is not on file).
