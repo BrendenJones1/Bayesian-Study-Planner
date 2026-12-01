@@ -1,0 +1,13 @@
+{
+ "W": 3,
+ "status": "default, not validated on real data",
+ "windows_to_validate": [
+  1,
+  2,
+  3,
+  5,
+  7
+ ],
+ "held_out_log_loss": null,
+ "load_rule": "unweighted count of the student's deadlines in [day, day + W - 1]: 0 low, 1 med, 2+ high"
+}
