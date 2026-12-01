@@ -8,6 +8,7 @@ import { DEFAULTS } from "../planner/availability";
 import type { Cpts } from "../priors/cpts";
 import { openDb, stores, type Availability, type OwnBlock } from "../storage/db";
 import { App } from "../ui/App";
+import { EVENTS_SCOPE } from "./events";
 import { budgetHours, connectCalendar, dayBudget, freeBlocks, FREEBUSY_SCOPE, FREEBUSY_URL } from "./freebusy";
 
 afterEach(() => {
@@ -128,10 +129,10 @@ describe("issue 194 criteria", () => {
     expect(screen.getByRole("note").textContent).toContain("using your manual hours");
   });
 
-  it("the request asks only for free/busy (scope calendar.freebusy) and no event titles or details are read", async () => {
+  it("the sign-in asks for calendar.freebusy and calendar.events; the free/busy request reads no event titles or details", async () => {
     const getAuthToken = vi.fn().mockResolvedValue({ token: "tok" });
     await connectCalendar({ getAuthToken });
-    expect(getAuthToken).toHaveBeenCalledWith({ interactive: true, scopes: [FREEBUSY_SCOPE] });
+    expect(getAuthToken).toHaveBeenCalledWith({ interactive: true, scopes: [FREEBUSY_SCOPE, EVENTS_SCOPE] });
     expect(FREEBUSY_SCOPE).toBe("https://www.googleapis.com/auth/calendar.freebusy");
 
     const f = mockFetch([range(13, 10, 11)]);

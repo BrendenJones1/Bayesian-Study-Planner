@@ -8,13 +8,13 @@ The model is two discrete Bayesian networks. The **grade network** (nodes #1 to 
 
 **The action is not a node.** Study hours (#4) is an ordinary root. The decision layer sets it, as evidence, to each of 0, 1, 2, 3, 4 and 5 hours in turn, for each course, and compares the expected utility of the six actions. 0, 1 and 5 hours are also called rest, light and intense.
 
-**The two query variables** are Final % (#12), asked as P(Final % >= t | evidence, hours = a) for a grade target t, and Stress next (#18), asked as E[Stress next | evidence, hours = a] with weights 0 / 0.5 / 1 on low / med / high. For one course the expected utility of an action a is P(Final % >= t) - lambda * E[Stress next], with lambda the student's setting.
+**The two query variables** are Final % (#12), asked as P(Final % >= t | evidence, hours = a) for a grade target t, and Stress next (#18), asked as E[Stress next | evidence, hours = a] with weights 0 / 0.5 / 1 on low / med / high (sensitivity check: 0 / 0.25 / 1 and 0 / 0.75 / 1; whether any chosen action changes). For one course the expected utility of an action a is P(Final % >= t) - lambda * E[Stress next], with lambda the student's setting.
 
 **The variables of interest for learning** are the five tables learned from data by counting with Laplace smoothing: #5 Module difficulty (OULAD), #6 Mastery (OULAD), #10 Exam standing (OULAD), #16 Stress now (StudentLife) and #18 Stress next (StudentLife). #11 Exam % is a linking table built from UBC Grades counts and smoothed in the same way, but it is not one of the five. #1 and #2 are root priors counted from the OULAD CSVs.
 
-**Data sources** (`docs/data-licences.md`): OULAD, the Open University Learning Analytics Dataset (22 module presentations, student scores and daily activity; a UK distance-learning university); StudentLife (48 Dartmouth students, stress self-reports and deadlines for one term); UBC Grades (PAIR), final-grade distributions of UBCO sections in 11 percent bins, 2021 to 2025. Only within-class ranks and relative difficulty transfer from OULAD to UBC; raw scores never cross datasets.
+**Data sources** (`docs/data-licences.md`): OULAD, the Open University Learning Analytics Dataset (22 module presentations of a UK distance-learning university: scores on tutor-marked assessments (TMA) and computer-marked assessments (CMA), and the daily clicks of each student in the university's virtual learning environment (VLE)); StudentLife (48 Dartmouth students, stress self-reports and deadlines for one term); UBC Grades (PAIR), final-grade distributions of UBCO sections in 11 percent bins, 2021 to 2025. Only within-class ranks and relative difficulty transfer from OULAD to UBC; raw scores never cross datasets.
 
-**Smoothing and counting.** Every learned and linking table is a count of rows in one CSV under `priors/tables/v3/`, smoothed with add-one (Laplace) smoothing, P(x | u) = (N(x, u) + 1) / (N(u) + |X|), where N(x, u) counts the rows with child state x and parent combination u and |X| is the number of child states. No learned or linking table has a zero entry. Withdrawn students are excluded, ranks are taken within one module presentation or course offering, a student-level parent uses only data dated before the row's assessment, and the counts are of the train students of an 80/20 split by student. A free parameter is one probability that can vary: parent combinations x (child states - 1). The counts report requires at least 10 data points per free parameter.
+**Smoothing and counting.** Every learned and linking table is a count of rows in one CSV under `priors/tables/v3/`, smoothed with add-one (Laplace) smoothing, P(x | u) = (N(x, u) + 1) / (N(u) + |X|), where N(x, u) counts the rows with child state x and parent combination u and |X| is the number of child states. No learned or linking table has a zero entry. Withdrawn students are excluded, ranks are taken within one OULAD module presentation, and a student-level parent uses only data dated before the row's assessment. What is counted differs by table, and each section says which: #1 and #5 count all rows, because a row is a class and not a student; #2, #6, #10, #16 and #18 count the train students, meaning the 80% of students (chosen at random with a fixed seed) whose rows are counted, with the other 20%, the test students, kept for held-out evaluation, so the split is by student and never by row; #11 counts all UBCO students of a course over 2021 to 2025, from aggregate counts with no split. A free parameter is one probability that can vary: parent combinations x (child states - 1). The counts report requires at least 10 data points per free parameter.
 
 **How to read the tables.** States are listed in index order. Each row is one parent combination and its probabilities sum to 1. Probabilities are shown to 3 decimals. Hand-built and deterministic tables may contain exact zeros and ones. Days left has the states `le2` (2 days or fewer), `d3_7` (3 to 7 days) and `gt7` (more than 7 days). The percent bins are UBC Grades' bins, each a half-open interval ([0, 50), [50, 55), and so on; the last is closed at 100).
 
@@ -50,7 +50,7 @@ The model is two discrete Bayesian networks. The **grade network** (nodes #1 to 
 
 **What the parameters mean.** Prior on Course difficulty (easy, med, hard), used when the course is not in the UBC file. Each parameter is the chance of one difficulty level. It is counted over the OULAD module presentations (22 classes, one data point each) and smoothed by adding one to each count. The levels are thirds of the presentations by construction, so the prior is close to uniform.
 
-**One data point** is one OULAD module presentation (22 of them). **CSV columns:**
+**One data point** is one OULAD module presentation (22 of them). **Counted over** all 22 presentations (a row is a class, so there is no train/test split). **CSV columns:**
 
 - `course_difficulty`: the presentation's mean class mean over its non-exam assessments, ranked into thirds across the 22 presentations; the lowest-scoring third is `hard`.
 
@@ -80,7 +80,7 @@ The course labels (easy, med or hard, by the course's historical average against
 
 **What the parameters mean.** Prior on Study so far (low, med, high), used only when Study so far is not observed. Each parameter is the chance of one level. It is counted over the train rows of the OULAD mastery CSV (124,729 student-assessment rows) and smoothed by adding one to each count. The levels are thirds of each student's VLE clicks within the presentation, so the prior is close to uniform.
 
-**One data point** is one non-withdrawn student's score on one non-exam assessment (train rows). **CSV columns:**
+**One data point** is one non-withdrawn student's score on one non-exam assessment. **Counted over** the rows of the train students of the 80/20 split by student. **CSV columns:**
 
 - `study_so_far`: the third, within the presentation, of the student's total VLE clicks dated strictly before the assessment; a student with no clicks counts as zero.
 
@@ -121,7 +121,7 @@ State names: `le2` is 2 days or fewer, `d3_7` is 3 to 7 days, `gt7` is more than
 - **Parents:** none (a root node)
 - **Table kind:** hand-built (not learned; zeros and ones are allowed)
 
-**What the parameters mean.** Prior on Study hours (0 to 5). Uniform, one sixth each, and hand-built. Study hours is the action: the decision layer sets it as evidence to each value in turn, so the prior never affects an answer.
+**What the parameters mean.** Prior on Study hours (0 to 5). Study hours is a root random variable with a uniform prior, one sixth each, hand-built. The decision layer, outside the network, sets it as evidence to each of 0 to 5 hours in turn, so the prior never affects an answer.
 
 **Formula.** P(hours = h) = 1/6 for each h in 0, 1, 2, 3, 4, 5.
 
@@ -142,7 +142,7 @@ State names: `le2` is 2 days or fewer, `d3_7` is 3 to 7 days, `gt7` is more than
 
 **What the parameters mean.** P(Module difficulty | Course difficulty): how hard a single module is, given how hard the whole course is. Each parameter is the chance of easy, med or hard for one course-difficulty level (3 x 2 = 6 free parameters). It is counted over every scored non-exam assessment of the OULAD presentations (182 assessments, one data point each), where an assessment is easy or hard if its class mean is more than 5 points above or below the presentation's mean, and smoothed by adding one to each count. One table is shared by every module of an exam.
 
-**One data point** is one scored non-exam assessment (TMA or CMA) of one presentation; a row is a class, not a student. **CSV columns:**
+**One data point** is one scored non-exam assessment (TMA or CMA) of one presentation; a row is a class, not a student. **Counted over** all rows (every scored non-exam assessment; a row is a class, so there is no train/test split). **CSV columns:**
 
 - `module_difficulty` (child): the assessment's class mean minus the mean of the class means of the presentation's scored non-exam assessments of the same type. More than 5 points above is `easy`, more than 5 points below is `hard`, otherwise `med`.
 - `course_difficulty` (parent): the presentation's mean class mean over its non-exam assessments, ranked into thirds across the 22 presentations; the lowest-scoring third is `hard`.
@@ -184,7 +184,7 @@ State names: `le2` is 2 days or fewer, `d3_7` is 3 to 7 days, `gt7` is more than
 
 **What the parameters mean.** P(Mastery | Study so far, Module difficulty): the student's class standing (low, med, high third) on one module, given how much they had studied before it and how hard the module was. Each parameter is the chance of one standing for one combination of the two parents (9 x 2 = 18 free parameters). It is counted over the train students' non-exam scores (124,729 rows), each score ranked within its own assessment within its presentation, and smoothed by adding one to each count. One table is shared by every module of an exam.
 
-**One data point** is one non-withdrawn student's score on one scored non-exam assessment. **CSV columns:**
+**One data point** is one non-withdrawn student's score on one scored non-exam assessment. **Counted over** the rows of the train students of the 80/20 split by student. **CSV columns:**
 
 - `mastery` (child): the third of the score's rank within that assessment of that presentation.
 - `study_so_far` (parent): the third, within the presentation, of the student's total VLE clicks dated strictly before the assessment date; a student with no clicks counts as zero.
@@ -375,7 +375,7 @@ Worked rows, read from the table below:
 | hard | hard | med | 0.000 | 0.000 | 1.000 |
 | hard | hard | hard | 0.000 | 0.000 | 1.000 |
 
-The full table is generated by code, in Python and in the extension, from K, the coverage weights and w. It is exempt from the no-zeros rule that holds for learned and linking tables, and it is not stored in `cpts-v3.json`.
+The full table is generated by code, in Python and in the extension, from K, the number of modules on the exam. It is exempt from the no-zeros rule that holds for learned and linking tables, and it is not stored in `cpts-v3.json`.
 
 ## #9 Overall mastery
 
@@ -420,7 +420,7 @@ The full table is generated by code, in Python and in the extension, from K, the
 | high | high | med | 0.000 | 0.000 | 1.000 |
 | high | high | high | 0.000 | 0.000 | 1.000 |
 
-The full table is generated by code, in Python and in the extension, from K, the coverage weights and w. It is exempt from the no-zeros rule that holds for learned and linking tables, and it is not stored in `cpts-v3.json`.
+The full table is generated by code, in Python and in the extension, from K, the number of modules on the exam, and the coverage weights. It is exempt from the no-zeros rule that holds for learned and linking tables, and it is not stored in `cpts-v3.json`.
 
 ## #10 Exam standing
 
@@ -433,7 +433,7 @@ The full table is generated by code, in Python and in the extension, from K, the
 
 **What the parameters mean.** P(Exam standing | Overall mastery, Preparation, Exam difficulty): the decile (1 lowest, 10 highest) of the exam score within the class. It is counted on Overall mastery and Preparation only, over the train students' final exams (3,941 rows; 9 x 9 = 81 free parameters), and the same smoothed column is copied to every Exam difficulty level. Reason: all six OULAD exams have difficulty med, so the other 18 of the 27 parent combinations have no data, and the real exams have one difficulty level; the edge from Exam difficulty stays in the network but changes nothing until this is decided. The counts are repeated for the three levels so that they reproduce the values. Preparation is a proxy: VLE clicks in the 14 days before the exam, not study hours.
 
-**One data point** is one non-withdrawn student's final-exam score (6 presentations have exam scores). **CSV columns:**
+**One data point** is one non-withdrawn student's final-exam score (6 presentations have exam scores). **Counted over** the rows of the train students of the 80/20 split by student. **CSV columns:**
 
 - `exam_standing` (child): the decile, 1 to 10, of the exam score's rank within the presentation.
 - `overall_mastery` (parent): the mean of the student's `mastery` levels over the non-exam assessments dated before the exam that the student has a score for, rounded half up.
@@ -491,7 +491,7 @@ The full table is generated by code, in Python and in the extension, from K, the
 
 **What the parameters mean.** P(Exam % bin | Exam standing): the percent bin of the exam given the student's decile in the class, from equipercentile linking of the UBCO final-grade distributions (11 bins x 10 deciles; 10 x 10 = 100 free parameters per table). Students of a course are ordered by bin and cut into ten deciles of N/10 students; a bin that straddles a boundary is split in proportion; each row is smoothed as (n + 1) / (N/10 + 11). The table under `values` pools all courses; 305 of 1418 courses have at least 300 students in 2021 to 2025 and carry their own table under `by_course`; every other course uses the pooled table. Exam-score distributions are not public, so the final-grade distribution stands in for the exam's.
 
-**One data point** is one student's final grade in one UBCO course. **CSV columns:**
+**One data point** is one student's final grade in one UBCO course. **Counted over** all UBCO students of the course over 2021 to 2025, summed over the years (aggregate counts, so there is no train/test split). **CSV columns:**
 
 - `course`: a course code, or `pooled` for all courses together. `decile`, `bin`, `count`: the number n(decile, bin) of students.
 - Per course, the students in each of the 11 bins are summed over 2021 to 2025, ordered by bin and cut into ten deciles of N/10 students each (N = students in the course). A bin that straddles a decile boundary is split in proportion, so the counts can be fractions.
@@ -569,7 +569,7 @@ Exam-score distributions are not public, so the final-grade distribution of the 
 | 85-89 | 72-75 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.004 | 0.996 | 0.000 | 0.000 |
 | 85-89 | 85-89 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 1.000 | 0.000 |
 
-The full table is generated by code, in Python and in the extension, from K, the coverage weights and w. It is exempt from the no-zeros rule that holds for learned and linking tables, and it is not stored in `cpts-v3.json`.
+The full table is generated by code, in Python and in the extension, from w, the exam's share of the final grade. It is exempt from the no-zeros rule that holds for learned and linking tables, and it is not stored in `cpts-v3.json`.
 
 ## #13 Coursework %
 
@@ -627,7 +627,7 @@ The full table is generated by code, in Python and in the extension, from K, the
 
 **What the parameters mean.** P(Stress now | Load now): how stressed a student reports being (low, med, high) given the deadline load of that day (6 free parameters). Counted from StudentLife stress responses of the train students (1,611 responses) at a deadline window of W = 3 days, and smoothed by adding one to each count. The window is a default that has not been validated on real data.
 
-**One data point** is one stress response of one student. **CSV columns:**
+**One data point** is one stress response of one student. **Counted over** the responses of the train students of the 80/20 split by student. **CSV columns:**
 
 - One row per (`load_now`, `stress_now`) with the train `count`. Row-level StudentLife data may not be committed, so the CSV holds counts.
 - Stress level: Feeling great or Feeling good is `low`; A little stressed is `med`; Definitely stressed or Stressed out is `high`.
@@ -767,7 +767,7 @@ P(high | base high) = 1
 
 **What the parameters mean.** P(Stress next | Stress now, Load tomorrow): tomorrow's reported stress (low, med, high) given today's stress and tomorrow's deadline load (9 x 2 = 18 free parameters). Counted from pairs of consecutive response days of the same train student in StudentLife (895 pairs) at W = 3 days, and smoothed by adding one to each count. The window is a default that has not been validated on real data.
 
-**One data point** is one pair of consecutive response days of one student (two students are never paired). **CSV columns:**
+**One data point** is one pair of consecutive response days of one student (two students are never paired). **Counted over** the pairs of the train students of the 80/20 split by student. **CSV columns:**
 
 - One row per (`stress_now`, `load_tomorrow`, `stress_next`) with the train `count`.
 - Responses are reduced to the last one per student per day. `stress_now` is the earlier day's level, `stress_next` the later day's, and `load_tomorrow` the load (same definition as for #16) on the later day.
@@ -810,3 +810,13 @@ P(high | base high) = 1
 | --- | --- | --- | --- |
 | `LOAD_WINDOW_DAYS` (W) | 3 | Deadlines are counted in [day, day + W - 1] for Load now and Base load tomorrow. A default; not yet validated on real data. | 1, 2, 3, 5, 7 |
 | `LOAD_CUTS` | low_max = 0, med_max = 1 | Load level from the unweighted count of deadlines in the window: at most `low_max` is low, at most `med_max` is med, more is high. | exams counted as 2 deadlines; deadlines counted by grade weight |
+
+## Assumed numbers used outside the tables
+
+These numbers appear in no probability table. They enter the decision layer, which turns the two queries into an expected utility and picks the hours. Each is a setting or a stated assumption, never fitted, with a sensitivity check.
+
+| Name | Value | Meaning | Sensitivity check |
+| --- | --- | --- | --- |
+| `STRESS_WEIGHTS` | 0 / 0.5 / 1 | Weights on Stress next = low / med / high in E[Stress next], the cost side of the utility. | 0 / 0.25 / 1 and 0 / 0.75 / 1; whether any chosen action changes |
+| `LAMBDA_PRESETS` (λ) | grades = 0.1, balanced = 0.4, wellbeing = 1 | Weight on E[Stress next] in the utility, as the student's setting (Grades first, Balanced, Well-being first). A preference, never fitted. | all three presets; the λ at which each persona's plan changes |
+| `DAILY_CAP_HOURS` | 6 | Daily cap on the total planned study hours: the hours budget is H = min(free time, cap). A setting with a default. | 4 and 8 hours; whether any chosen action changes |

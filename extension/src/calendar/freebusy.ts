@@ -1,5 +1,6 @@
 import { availableHours, DEFAULTS } from "../planner/availability";
 import type { Availability, OwnBlock } from "../storage/db";
+import { EVENTS_SCOPE } from "./events";
 
 export const FREEBUSY_SCOPE = "https://www.googleapis.com/auth/calendar.freebusy";
 export const FREEBUSY_URL ="https://www.googleapis.com/calendar/v3/freeBusy";
@@ -9,11 +10,11 @@ interface Identity {
   getAuthToken(o: { interactive: boolean; scopes: string[] }): Promise<{ token?: string } | string>;
 }
 
-/** Starts Google sign-in. Only called from the Connect button, so nothing reaches Google before a click. */
+/** Starts Google sign-in for free/busy and for the planner's own study blocks. Only called from the Connect button, so nothing reaches Google before a click. */
 export async function connectCalendar(
   identity: Identity = (globalThis as unknown as { chrome: { identity: Identity } }).chrome.identity,
 ): Promise<string> {
-  const r = await identity.getAuthToken({ interactive: true, scopes: [FREEBUSY_SCOPE] });
+  const r = await identity.getAuthToken({ interactive: true, scopes: [FREEBUSY_SCOPE, EVENTS_SCOPE] });
   const token = typeof r === "string" ? r : r.token;
   if (!token) throw new Error("Google sign-in did not return a token");
   return token;
