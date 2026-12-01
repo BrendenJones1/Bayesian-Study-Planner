@@ -149,7 +149,7 @@ def test_cli_writes_per_persona_a_day_by_day_table_and_one_ics_for_the_week(cli_
     for name in PERSONAS:
         md = (cli_out / f"week-{name}.md").read_text()
         header = next(x for x in md.splitlines() if x.startswith("| Day |"))
-        for col in ("Days left", "H (source)", "Hours per course", "Total", "P(final>=t) at chosen hours",
+        for col in ("Days left", "Study so far", "Load now / base tomorrow", "Why the hours changed", "H (source)", "Hours per course", "Total", "P(final>=t) at chosen hours",
                     "E[stress next]", "Evidence revealed"):
             assert col in header
         rows = [x for x in md.splitlines() if re.match(r"\| [1-7] \| 2026-12-", x)]
@@ -172,8 +172,56 @@ def test_summary_shows_the_three_weeks_side_by_side_and_states_from_the_numbers_
     word = ("more hours than" if total["struggling"] > total["advanced"] else
             "fewer hours than" if total["struggling"] < total["advanced"] else "the same number of hours as")
     assert f"so the struggling persona studies {word} the advanced persona" in text
-    for needle in ("Days on which the courses", "Rest days (0 h in total)", "Share of the week's hours"):
+    for needle in ("Days on which the courses", "Rest days (0 h in total)", "Daily profile of each persona"):
         assert needle in text
+
+
+def test_summary_describes_each_personas_daily_profile_and_states_each_expectation_as_observed_or_not(weeks, cli_out):
+    text = (cli_out / "summary.md").read_text()
+    stats = {n: sim._stats(weeks[n]) for n in PERSONAS}
+    for n, x in stats.items():
+        assert (f"- {n}: hours per day {' '.join(map(str, x['totals']))}; days 1-3 hold {x['early'] / x['total']:.0%} of "
+                f"the hours; at the ceiling H on {x['budget_days']} of 7 days.") in text
+    assert "gives 43%" in text  # the uniform week: 3 of 7 days
+    s = stats["struggling"]
+    front = s["early"] / s["total"] > 3 / 7 + 0.05
+    assert f"The struggling student front-loads study: {'observed' if front else 'not observed'}." in text
+    rest = [sum(why == "expected utility" for _, why in stats[n]["rest"]) for n in ("advanced", "struggling")]
+    assert f"The advanced student rests more: {'observed' if rest[0] > rest[1] else 'not observed'}." in text
+    assert "Hard modules pull hours earlier: not testable in this simulation." in text
+    assert "holds" not in text.split("What the numbers show")[1].split("## Across seeds")[0]  # no verdict wording
+    assert "(seed 0)" in text.split("Courses that get 0 h on all 7 days")[1].split(":")[0]  # a one-seed fact is labelled
+
+
+def test_summary_has_an_across_seeds_table_for_seeds_0_1_and_2_and_says_what_is_stable_and_what_varies(
+        weeks, cli_out):
+    text = (cli_out / "summary.md").read_text()
+    section = text.split("## Across seeds 0, 1, 2")[1].split("## Rest-week")[0]
+    rows = [x for x in section.splitlines() if re.match(r"\| (struggling|typical|advanced) \| [012] \|", x)]
+    assert len(rows) == 9
+    for row in rows:
+        name, seed, total, eu_rest, bounds_rest, ceiling, share = (c.strip() for c in row.strip("|").split("|"))
+        week = weeks[name] if seed == "0" else sim.simulate_named(name, int(seed), CPTS)
+        x = sim._stats(week)
+        assert (int(total), int(eu_rest), int(bounds_rest), ceiling, share) == (
+            x["total"], sim._rest_counts(x)[0], sim._rest_counts(x)[1], f"{x['budget_days']} of 7",
+            f"{x['early'] / x['total']:.0%}")
+    assert "What is stable across seeds 0, 1, 2:" in section and "What varies:" in section
+    assert "Only seed 0 has detailed outputs" in section
+
+
+def test_week_tables_show_the_evidence_state_and_why_the_hours_changed_on_a_day_they_do(weeks, cli_out):
+    for name in PERSONAS:
+        rows = [x for x in (cli_out / f"week-{name}.md").read_text().splitlines()
+                if re.match(r"\| [1-7] \| 2026-12-", x)]
+        cells = [[c.strip() for c in r.strip("|").split(" | ")] for r in rows]
+        plans = [r.plan for r in weeks[name]]
+        assert cells[0][-1] == "-"
+        for i in range(1, 7):
+            assert (cells[i][-1] == "-") == (plans[i] == plans[i - 1]), (name, i + 1)
+            if plans[i] != plans[i - 1]:
+                assert "evidence that differs from the day before:" in cells[i][-1]
+        assert all(re.search(r"(low|med|high|unobserved|bounds)", c[3]) and " / " in c[4] for c in cells)
 
 
 def test_every_days_eu_table_has_six_actions_per_course(weeks):
