@@ -66,7 +66,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             secrets, calendar_id = google_client.live_config(os.environ)
             print(f"LIVE: planning {a.date} ({'from --date' if picked else 'today, local date'}); "
                   "nothing has been sent yet")
-            service = google_client.build_service(secrets, calendar_id=calendar_id)
+            service = google_client.build_service(secrets)
         except google_client.LiveConfigError as e:
             print(f"error: {e}", file=sys.stderr)
             return 2

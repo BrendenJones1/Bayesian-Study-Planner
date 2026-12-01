@@ -41,9 +41,8 @@ def refuse_primary(calendar_id: str, account_email: str | None) -> None:
     """Refuse the account's primary calendar: the literal 'primary', or an id equal to its email address.
 
     Honest limit: Google gives no way to ask for the account's email without another scope or call,
-    so the email comes from BSP_GOOGLE_ACCOUNT_EMAIL or from an id token on the credentials (present
-    only if the token was issued with an identity scope, which this demo does not ask for). Without
-    either, an id that is the account's email address is not caught.
+    and the credentials do not carry it, so the only source is BSP_GOOGLE_ACCOUNT_EMAIL. Without it,
+    an id that is the account's email address is not caught.
     """
     cid = calendar_id.strip().lower()
     if cid == "primary" or (account_email and cid == account_email.strip().lower()):
@@ -79,10 +78,8 @@ def _write_private(path: Path, text: str) -> None:
         f.write(text)
 
 
-def build_service(secrets: str, token_path: Path = TOKEN_PATH, calendar_id: str | None = None) -> Any:
+def build_service(secrets: str, token_path: Path = TOKEN_PATH) -> Any:
     """An authorised Calendar v3 service with exactly SCOPES, the token cached at token_path.
-
-    With `calendar_id`, refuses it when it equals the email in the credentials' id token, if there is one.
 
     Returns googleapiclient's Resource; typed Any because the library is an optional extra.
     """
@@ -99,9 +96,6 @@ def build_service(secrets: str, token_path: Path = TOKEN_PATH, calendar_id: str 
     if not creds or not creds.valid:
         creds = InstalledAppFlow.from_client_secrets_file(secrets, list(SCOPES)).run_local_server(port=0)
     _write_private(token_path, creds.to_json())
-    id_token = getattr(creds, "id_token", None)
-    if calendar_id:
-        refuse_primary(calendar_id, id_token.get("email") if isinstance(id_token, dict) else None)
     return build("calendar", "v3", credentials=creds, cache_discovery=False)
 
 

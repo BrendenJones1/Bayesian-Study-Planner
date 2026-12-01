@@ -242,7 +242,6 @@ def fake_google_modules(monkeypatch, seen: dict):
     """Fake google-auth / oauthlib / api-client modules that record the scopes asked for."""
     class Creds:
         valid, expired, refresh_token = True, False, None
-        id_token = seen.get("id_token")  # a decoded id token: present only when an identity scope was granted
 
         def to_json(self):
             return "{}"
@@ -298,7 +297,7 @@ def test_live_mode_asks_only_freebusy_and_events_scopes_and_touches_only_its_sta
     service = FakeService(busy=[{"start": iso(9), "end": iso(18)}],
                           gone={"own-gone"})
     monkeypatch.setattr(google_client, "STATE_PATH", state_path)
-    monkeypatch.setattr(google_client, "build_service", lambda secrets, **kw: service)
+    monkeypatch.setattr(google_client, "build_service", lambda secrets: service)
     monkeypatch.setenv("BSP_GOOGLE_CLIENT_SECRETS", str(tmp_path / "client.json"))
     monkeypatch.setenv("BSP_GOOGLE_CALENDAR_ID", CALENDAR)
 
@@ -376,7 +375,7 @@ def test_bounds_first_a_course_settled_by_bounds_is_never_queried_and_gets_0_hou
     reason = day.bounds[day.codes.index("ECON 101")].reason  # the printed report says why, not just 0 h
     printed = pipeline.report(day)
     assert reason and "bounds first" in printed and f"no network query: {reason}" in printed
-    day =pipeline.decide(SCENARIOS["rest-day"], CPTS, pipeline.DEFAULT_DATE, 6, "grades", "manual")
+    day = pipeline.decide(SCENARIOS["rest-day"], CPTS, pipeline.DEFAULT_DATE, 6, "grades", "manual")
     assert queried == [c.code for c in pipeline.planned_courses(typical)] and set(day.plan.values()) == {0}
 
 
@@ -430,7 +429,7 @@ def test_the_oauth_token_file_is_created_with_mode_0600_from_the_start(monkeypat
 def test_a_per_calendar_error_in_the_freebusy_reply_stops_the_run_with_a_clear_message(capsys, tmp_path, monkeypatch):
     service = FakeService(busy=[], errors={CALENDAR: [{"domain": "global", "reason": "notFound"}]})
     monkeypatch.setattr(google_client, "STATE_PATH", tmp_path / "demo-state.json")
-    monkeypatch.setattr(google_client, "build_service", lambda secrets, **kw: service)
+    monkeypatch.setattr(google_client, "build_service", lambda secrets: service)
     monkeypatch.setenv("BSP_GOOGLE_CLIENT_SECRETS", str(tmp_path / "client.json"))
     monkeypatch.setenv("BSP_GOOGLE_CALENDAR_ID", CALENDAR)
     code, out, err = run(capsys, "--persona", "typical", "--live", "--hours", "4", "--out", str(tmp_path))
@@ -444,7 +443,7 @@ def test_a_failed_live_freebusy_call_falls_back_to_manual_hours_and_says_so_and_
         capsys, tmp_path, monkeypatch):
     service = FakeService(busy=[], fail=ConnectionError("network is down"))
     monkeypatch.setattr(google_client, "STATE_PATH", tmp_path / "demo-state.json")
-    monkeypatch.setattr(google_client, "build_service", lambda secrets, **kw: service)
+    monkeypatch.setattr(google_client, "build_service", lambda secrets: service)
     monkeypatch.setenv("BSP_GOOGLE_CLIENT_SECRETS", str(tmp_path / "client.json"))
     monkeypatch.setenv("BSP_GOOGLE_CALENDAR_ID", CALENDAR)
 
@@ -469,7 +468,7 @@ def test_live_without_date_plans_today_and_says_the_date_before_sending_any_requ
     service = FakeService(busy=[])
     said_before_build: list[str] = []
 
-    def build(secrets, **kw):  # runs before the first request: what was printed by now
+    def build(secrets):  # runs before the first request: what was printed by now
         said_before_build.append(capsys.readouterr().out)
         return service
 
@@ -519,21 +518,9 @@ def test_live_refuses_the_primary_calendar_under_either_name_when_the_account_em
     monkeypatch.setenv("BSP_GOOGLE_CALENDAR_ID", calendar)
     if account:
         monkeypatch.setenv("BSP_GOOGLE_ACCOUNT_EMAIL", account)
-    monkeypatch.setattr(google_client, "build_service", lambda *a, **kw: pytest.fail("reached Google"))
+    monkeypatch.setattr(google_client, "build_service", lambda *a: pytest.fail("reached Google"))
     if refused:
         code, out, err = run(capsys, "--persona", "typical", "--live")
         assert code == 2 and "primary calendar" in err and out == ""
     else:
         assert google_client.live_config(os.environ) == ("/x/client.json", calendar)
-
-
-def test_live_refuses_an_id_equal_to_the_email_in_the_credentials_id_token_without_any_extra_call(
-        monkeypatch, tmp_path):
-    seen: dict = {"id_token": {"email": "student@gmail.com"}}
-    fake_google_modules(monkeypatch, seen)
-    with pytest.raises(google_client.LiveConfigError, match="primary calendar"):
-        google_client.build_service("/x/client.json", tmp_path / "token.json", calendar_id="student@gmail.com")
-    assert "build" not in seen  # refused before the Calendar service was even built
-    fake_google_modules(monkeypatch, {})  # the usual case: no identity scope, so nothing to compare with
-    assert google_client.build_service("/x/client.json", tmp_path / "token.json",
-                                       calendar_id="student@gmail.com") == "service"

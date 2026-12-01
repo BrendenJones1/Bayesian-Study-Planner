@@ -64,11 +64,11 @@ python -m bsp_eval.demo --persona typical --live --date 2026-12-07
 
 `--live` refuses to run (exit code 2, nothing sent) unless both required variables are set, and refuses the calendar id
 `primary`. The primary calendar also answers to the account's email address, and the demo cannot look that address up
-without another scope or an extra API call, so it is refused only when it matches `BSP_GOOGLE_ACCOUNT_EMAIL` (or an
-id token on the credentials, which the two scopes the demo asks for do not produce). Not caught: the account's email
-as the calendar id when the variable is unset, a spelling of the address that differs beyond case (such as dots in a
-Gmail address), and any other person's primary calendar; a dedicated test calendar id ends in
-`@group.calendar.google.com`, so use that. It asks for exactly two scopes, `https://www.googleapis.com/auth/calendar.freebusy` and
+without another scope or an extra API call (the credentials do not carry it), so `BSP_GOOGLE_ACCOUNT_EMAIL` is the only
+way it learns the address. Caught: `primary` in any case or with surrounding whitespace, and an id equal to
+`BSP_GOOGLE_ACCOUNT_EMAIL` when that is set. Not caught: the account's own address as the calendar id when the variable
+is unset, spelling variants of the address (such as dots in a Gmail address), and any other person's primary
+calendar; a dedicated test calendar id ends in `@group.calendar.google.com`, so use that. It asks for exactly two scopes, `https://www.googleapis.com/auth/calendar.freebusy` and
 `https://www.googleapis.com/auth/calendar.events`. The first run opens the browser for consent; the token is cached
 at `~/.config/bsp/token.json`, created with mode 0600 (the directory with 0700) so it is never readable by others, even
 briefly; the state file is written the same way. The ids of the events the demo creates are kept in `~/.config/bsp/demo-state.json`,
