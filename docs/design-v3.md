@@ -164,7 +164,9 @@ States are listed in index order (index 0 first). Three-level nodes have levels 
 
 Constants, not nodes: the exam's weight w (syllabus or assignment-group weight), the coverage weights of the K modules, and the course's linking table (input to #11). The percent bins are UBC Grades' bins exactly as `priors/tables/ubc_grade_bins.csv` names them; each is a half-open interval ([0, 50), [50, 55), …), the last closed at 100.
 
-**How inference flows.** A graded module's Mᵢ is evidence. It updates Study so far (backward, through table #6), and the updated Study so far predicts the ungraded modules' Mⱼ (forward) and feeds Preparation. This is how the planner works for a student who never logs study time. When a graded module's statistics are hidden, its Dᵢ is unobserved and is updated too, since Mᵢ is a common effect of Study so far and Dᵢ. A graded module's Dᵢ tells nothing about another module's Dⱼ once Course difficulty is observed, because their only connection is the fork at #1.
+**How inference flows.** A graded module's Mᵢ is evidence. It updates Study so far (backward, through table #6), and the updated Study so far predicts the ungraded modules' Mⱼ (forward) and feeds Preparation. This is how the planner works for a student who never logs study time. When a graded module's statistics are hidden, its Dᵢ is unobserved and is updated too, since Mᵢ is a common effect of Study so far and Dᵢ.
+
+**When one module's difficulty informs another's.** With Course difficulty observed and no module mastery observed, evidence on Dᵢ changes nothing about another module's Dⱼ: the fork at #1 is blocked, and every other path runs through an unobserved common effect. This stops holding once masteries are observed. The path Dᵢ → Mᵢ ← Study so far → Mⱼ ← Dⱼ is open when Mᵢ and Mⱼ are both observed and Study so far is not, which is the case for a graded module j whose class statistics are hidden. With Mᵢ observed, evidence on Dᵢ also moves Study so far (explaining away) and, through it, the predicted mastery of the ungraded modules. The overview's sentence "graded modules' Dᵢ update nothing about other modules when Course difficulty is observed" is true only in the no-mastery case.
 
 **Coursework % feeds only Final %.** It never enters mastery, so a module's score is not counted twice.
 
@@ -279,10 +281,24 @@ N(x, u) counts the train rows with child state x and parent combination u; |X| i
 - **#7 Preparation | Study so far, Study hours, Days left.** A latent score, then a split between the two nearest levels:
 
   ```latex
-  z = s + G \cdot m(\text{days}) \cdot \frac{1 - \rho^{h}}{1 - \rho^{5}}, \qquad z \leftarrow \min(2, \max(0, z))
+  z = b \cdot s + G \cdot m(\text{days}) \cdot \frac{1 - \rho^{h}}{1 - \rho^{5}}, \qquad z \leftarrow \min(2, \max(0, z))
   ```
 
-  s ∈ {0, 1, 2} is the Study so far level and h ∈ {0, …, 5} the hours. `PREP_GAIN` G = 1.5 levels is what 5 hours add at the reference spacing. `PREP_DIMINISH` ρ = 0.7: each extra hour adds 70% of what the previous hour added. `PREP_SPACING` m = 0.6 / 1.0 / 1.2 for `le2` / `d3_7` / `gt7`: the same hours help more when there are days left to space them. With ⌊z⌋ = k, P(level k) = 1 − (z − k) and P(level k + 1) = z − k. Example: s = 0, h = 3, `d3_7` gives z = 1.185, so P(med) = 0.815 and P(high) = 0.185. The table is monotone in s and h, the gain per hour never grows, and for the same hours it is higher with more days left. Consequence of the cap at 2: with Study so far `high`, Preparation is `high` for every action, and with `med` it saturates at 2 to 3 hours.
+  s ∈ {0, 1, 2} is the Study so far level and h ∈ {0, …, 5} the hours. `PREP_BASE` b = 0.75: each level of Study so far is worth three quarters of a Preparation level, so Study so far alone never makes Preparation certainly high and every student's Preparation responds to hours. `PREP_GAIN` G = 1.5 levels is what 5 hours add at the reference spacing. `PREP_DIMINISH` ρ = 0.7: each extra hour adds 70% of what the previous hour added. `PREP_SPACING` m = 0.6 / 1.0 / 1.2 for `le2` / `d3_7` / `gt7`: the same hours help more when there are days left to space them. With ⌊z⌋ = k, P(level k) = 1 − (z − k) and P(level k + 1) = z − k.
+
+  Worked examples:
+
+  - s = 0, h = 3, `d3_7`: z = 1.185, so P(med) = 0.815 and P(high) = 0.185.
+  - s = 2, h = 0, any Days left: z = 1.5, so P(med) = 0.5 and P(high) = 0.5.
+  - s = 1, h = 4, `d3_7`: z = 0.75 + 1.370 = 2.120, capped at 2, so P(high) = 1.
+
+  The table is monotone in s and h, the gain per hour never grows, and for the same hours it is higher with more days left. Because z is capped at 2, stronger students saturate sooner. The fewest hours at which Preparation is certainly high (more hours then add nothing), with the largest z reached where it never is:
+
+  | Study so far | `le2` | `d3_7` | `gt7` |
+  | --- | --- | --- | --- |
+  | `low` (s = 0) | never (z = 0.900 at 5 h) | never (z = 1.500 at 5 h) | never (z = 1.800 at 5 h) |
+  | `med` (s = 1) | never (z = 1.650 at 5 h) | 4 h | 3 h |
+  | `high` (s = 2) | 2 h | 1 h | 1 h |
 - **#17 Load tomorrow | Base load tomorrow, Study hours, Days left.** The load moves up one level with probability p = min(1, θ · hours · cram) and stays otherwise; `high` stays `high`; 0 hours changes nothing. `THETA` θ = 0.2: five hours at cram 1 are certain to add one level, about one deadline's worth. `CRAM` = 1.5 / 1.0 / 0.5 for `le2` / `d3_7` / `gt7`: the same hours cost more the night before an exam.
 
 **Deterministic tables.** Generated by code on both sides, from K, the coverage weights and w. They are exempt from the no-zeros rule and are not stored in `cpts-v3.json`.
@@ -328,11 +344,13 @@ S(h) = \mathbb{E}[\tilde s(\text{Stress next}) \mid e_s, \ \text{Study hours} = 
 
 **Query variables:** Final % (#12) in the grade network and Stress next (#18) in the stress network. The grade query returns the 11-bin posterior of Final %, and `p_at_least` turns it into P(final ≥ t). The stress query returns the 3-state posterior of Stress next, and S = 0·P(low) + 0.5·P(med) + 1·P(high).
 
-Written out, with observed values in lower case and sums over the unobserved nodes:
+Written out, with the sum taken over every unobserved node:
 
 ```latex
-P(F \mid e, a) \propto \sum P(S)\, \prod_{i=1}^{K} P(D_i \mid cd)\, P(M_i \mid S, D_i)\; P(\text{Prep} \mid S, a, \text{days})\; P(X \mid \bar M, \text{Prep}, \bar D)\; P(E \mid X)\; P(F \mid cw, E; w)
+P(F \mid e, a) \propto \sum P(C)\, P(S)\, \prod_{i=1}^{K} P(D_i \mid C)\, P(M_i \mid S, D_i)\; P(\bar D \mid D_1, \dots, D_K)\; P(\bar M \mid M_1, \dots, M_K)\; P(\text{Prep} \mid S, a, \text{days})\; P(X \mid \bar M, \text{Prep}, \bar D)\; P(E \mid X)\; P(F \mid cw, E; w)
 ```
+
+C is Course difficulty (#1) and S is Study so far (#2); P(C) and P(S) are their priors. An observed node is fixed at its value instead of summed, so P(C) drops out as a constant when the course is in the UBC file. D̄ is Exam difficulty (#8) and M̄ is Overall mastery (#9); their factors are the deterministic tables, 1 on the rounded mean and 0 elsewhere. The priors of #3, #4 and #13 are constants, because those nodes are always in the evidence.
 
 ```latex
 P(S' \mid e, h) = \sum_{s,\, l'} P(s \mid \text{load now})\; P(l' \mid \text{base load}, h, \text{days})\; P(S' \mid s, l')
@@ -366,7 +384,7 @@ Such a course gets P = 0 or 1 for every action, with the reason shown, and so re
 Everything here is outside the networks: plain arithmetic on the numbers the two queries return.
 
 - **Action set per course per day: A = {0, 1, 2, 3, 4, 5} hours.** Every value is a first-class action. The EU is computed for all six for every course, and the plan picks one per course. The set is never reduced to three anywhere: model, planner, UI, tests or report. For the report, 0, 1 and 5 h are also called rest, light and intense, matching the spec's examples. A day's plan is one action per course, e.g. MATH 100 = 3 h, COSC 121 = 0 h, STAT 230 = 2 h.
-- **Which courses.** Every course with an exam dated 1 to 14 days after the planned day (v2's planning window, kept).
+- **Which courses.** Built now (kept from v2): every course with an exam dated 1 to 14 days after the planned day. **Pending question** (in #218): the overview says "every course with an upcoming exam", with no limit on how far away the exam is.
 - **Utility.** For a plan h = (h₁, …, h_n):
 
   ```latex
@@ -389,7 +407,7 @@ h^{*} = \arg\max_{0 \le h \le H} \big[\, G_n(h) - \lambda \, S(h) \,\big]
 
 The plan is read back from the stored arg-max choices. Cost: 6n grade queries and at most 6 stress queries, then O(n·H·6) additions. This is exact for the model because the stress cost depends on the plan only through the total hours. `solve_dp` in `eval/bsp_eval/decision.py`, `solveDp` in `extension/src/planner/`; both are held to brute-force enumeration and to each other by `decision-v3.json`.
 
-- **Ties.** Utilities within 1e-9 are ties. A tie goes to fewer total hours; among plans with the same total, the hours go to the earlier course. Courses are ordered by exam date, then course code.
+- **Ties.** The rule is the one in `eval/bsp_eval/decision.py`, shared by both solvers and by the TypeScript port. Two EUs are tied when they differ by at most `TIE_TOL` = 1e-12, so sums that are equal on paper but differ in the last floating-point bit are still ties. Among tied plans the one with fewer total hours wins. Among tied plans with the same total, the hours go to the earlier course: the plan that is lexicographically largest when read in course order wins, e.g. (1, 0) beats (0, 1) and (2, 0, 0) beats (1, 1, 0). The DP applies the same comparison to the grade sums in every cell G_k(h), so the EU it returns is within n · `TIE_TOL` of the maximum. Course order is the order the caller passes the courses in: exam date, then course code.
 - **Greedy is a comparison only** (invariant 5k). Marginal allocation (Fox 1966): add one hour at a time to the course with the largest gain in EU, and stop when no single hour improves it. It is optimal when each course's return is concave in hours. It can fail here because P(final ≥ t) is a threshold reward: the first hours may move the chance very little and a later hour a lot. Example: p(0…3) = 0.30, 0.31, 0.33, 0.60 with a stress cost of 0.04 per hour. The first hour changes EU by −0.03, so greedy stops at 0 h; the DP finds 3 h, worth +0.18. The report gives greedy's optimality rate and its average and worst loss.
 - **Known behaviour to report.** With a threshold reward, a student far below the target may be told to rest at higher λ, because no affordable amount of study moves P(final ≥ t).
 - **No lookahead.** Each run plans one day (receding horizon). It will not rest today to keep tomorrow free.
@@ -400,6 +418,7 @@ The plan is read back from the stored arg-max choices. Cost: 6n grade queries an
 | --- | --- | --- | --- |
 | `THETA` θ | 0.2 per hour | #17: chance that study raises tomorrow's load | 0, 0.1, 0.2, 0.3 |
 | `CRAM` | 1.5 / 1.0 / 0.5 for `le2` / `d3_7` / `gt7` | #17: multiplies θ | All 1.0; each ±0.5 |
+| `PREP_BASE` b | 0.75 levels | #7: what one level of Study so far is worth | 0.5, 1.0 |
 | `PREP_GAIN` G | 1.5 levels | #7: gain from 5 hours | 1.0, 2.0 |
 | `PREP_DIMINISH` ρ | 0.7 | #7: each extra hour adds 70% of the last | 0.5, 0.9 |
 | `PREP_SPACING` m | 0.6 / 1.0 / 1.2 | #7: more benefit with more days left | All 1.0 |
@@ -410,7 +429,7 @@ The plan is read back from the stored arg-max choices. Cost: 6n grade queries an
 | Load cut points | 0 / 1 / 2+ deadlines | #14, #15 | Exams as 2 deadlines; by grade weight |
 | `STRESS_WEIGHTS` | 0 / 0.5 / 1 | E[stress next] | 0 / 0.25 / 1 and 0 / 0.75 / 1 |
 | `MODULE_DIFFICULTY_POINTS` | ±5 points | #5 and its evidence | ±3, ±8 |
-| `STUDY_SPACING_CUTS` | 2 and 4 study days per week | #2 timer evidence | Each ±1 |
+| `STUDY_SPACING_CUTS` | 2 and 4 study days per week (pending, Q7 in #218) | #2 timer evidence | Each ±1 |
 | `LINKING_MIN_STUDENTS` | 300 | #11: own table or pooled | 100, 1,000 |
 | `MASTERY_RANK_SCOPE` | `"assessment"` | #6 child column | `course_relative` variant |
 
@@ -441,13 +460,13 @@ The plan is read back from the stored arg-max choices. Cost: 6n grade queries an
 ## Inputs and evidence
 
 - **Exam dates.** Read from Canvas assignments and Canvas calendar events (GET only). The student can add an exam by hand (course, date, covered modules) or correct a date; a correction wins until cleared. Days left is counted in whole local days from the planned day to the exam: 1–2 is `le2`, 3–7 is `d3_7`, 8 or more is `gt7`. A course whose exam is on the planned day or earlier is not planned.
-- **Modules on the exam (K).** The covered modules come from `extension/src/canvas/coverage.ts` (modules released since the previous exam) or the student's choice. Fewer than 3 is rejected with a message asking for at least 3; more than 8 is capped at the 8 most recently released, with a message.
+- **Modules on the exam (K).** The covered modules come from `extension/src/canvas/coverage.ts` (modules released since the previous exam) or the student's choice. Built now: fewer than 3 is rejected with a message asking for at least 3; more than 8 is capped at the 8 most recently released, with a message. **Pending question** (Q8 in #218): whether rejecting an exam with 1 or 2 modules is the right behaviour.
 - **Mastery Mᵢ.** The third of the student's class percentile on module i's graded items (`interpolatePercentile` on the Canvas five-number summary, then `level`). Ungraded modules are unobserved.
 - **Difficulty Dᵢ and hidden statistics.** Canvas returns `score_statistics` only if the instructor enables it and enough students are graded. When a module has a graded item with a visible class mean, Dᵢ is observed: class mean vs course mean within item type, ±5 points (`conceptDifficulty`). Otherwise Dᵢ is unobserved and predicted from Course difficulty. How often statistics are hidden in the available courses is measured and reported.
 - **Coursework % and w.** Coursework % is the bin of the student's current Canvas grade excluding the exam. w is the exam's share of the course grade, from assignment-group weights or manual entry. Ungraded coursework is assumed to follow the current average.
 - **Study so far evidence order** (per course, invariant 5j):
   1. **Override.** A level the student sets by hand. It wins until their next timer session for that course, or until they clear it.
-  2. **Timer.** The spacing count Σ over days of min(1, minutes/30), over the days since the course's last exam (or the course start), divided by the weeks elapsed (at least one). At most 2 study days per week is `low`, at most 4 is `med`, more is `high`. The cut points are an assumed number stored in `cpts-v3.json`. This rule has to be implemented: today's code (`encodeStudy`) uses v2's hours-per-week and active-day cut points, and the min(1, minutes/30) definition exists only as a parked v1 rule. The OULAD side is thirds of VLE clicks, so matching the two is an assumption.
+  2. **Timer.** Built now: the spacing count, Σ over days of min(1, minutes/30), over the days since the course's last exam (or the course start), divided by the weeks elapsed (at least one). At most 2 study days per week is `low`, at most 4 is `med`, more is `high`. The cut points are an assumed number stored in `cpts-v3.json` (`cut_points.study_spacing_days_per_week`). **Pending question** (Q7 in #218): the alternative there is a fixed window, low ≤ 2, med 3 to 5, high ≥ 6 spaced days in the last 14. Either way the rule has to be implemented: today's code (`encodeStudy`) uses v2's hours-per-week and active-day cut points. The OULAD side is thirds of VLE clicks, so matching the two is an assumption.
   3. **Unobserved.** The network infers Study so far backward from the graded modules' mastery.
 - **Stress tap.** The student taps low, med or high; a tap dated today is evidence on Stress now. A tap from an earlier day is not used. Without a tap, Stress now is inferred from Load now. The tap is stored locally and never sent anywhere.
 - **Load windows.** Load now counts dated Canvas items worth points, across all courses, in [today, today + W − 1] (`deadlineCount`); Base load tomorrow counts [tomorrow, tomorrow + W − 1]. Exams count as deadlines whether they come from a Canvas assignment, a Canvas calendar event or manual entry; an exam and its assignment are counted once. W and the cut points are read from `cpts-v3.json`.
@@ -522,7 +541,7 @@ The assumed numbers are listed in one table under Decision layer, each with its 
 - **Each OULAD assessment is a proxy for a "module".**
 - **Exam standing is learned from 6 presentations of 2 modules,** the only ones with exam scores.
 - **Preparation in OULAD is proxied** by VLE clicks in the 14 days before the exam. Study so far in OULAD is thirds of clicks; in the extension it is study days per week from the timer.
-- **The Preparation rule is hand-built.** With Study so far high, no action changes it, so such a student is told to rest for that course.
+- **The Preparation rule is hand-built and capped.** Stronger students saturate sooner: with Study so far high, hours beyond the first (the second at 2 days or fewer) add nothing to Preparation, so the planner never gives that course more. With Study so far low, Preparation never saturates.
 - **Exam % linking uses final-grade distributions,** not exam scores, pooled over five years; small courses use the pooled table, and the smoothing is a visible share of every row.
 - **Mastery is measured directly by module scores** (no measurement noise).
 - **Coursework %** is spread uniformly within its bin, and ungraded coursework is assumed to follow the current average.
