@@ -12,6 +12,7 @@ from bsp_priors import oulad_v3 as v
 PRES = ["code_module", "code_presentation"]
 FILES = {"info": "studentInfo", "courses": "courses", "assessments": "assessments",
          "student_assessment": "studentAssessment", "student_vle": "studentVle"}
+V3 = Path(v.__file__).resolve().parents[1] / "tables" / "v3"
 RANKS = {"oulad_mastery": ["mastery", "mastery_course", "study_so_far"],
          "oulad_exam_standing": ["exam_standing", "overall_mastery", "preparation"],
          "oulad_exam_standing_proxy": ["exam_standing", "overall_mastery", "preparation"]}
@@ -352,3 +353,24 @@ def test_builder_prints_row_count_and_count_per_parent_combination_of_each_csv(t
         counts = v.parent_counts(df, v.PARENTS[name])
         assert counts.to_string(index=False) in printed and counts.rows.sum() == len(df)
 
+
+def test_committed_csvs_have_the_design_columns_and_states():
+    tables = {name: pd.read_csv(V3 / f"{name}.csv") for name in v.COLUMNS}
+    for name, df in tables.items():
+        assert list(df.columns) == v.COLUMNS[name] and len(df) > 0 and not df.isna().any().any(), name
+        for c in v.PARENTS[name]:
+            assert set(df[c]) <= set(v.STATES[c]), (name, c)
+        if name != "oulad_module_difficulty":
+            assert set(df.split) == {"train", "test"}, name
+    difficulty, mastery = tables["oulad_module_difficulty"], tables["oulad_mastery"]
+    assert set(difficulty.module_difficulty) == set(v.DIFFICULTY3) == set(difficulty.course_difficulty)
+    assert set(difficulty.assessment_type) == {"TMA", "CMA"} and difficulty.id_assessment.is_unique
+    for c in ("mastery", "mastery_course"):
+        assert set(mastery[c]) == set(v.LEVELS3)
+    for name in ("oulad_exam_standing", "oulad_exam_standing_proxy"):
+        assert set(tables[name].exam_standing) == set(v.DECILES), name
+    # the mastery rows carry the label of their assessment from the #5 CSV
+    labels = difficulty.set_index("id_assessment").module_difficulty
+    assert (mastery.id_assessment.map(labels) == mastery.module_difficulty).all()
+    assert (tables["oulad_exam_standing_proxy"].id_assessment.map(labels)
+            == tables["oulad_exam_standing_proxy"].exam_difficulty).all()
