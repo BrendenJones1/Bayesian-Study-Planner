@@ -79,7 +79,15 @@ function nextDay(date: string): string {
   return new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10);
 }
 
-/** ISO 8601 with the offset of `tz`, like Python's `isoformat()`: 2026-12-02T08:00:00-08:00. */
+/**
+ * ISO 8601 with the offset of `tz`, like Python's `isoformat()`: 2026-12-02T08:00:00-08:00.
+ *
+ * Events are sent as instants with an explicit offset, not as bare wall-clock times that Google would resolve with its
+ * own time zone database. Free/busy reports free time as instants, and the planner places blocks inside those
+ * instants. An offset computed here always names the same instant as the free block, so a block can never land
+ * outside free time, even when this runtime's tz database disagrees with Google's about a zone's current rules
+ * (for example America/Vancouver after the 2026 change). Only the label in the calendar UI could differ, not the time.
+ */
 function iso(ms: number, tz: string): string {
   const off = offsetMs(ms, tz);
   const abs = Math.abs(off) / 60_000;

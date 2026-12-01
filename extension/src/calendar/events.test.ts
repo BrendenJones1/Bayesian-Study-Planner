@@ -99,6 +99,17 @@ describe("issue 195: planToEvents", () => {
     expect(events.map((e) => [e.summary, hours(e)]).sort()).toEqual([["MATH 100: 3 h study", 3], ["PHYS 117: 2 h study", 2]]);
   });
 
+  it.each([["December", "2026-12-02T17:00:00Z"], ["July", "2026-07-02T16:00:00Z"]])(
+    "America/Vancouver in %s: each event is the same instant as the free block it was placed in, whatever the tz database says",
+    (_month, startUtc) => {
+      const lo = Date.parse(startUtc);
+      const date = new Date(lo - 8 * H).toISOString().slice(0, 10); // the same calendar day in Vancouver under either rule set
+      const free: [number, number][] = [[lo, lo + 3 * H], [lo + 5 * H, lo + 9 * H]];
+      const events = planToEvents({ "MATH 100": 5 }, free, date, "America/Vancouver");
+      expect(events.map((e) => [Date.parse(e.start.dateTime), Date.parse(e.end.dateTime)])).toEqual([[lo, lo + 3 * H], [lo + 5 * H, lo + 7 * H]]);
+    },
+  );
+
   it("uses America/Vancouver by default and reports the wall-clock offset of the day (daylight saving)", () => {
     expect(planToEvents({ "MATH 100": 1 }, WHOLE_DAY, DAY)[0].start.timeZone).toBe(DEFAULT_TZ);
     // New York springs forward on 2026-03-08: 08:00 that day is UTC-4, and a free block that starts the evening before is clipped to local midnight.
