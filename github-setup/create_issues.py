@@ -37,7 +37,7 @@ from collections import Counter
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-DEFAULT_PLAN = HERE / "issues-v2.yaml"  # the v1 plan is kept in archive/issues-v1.yaml
+DEFAULT_PLAN = HERE / "issues-v2.yaml"  # the v1 plan was removed in #243; git show fb475ab:github-setup/archive/issues-v1.yaml
 
 # A plan label with one of these prefixes replaces the issue's old label with that prefix.
 EXCLUSIVE_PREFIXES = ("priority:", "type:", "area:")

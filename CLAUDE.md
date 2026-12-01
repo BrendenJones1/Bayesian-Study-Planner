@@ -109,9 +109,11 @@ work. Do not apply them in v3; they return only if that scope does.
   personalized model, and each graded item counts once.
 
 ## Parked v1 rules
-These belong to the v1 design (`docs/design.md`, `docs/tradeoffs.md`, decisions 4, 11, 12 and 20-25),
-which is parked as future work. Do not apply them in v2 or v3; they return only if that scope
-does. (The v1 spacing definition is no longer parked: v3 uses it in invariant 5j.)
+These belong to the v1 design (decisions 4, 11, 12 and 20-25 of its tradeoffs document), which is
+parked as future work. The v1 documents were removed from the tree in #243. Read them in git
+history: `git show 6119437:docs/design.md` and `git show 6119437:docs/tradeoffs.md` (6119437 is
+the last commit that changed either file). Do not apply these rules in v2 or v3; they return only
+if that scope does. (The v1 spacing definition is no longer parked: v3 uses it in invariant 5j.)
 - **Quizzes run on device** (Chrome Prompt API, WebLLM fallback) and only after an explicit
   click. Never share generated questions or course text.
 - Never apply a logit to an observed score and never clamp scores with an epsilon; graded items

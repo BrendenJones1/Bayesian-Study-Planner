@@ -142,7 +142,7 @@ How data reaches the builders: each builder is a CLI that takes the raw folder a
 | --- | --- | --- | --- |
 | [docs/overview-v3.md](overview-v3.md) | The v3 design (untracked in this worktree) | NEW | Commit |
 | [docs/design-v2.md](design-v2.md), [tradeoffs-v2.md](tradeoffs-v2.md), [backlog-v2.md](backlog-v2.md), [salvage-audit.md](salvage-audit.md) | v2 design, decision log, v2 backlog, v1→v2 audit | KEEP as history | A v3 decision log and backlog (`docs/tradeoffs-v3.md`, `docs/backlog-v3.md`) are NEW if wanted |
-| [docs/design.md](design.md), [tradeoffs.md](tradeoffs.md) | v1 | KEEP as history | — |
+| `docs/design.md`, `docs/tradeoffs.md` | v1 | REMOVED in #243 (git history: `git show 6119437:docs/design.md`, `git show 6119437:docs/tradeoffs.md`) | — |
 | [docs/data-licences.md](data-licences.md) | Licences; StudentLife row-level CSVs never committed | KEEP / MODIFY | Add counts per parameter; note the StudentLife re-download |
 | [README.md](../README.md), [CLAUDE.md](../CLAUDE.md) | v2 descriptions (intense/light/rest, offset, 23 nodes) | MODIFY | Six options, v3 networks, Python demo; CLAUDE.md 5a exemption for deterministic #8/#9/#12; 5d (offset) parked; decide on the spacing rule now under "Parked v1 rules" |
 | [docs/release.md](release.md), [github-setup.md](github-setup.md) | Release and agent setup | KEEP | — |
@@ -151,7 +151,7 @@ How data reaches the builders: each builder is a CLI that takes the raw folder a
 
 | Path | What it does today | v3 status | What v3 needs |
 | --- | --- | --- | --- |
-| [github-setup/create_issues.py](../github-setup/create_issues.py), [issues-v2.yaml](../github-setup/issues-v2.yaml), [archive/](../github-setup/archive/), tests (32) | Creates/updates issues from a YAML plan (`previous_titles`, `depends_on`, `--update`, `--dry-run`) | KEEP | `github-setup/issues-v3.yaml` is NEW (stories 1–9) |
+| [github-setup/create_issues.py](../github-setup/create_issues.py), [issues-v2.yaml](../github-setup/issues-v2.yaml), `archive/issues-v1.yaml` (removed in #243; `git show fb475ab:github-setup/archive/issues-v1.yaml`), tests (32) | Creates/updates issues from a YAML plan (`previous_titles`, `depends_on`, `--update`, `--dry-run`) | KEEP | `github-setup/issues-v3.yaml` is NEW (stories 1–9) |
 | [scripts/ci-local.sh](../scripts/ci-local.sh) | Mirrors `ci.yml`; host guardrail scans `extension/src` only, allows Google hosts only under `extension/src/calendar` | KEEP | The Python demo calling Google from `eval/` is outside the guardrail's scan; fine under rule 1 (it uses simulated personas only) |
 | [.github/workflows/ci.yml](../.github/workflows/ci.yml) | Same steps | KEEP | — |
 | [.github/workflows/priors-nightly.yml](../.github/workflows/priors-nightly.yml) | Broken (wrong module and file name), cron | MODIFY (human, rule 7) | Issue #98 |

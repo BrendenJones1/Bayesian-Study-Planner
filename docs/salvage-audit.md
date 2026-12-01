@@ -2,6 +2,8 @@
 
 Read-only audit, 3 Nov 2026. Nothing was edited, opened, closed or relabelled except this file.
 
+*Note (#243): `docs/design.md`, `docs/tradeoffs.md` and `github-setup/archive/issues-v1.yaml`, which this audit cites, were removed from the tree. Read them with `git show 6119437:docs/design.md`, `git show 6119437:docs/tradeoffs.md` and `git show fb475ab:github-setup/archive/issues-v1.yaml`.*
+
 **Scope.** `origin/main` at `6834633` (your local checkout is 22 commits behind, so I read from `origin/main`), plus open PRs #81 and #83 and all 59 open issues. The v2 design is `docs/design v2.md` (untracked, with a space in the name; CLAUDE.md and the workflows will need a stable name such as `docs/design-v2.md`).
 
 **Classes.**
