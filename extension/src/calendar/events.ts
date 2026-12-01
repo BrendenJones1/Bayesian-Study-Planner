@@ -220,6 +220,7 @@ export interface OwnBlockStore {
  * Sends the requests in order and keeps the `own_block` store in step: POST stores the id Google returns, PATCH
  * updates the record, DELETE removes it. A 404 or 410 on PATCH or DELETE means the student removed the block, so the
  * record is dropped and the sync carries on. Any other failure throws; requests already applied stay applied.
+ * A request whose URL is not the one built from its method and stored id is refused before anything is sent.
  * Call only with a token from Connect.
  */
 export async function applySync(
@@ -228,10 +229,17 @@ export async function applySync(
   store: OwnBlockStore,
   fetchFn: typeof fetch = fetch,
 ): Promise<void> {
-  for (const { method, url, body, record } of requests) {
+  // Privacy backstop: the bearer token only goes to a URL this module builds, and only to events the planner stored.
+  // Every request is checked before the first one is sent.
+  for (const { method, url, record } of requests) {
     if (method !== "POST" && (!record.eventId || !(await store.get(record.eventId)))) {
       throw new Error(`Refusing to ${method} an event the planner did not store`);
     }
+    if (url !== (method === "POST" ? eventsUrl() : eventsUrl(record.eventId ?? undefined))) {
+      throw new Error(`Refusing to send ${method} to a URL the planner did not build`);
+    }
+  }
+  for (const { method, url, body, record } of requests) {
     const res = await fetchFn(url, {
       method,
       headers: { Authorization: `Bearer ${token}`, ...(body ? { "Content-Type": "application/json" } : {}) },

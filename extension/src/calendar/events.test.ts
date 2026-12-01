@@ -199,6 +199,28 @@ describe("issue 195: applySync", () => {
     await expect(applySync("tok", [stray], s.store, asFetch(f))).rejects.toThrow(/did not store/);
     expect(f).not.toHaveBeenCalled();
   });
+
+  it("never sends the token to a URL it did not build: another event id, a foreign host, or a POST that is not the events collection", async () => {
+    const s = fakeStore([stored("mine", "MATH 100", 8, 9, 1)]);
+    const own = stored("mine", "MATH 100", 8, 9, 1);
+    const bad: [string, SyncRequest][] = [
+      ["other event id", { method: "DELETE", url: `${EVENTS}/someoneelses`, body: null, record: own }],
+      ["foreign host", { method: "DELETE", url: "https://evil.example/x", body: null, record: own }],
+      ["PATCH to a foreign host", { method: "PATCH", url: "https://evil.example/x", body: planToEvents({ "MATH 100": 1 }, WHOLE_DAY, DAY, TZ)[0], record: own }],
+      ["POST not to the events collection", { method: "POST", url: `${EVENTS}/mine`, body: planToEvents({ "MATH 100": 1 }, WHOLE_DAY, DAY, TZ)[0], record: { ...own, eventId: null } }],
+      ["POST to a foreign host", { method: "POST", url: "https://evil.example/events", body: null, record: { ...own, eventId: null } }],
+    ];
+    for (const [name, req] of bad) {
+      const f = vi.fn();
+      await expect(applySync("tok", [req], s.store, asFetch(f)), name).rejects.toThrow(/did not build/);
+      expect(f, name).not.toHaveBeenCalled();
+    }
+    // A bad request later in the list stops the whole batch before the first one is sent.
+    const f = vi.fn();
+    const good = syncRequests({ "MATH 100": 1, "CPSC 110": 1 }, WHOLE_DAY, DAY, s.all(), TZ);
+    await expect(applySync("tok", [...good, bad[1][1]], s.store, asFetch(f))).rejects.toThrow(/did not build/);
+    expect(f).not.toHaveBeenCalled();
+  });
 });
 
 describe("issue 195: privacy guardrails", () => {
