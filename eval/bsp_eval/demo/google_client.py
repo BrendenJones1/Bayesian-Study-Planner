@@ -1,0 +1,142 @@
+"""Live mode of the demo: send the dry-run's request descriptions to the Google Calendar API.
+
+Privacy (CLAUDE.md rule 1, design-v3 "Calendar"): the only scopes are calendar.freebusy and
+calendar.events; free/busy returns busy times only; events are inserted, patched or deleted only
+by the ids this planner stored in its own state file when it created them. events.list and
+events.get are never called, so nothing the planner did not write is read or touched. The token
+cache and the state file live under ~/.config/bsp/, outside the repo; credentials are never
+committed. The Google libraries are the optional extra `eval[calendar]`, imported only when a
+live service is built, so the dry-run and CI need none of them.
+
+Request shapes: Google Calendar API v3 reference (Freebusy: query; Events: insert, patch, delete).
+"""
+
+from __future__ import annotations
+
+import json
+import os
+from collections.abc import Mapping, Sequence
+from pathlib import Path
+from typing import Any
+
+SCOPES = (
+    "https://www.googleapis.com/auth/calendar.freebusy",
+    "https://www.googleapis.com/auth/calendar.events",
+)
+CONFIG_DIR = Path.home() / ".config" / "bsp"
+TOKEN_PATH = CONFIG_DIR / "token.json"
+STATE_PATH = CONFIG_DIR / "demo-state.json"
+GONE = (404, 410)  # Google no longer knows the id: the student deleted the block
+
+
+class LiveConfigError(ValueError):
+    """The environment does not allow a live run."""
+
+
+def live_config(env: Mapping[str, str] = os.environ) -> tuple[str, str]:
+    """(client secrets path, calendar id) from BSP_GOOGLE_CLIENT_SECRETS and BSP_GOOGLE_CALENDAR_ID.
+
+    Refuses when either is missing, and refuses the calendar id 'primary': the demo writes only to a
+    dedicated test calendar.
+    """
+    secrets, calendar = env.get("BSP_GOOGLE_CLIENT_SECRETS"), env.get("BSP_GOOGLE_CALENDAR_ID")
+    missing = [n for n, v in (("BSP_GOOGLE_CLIENT_SECRETS", secrets), ("BSP_GOOGLE_CALENDAR_ID", calendar)) if not v]
+    if missing:
+        raise LiveConfigError(f"--live needs {' and '.join(missing)} set; nothing was sent")
+    if calendar.strip().lower() == "primary":
+        raise LiveConfigError("BSP_GOOGLE_CALENDAR_ID is 'primary'; --live writes only to a dedicated test "
+                              "calendar, so give that calendar's id")
+    return secrets, calendar
+
+
+def build_service(secrets: str, token_path: Path = TOKEN_PATH) -> Any:
+    """An authorised Calendar v3 service with exactly SCOPES, the token cached at token_path.
+
+    Returns googleapiclient's Resource; typed Any because the library is an optional extra.
+    """
+    try:
+        from google.auth.transport.requests import Request
+        from google.oauth2.credentials import Credentials
+        from google_auth_oauthlib.flow import InstalledAppFlow
+        from googleapiclient.discovery import build
+    except ImportError as e:
+        raise LiveConfigError('--live needs the Google client libraries: pip install -e "eval[calendar]"') from e
+    creds = Credentials.from_authorized_user_file(str(token_path), list(SCOPES)) if token_path.exists() else None
+    if creds and creds.expired and creds.refresh_token:
+        creds.refresh(Request())
+    if not creds or not creds.valid:
+        creds = InstalledAppFlow.from_client_secrets_file(secrets, list(SCOPES)).run_local_server(port=0)
+    token_path.parent.mkdir(parents=True, exist_ok=True)
+    token_path.write_text(creds.to_json())
+    token_path.chmod(0o600)
+    return build("calendar", "v3", credentials=creds, cache_discovery=False)
+
+
+def load_state(path: Path = STATE_PATH) -> list[dict[str, Any]]:
+    """The planner's own event records. A record without an event id is dropped (never sent)."""
+    if not path.exists():
+        return []
+    return [r for r in json.loads(path.read_text()) if r.get("event_id")]
+
+
+def save_state(records: Sequence[Mapping[str, Any]], path: Path = STATE_PATH) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(list(records), indent=2))
+
+
+def query_busy(service: Any, request: Mapping[str, Any]) -> list[dict[str, str]]:
+    """Send the freeBusy query; return the busy intervals of every calendar asked, merged."""
+    reply = service.freebusy().query(body=request["body"]).execute()
+    return [b for cal in reply.get("calendars", {}).values() for b in cal.get("busy", [])]
+
+
+def _gone(e: Exception) -> bool:
+    return getattr(getattr(e, "resp", None), "status", None) in GONE
+
+
+def execute(service: Any, calendar_id: str, requests: Sequence[Mapping[str, Any]],
+            state: Sequence[Mapping[str, Any]], state_path: Path | None = None) -> list[dict[str, Any]]:
+    """Send the inserts, patches and deletes from sync_requests; return the new state.
+
+    A PATCH or DELETE whose id is not in `state` is refused before anything is sent. An id Google
+    no longer knows (404 or 410) is dropped from the state; for a PATCH the block is inserted again.
+    With `state_path`, the state is saved there even when a request fails part way, so no created
+    event is ever forgotten.
+    """
+    records = {r["event_id"]: dict(r) for r in state}
+    for req in requests:
+        if req["method"] in ("PATCH", "DELETE") and req["record"]["event_id"] not in records:
+            raise ValueError(f"refusing {req['method']} {req['url']}: not an id in the planner's state file")
+    events = service.events()
+    try:
+        _send(events, calendar_id, requests, records)
+    finally:
+        if state_path is not None:
+            save_state(list(records.values()), state_path)
+    return list(records.values())
+
+
+def _send(events: Any, calendar_id: str, requests: Sequence[Mapping[str, Any]], records: dict[str, dict]) -> None:
+    for req in requests:
+        rec, method = dict(req["record"]), req["method"]
+        try:
+            if method == "DELETE":
+                events.delete(calendarId=calendar_id, eventId=rec["event_id"]).execute()
+            elif method == "PATCH":
+                events.patch(calendarId=calendar_id, eventId=rec["event_id"], body=req["body"]).execute()
+            elif method == "POST":
+                rec["event_id"] = events.insert(calendarId=calendar_id, body=req["body"]).execute()["id"]
+            else:
+                raise ValueError(f"unexpected request method {method}")
+        except Exception as e:
+            if method == "POST" or not _gone(e):
+                raise
+            records.pop(rec["event_id"], None)
+            if method == "PATCH":
+                rec["event_id"] = events.insert(calendarId=calendar_id, body=req["body"]).execute()["id"]
+            else:
+                continue
+        if method == "DELETE":
+            records.pop(rec["event_id"], None)
+        else:
+            records[rec["event_id"]] = rec

@@ -1,1 +1,158 @@
 Notebooks: LOO comparison, holdouts, prospective, quiz validation (added in later issues).
+
+# Demo pipeline: persona → pgmpy → EU table → DP plan → Google Calendar
+
+`python -m bsp_eval.demo` runs the v3 planner end to end on a **simulated** student
+(docs/design-v3.md, "Python demo pipeline"):
+
+1. **Persona** (`bsp_eval/personas.py`): courses, exam dates, K, evidence, targets, λ, busy time or manual hours.
+2. **Bounds, then inference** (`bsp_eval/network_v3.py`): a course whose target is already locked in or out of
+   reach gets P = 0 or 1 with the reason and is never queried; every other course is queried with pgmpy's
+   `VariableElimination` for all six actions (0 to 5 h) on `priors/tables/cpts-v3.json`, and the stress network
+   gives E[stress next] for each total of hours, at the nearest exam.
+3. **Decision** (`bsp_eval/decision.py`): the EU table, the exact DP plan, and the greedy plan for comparison.
+4. **Calendar** (`bsp_eval/demo/calendar.py`, `ics.py`): the hours budget from free/busy or manual hours, then
+   one `freeBusy` query and the inserts, patches and deletes that bring the calendar to the plan.
+
+Dry-run is the default: it needs no credentials and no network, prints every request, and writes an `.ics`.
+
+## Commands
+
+From the repo root, after `pip install -e priors -e eval`:
+
+```sh
+python -m bsp_eval.demo --persona struggling|typical|advanced   # dry run, one persona
+python -m bsp_eval.demo --persona typical --out /tmp/bsp         # .ics written to /tmp/bsp
+python -m bsp_eval.demo --persona struggling --hours 3           # manual hours budget, no free/busy data
+python -m bsp_eval.demo --persona advanced --busy busy.json      # H from busy intervals (file or inline JSON)
+python -m bsp_eval.demo --persona typical --lambda wellbeing     # another lambda preset
+python -m bsp_eval.demo --scenario rest-day                      # a re-plan that clears the day: only deletes
+python -m bsp_eval.demo --persona typical --live                 # send the requests to the test calendar
+```
+
+| Flag | Meaning |
+| --- | --- |
+| `--persona struggling\|typical\|advanced` | Which simulated student |
+| `--scenario rest-day` | A named scenario in place of a persona: last night's blocks for the day are on the calendar and both targets are now settled by bounds, so the plan is 0 h everywhere and the requests are deletes only |
+| `--hours N` | Manual hours budget, used when there is no free/busy data. H = min(N, daily cap of 6) |
+| `--busy <json>` | Busy intervals to compute H from instead of a live free/busy query: a list of `{"start", "end"}` ISO 8601 datetimes with an offset, or a saved `freeBusy` reply, inline or as a file path. H = min(whole free hours in 1 h+ blocks inside 08:00–22:00, 6) |
+| `--out DIR` | Where the `.ics` is written (default: the current directory), as `bsp-<persona>-<date>.ics`. A rest day writes no file |
+| `--date YYYY-MM-DD` | The planned day (default 2026-12-07, fixed so the output is reproducible); exams are counted from it |
+| `--lambda grades\|balanced\|wellbeing` | Override the persona's λ preset (0.1 / 0.4 / 1.0) |
+| `--live` | Send the requests to Google instead of printing them only |
+
+Budget order: `--live` uses the live free/busy reply; otherwise `--busy`, then `--hours`, then the persona's own
+busy intervals (the typical persona has 09:00–18:00 busy), then the persona's manual hours.
+
+## Live mode
+
+```sh
+pip install -e "eval[calendar]"     # google-api-python-client and google-auth-oauthlib, imported lazily
+export BSP_GOOGLE_CLIENT_SECRETS=/path/to/oauth-client.json
+export BSP_GOOGLE_CALENDAR_ID=<id of a dedicated test calendar>@group.calendar.google.com
+python -m bsp_eval.demo --persona typical --live --date 2026-12-07
+```
+
+| Variable | Meaning |
+| --- | --- |
+| `BSP_GOOGLE_CLIENT_SECRETS` | Path to the OAuth client JSON (Desktop app) from Google Cloud Console. Keep it outside the repo |
+| `BSP_GOOGLE_CALENDAR_ID` | The dedicated test calendar the blocks are written to. `primary` is refused |
+
+`--live` refuses to run (exit code 2, nothing sent) unless both variables are set, and refuses the calendar id
+`primary`. It asks for exactly two scopes, `https://www.googleapis.com/auth/calendar.freebusy` and
+`https://www.googleapis.com/auth/calendar.events`. The first run opens the browser for consent; the token is cached
+at `~/.config/bsp/token.json`. The ids of the events the demo creates are kept in `~/.config/bsp/demo-state.json`,
+outside the repo, and only those ids are ever patched or deleted. The demo never calls `events.list` or
+`events.get`, so it cannot read or touch anything it did not write. The free/busy query covers `primary` and the
+test calendar and returns busy times only, never titles. Event titles carry the course code and hours only.
+Running the same plan twice sends the freeBusy query and nothing else; a changed plan patches or deletes the
+earlier blocks instead of duplicating them. Never commit the client JSON, the token or the state file.
+
+## What it prints (dry run)
+
+Sample: `python -m bsp_eval.demo --persona typical` (the UTC offsets come from the installed tz database).
+
+```text
+Persona: typical (simulated data)   planned day: 2026-12-07   lambda: balanced (0.4)
+Hours budget H = 5 h, from free/busy (2 free blocks, cap 6 h)
+Stress evidence: days_left=d3_7, load_now=med, base_load_tomorrow=high
+
+MATH 200: exam in 3 days, K = 4, w = 40%, target 72%, coursework 74% on 50% graded
+  grade evidence: days_left=d3_7, coursework_pct=72-75, course_difficulty=med, study_so_far=med, mastery_1=med, mastery_2=med, mastery_3=high, module_difficulty_1=med
+COSC 111: exam in 5 days, K = 5, w = 45%, target 72%, coursework 71% on 45% graded
+  grade evidence: days_left=d3_7, coursework_pct=68-71, course_difficulty=hard, study_so_far=med, mastery_1=med, mastery_2=low, mastery_3=med
+MATH 221: exam in 10 days, K = 6, w = 50%, target 68%, coursework 75% on 35% graded
+  grade evidence: days_left=gt7, coursework_pct=72-75, course_difficulty=med, mastery_1=med, mastery_2=med
+
+course    hours  P(final>=t)  E[stress next]       EU
+MATH 200      0       0.6840          0.5384   0.4687
+MATH 200      1       0.6963          0.5384   0.4809
+MATH 200      2       0.7122          0.5384   0.4969  <- chosen
+MATH 200      3       0.7234          0.5384   0.5080
+MATH 200      4       0.7261          0.5384   0.5108
+MATH 200      5       0.7261          0.5384   0.5108
+COSC 111      0       0.4419          0.5384   0.2266
+COSC 111      1       0.4545          0.5384   0.2391
+COSC 111      2       0.4715          0.5384   0.2562  <- chosen
+COSC 111      3       0.4835          0.5384   0.2681
+COSC 111      4       0.4864          0.5384   0.2710
+COSC 111      5       0.4864          0.5384   0.2710
+MATH 221      0       0.7601          0.5384   0.5447
+MATH 221      1       0.7750          0.5384   0.5596  <- chosen
+MATH 221      2       0.7830          0.5384   0.5676
+MATH 221      3       0.7870          0.5384   0.5717
+MATH 221      4       0.7884          0.5384   0.5731
+MATH 221      5       0.7894          0.5384   0.5740
+plan: 5 h in total, E[stress next] 0.5384, EU 1.7434
+
+DP plan:     MATH 200 = 2 h, COSC 111 = 2 h, MATH 221 = 1 h  (EU 1.7434)
+Greedy plan: MATH 200 = 2 h, COSC 111 = 2 h, MATH 221 = 1 h  (EU 1.7434)
+EU difference (DP - greedy): 0.0000
+
+DRY RUN: the Google Calendar API requests --live would send (nothing is sent):
+POST https://www.googleapis.com/calendar/v3/freeBusy
+{
+  "timeMin": "2026-12-07T08:00:00-07:00",
+  "timeMax": "2026-12-07T22:00:00-07:00",
+  "timeZone": "America/Vancouver",
+  "items": [
+    {
+      "id": "primary"
+    },
+    {
+      "id": "test-calendar"
+    }
+  ]
+}
+POST https://www.googleapis.com/calendar/v3/calendars/test-calendar/events
+{
+  "summary": "MATH 221: 1 h review",
+  "start": {
+    "dateTime": "2026-12-07T08:00:00-07:00",
+    "timeZone": "America/Vancouver"
+  },
+  "end": {
+    "dateTime": "2026-12-07T09:00:00-07:00",
+    "timeZone": "America/Vancouver"
+  },
+  "transparency": "transparent"
+}
+POST https://www.googleapis.com/calendar/v3/calendars/test-calendar/events
+  (MATH 200: 2 h study, 18:00-20:00, and COSC 111: 2 h study, 20:00-22:00, in the same shape)
+Wrote ./bsp-typical-2026-12-07.ics
+```
+
+Each EU row is that course taking that action alone: EU = P(final ≥ t) − λ · E[stress next]. The `plan:` line is
+the whole day, with stress taken at the day's total hours. A re-plan prints `PATCH .../events/<id>` for a block
+that moved and `DELETE .../events/<id>` for one no longer in the plan, addressed by the stored id. In a dry run the
+calendar id is `BSP_GOOGLE_CALENDAR_ID` when set, else `test-calendar`.
+
+Plans under Balanced on the default day: struggling MATH 100 = 0 h, CHEM 121 = 3 h, ECON 101 = 3 h; typical
+MATH 200 = 2 h, COSC 111 = 2 h, MATH 221 = 1 h; advanced MATH 101 = 1 h, ECON 101 = 1 h; rest-day scenario 0 h
+everywhere (both courses settled by bounds), which prints the freeBusy query and two deletes.
+
+What drives these plans, with the learned tables: the whole 0 → 5 h gain in P(final ≥ t) is a few points per
+course, and E[stress next] rises little with hours (it is flat when tomorrow's load is already high), so the plan
+mostly follows where P stops rising (sooner for higher study so far: the advanced student's P is flat after 1 h)
+and which course an hour buys the most for. The struggling student's MATH 100, furthest below its target, gains
+less from its first hours than the other two courses gain from their third, and gets 0 h while the other two courses get 3 h each.
