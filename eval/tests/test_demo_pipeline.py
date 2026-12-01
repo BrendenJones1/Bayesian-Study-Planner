@@ -504,6 +504,27 @@ def test_readme_states_that_the_three_lambda_presets_give_the_same_plan_for_all_
     assert "rest-day scenario comes from the bounds" in text
 
 
+def test_a_calendar_missing_from_the_freebusy_reply_stops_the_run_instead_of_reading_as_free_all_day(
+        capsys, tmp_path, monkeypatch):
+    service = FakeService(busy=[])
+    reply_for = service.freebusy
+
+    def freebusy():  # Google's reply leaves out the test calendar
+        q = reply_for().query
+        return types.SimpleNamespace(query=lambda body: types.SimpleNamespace(execute=lambda: {
+            "calendars": {k: v for k, v in q(body).execute()["calendars"].items() if k != CALENDAR}}))
+
+    service.freebusy = freebusy
+    monkeypatch.setattr(google_client, "STATE_PATH", tmp_path / "demo-state.json")
+    monkeypatch.setattr(google_client, "build_service", lambda secrets: service)
+    monkeypatch.setenv("BSP_GOOGLE_CLIENT_SECRETS", str(tmp_path / "client.json"))
+    monkeypatch.setenv("BSP_GOOGLE_CALENDAR_ID", CALENDAR)
+    code, out, err = run(capsys, "--persona", "typical", "--live", "--hours", "4", "--out", str(tmp_path))
+    assert code == 2 and "Hours budget" not in out
+    assert CALENDAR in err and "no entry" in err and "Nothing was written" in err
+    assert [n for n, _ in service.log] == ["freebusy.query"] and not (tmp_path / "demo-state.json").exists()
+
+
 @pytest.mark.parametrize("account, calendar, refused", [
     (None, "primary", True),
     ("student@gmail.com", "student@gmail.com", True),

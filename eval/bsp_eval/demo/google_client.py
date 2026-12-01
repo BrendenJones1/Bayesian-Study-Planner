@@ -114,10 +114,15 @@ def query_busy(service: Any, request: Mapping[str, Any]) -> list[dict[str, str]]
     """Send the freeBusy query; return the busy intervals of every calendar asked, merged.
 
     Raises FreeBusyError naming the calendar when the reply carries `errors` for it (a mistyped id,
-    or a calendar the account cannot read): that is not "free all day".
+    or a calendar the account cannot read), or has no entry at all for a calendar asked: neither is
+    "free all day".
     """
     reply = service.freebusy().query(body=request["body"]).execute()
     calendars = reply.get("calendars", {})
+    for item in request["body"]["items"]:
+        if item["id"] not in calendars:
+            raise FreeBusyError(f"Google's free/busy reply has no entry for calendar {item['id']!r}; check the "
+                                "calendar id. Nothing was written")
     for cal_id, cal in calendars.items():
         if cal.get("errors"):
             reasons = ", ".join(str(e.get("reason", e)) for e in cal["errors"])
