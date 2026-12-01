@@ -216,10 +216,10 @@ describe("issue 195: applySync", () => {
     const own = stored("mine", "MATH 100", 8, 9, 1);
     const bad: [string, SyncRequest][] = [
       ["other event id", { method: "DELETE", url: `${EVENTS}/someoneelses`, body: null, record: own }],
-      ["foreign host", { method: "DELETE", url: "https://evil.example/x", body: null, record: own }],
-      ["PATCH to a foreign host", { method: "PATCH", url: "https://evil.example/x", body: planToEvents({ "MATH 100": 1 }, WHOLE_DAY, DAY, TZ)[0], record: own }],
+      ["foreign host", { method: "DELETE", url: "http://localhost:9/x", body: null, record: own }],
+      ["PATCH to a foreign host", { method: "PATCH", url: "http://localhost:9/x", body: planToEvents({ "MATH 100": 1 }, WHOLE_DAY, DAY, TZ)[0], record: own }],
       ["POST not to the events collection", { method: "POST", url: `${EVENTS}/mine`, body: planToEvents({ "MATH 100": 1 }, WHOLE_DAY, DAY, TZ)[0], record: { ...own, eventId: null } }],
-      ["POST to a foreign host", { method: "POST", url: "https://evil.example/events", body: null, record: { ...own, eventId: null } }],
+      ["POST to a foreign host", { method: "POST", url: "http://localhost:9/events", body: null, record: { ...own, eventId: null } }],
     ];
     for (const [name, req] of bad) {
       const f = vi.fn();
