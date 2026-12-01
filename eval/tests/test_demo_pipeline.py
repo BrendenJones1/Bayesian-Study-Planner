@@ -14,12 +14,13 @@ import sys
 import types
 from dataclasses import replace
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import pytest
 from bsp_eval.decision import ACTIONS, compare
 from bsp_eval.demo import __main__ as demo
 from bsp_eval.demo import google_client, pipeline
-from bsp_eval.demo.calendar import FREEBUSY_URL
+from bsp_eval.demo.calendar import DEFAULT_TZ, FREEBUSY_URL
 from bsp_eval.network_v3 import build_grade_network, load_cpts, query_final
 from bsp_eval.personas import PERSONAS, SCENARIOS, Course
 from bsp_priors.hand_built_v3 import p_at_least
@@ -41,6 +42,8 @@ def offline(monkeypatch):
     monkeypatch.setattr(socket, "create_connection", refuse)
     monkeypatch.delenv("BSP_GOOGLE_CLIENT_SECRETS", raising=False)
     monkeypatch.delenv("BSP_GOOGLE_CALENDAR_ID", raising=False)
+    # The clock: long before every planned day, so today's-window logic never depends on the test's real time.
+    monkeypatch.setattr(demo, "_now", lambda: dt.datetime(2020, 1, 1, 6, 30, tzinfo=ZoneInfo(DEFAULT_TZ)))
 
 
 def iso(hour: float, day: str = "2026-12-07") -> str:
@@ -523,6 +526,51 @@ def test_a_calendar_missing_from_the_freebusy_reply_stops_the_run_instead_of_rea
     assert code == 2 and "Hours budget" not in out
     assert CALENDAR in err and "no entry" in err and "Nothing was written" in err
     assert [n for n, _ in service.log] == ["freebusy.query"] and not (tmp_path / "demo-state.json").exists()
+
+
+def test_live_for_today_starts_the_window_at_the_next_whole_hour_and_stops_when_no_whole_hour_is_left(
+        capsys, tmp_path, monkeypatch):
+    def clock(hour: int, minute: int):
+        monkeypatch.setattr(demo, "_now", lambda: dt.datetime(2026, 12, 2, hour, minute, tzinfo=ZoneInfo(DEFAULT_TZ)))
+
+    service = FakeService(busy=[])
+    builds: list[int] = []
+    monkeypatch.setattr(demo, "_today", lambda: dt.date(2026, 12, 2))
+    monkeypatch.setattr(google_client, "STATE_PATH", tmp_path / "demo-state.json")
+    monkeypatch.setattr(google_client, "build_service", lambda secrets: builds.append(1) or service)
+    monkeypatch.setenv("BSP_GOOGLE_CLIENT_SECRETS", str(tmp_path / "client.json"))
+    monkeypatch.setenv("BSP_GOOGLE_CALENDAR_ID", CALENDAR)
+
+    def starts() -> list[str]:  # the start of every event the run wrote
+        return [kw["body"]["start"]["dateTime"] for n, kw in service.log if n == "events.insert"]
+
+    clock(14, 20)  # 14:20 rounds up to 15:00: nothing may start before then
+    code, out, _ = run(capsys, "--persona", "typical", "--live", "--hours", "4", "--out", str(tmp_path))
+    assert code == 0 and "window starts at 15:00" in out
+    assert service.log[0][1]["body"]["timeMin"].startswith("2026-12-02T15:00")
+    assert starts() and min(starts()) >= "2026-12-02T15:00"
+
+    service.log.clear()
+    clock(15, 0)  # exactly on the hour: not rounded up further
+    run(capsys, "--persona", "typical", "--live", "--out", str(tmp_path))
+    assert service.log[0][1]["body"]["timeMin"].startswith("2026-12-02T15:00")
+
+    service.log.clear()
+    clock(6, 5)  # before the window opens: the usual 08:00 start
+    run(capsys, "--persona", "typical", "--live", "--out", str(tmp_path))
+    assert service.log[0][1]["body"]["timeMin"].startswith("2026-12-02T08:00")
+
+    service.log.clear()  # an explicit date other than today is unchanged, whatever the clock says
+    clock(14, 20)
+    run(capsys, "--persona", "typical", "--live", "--date", "2026-12-09", "--out", str(tmp_path))
+    assert service.log[0][1]["body"]["timeMin"].startswith("2026-12-09T08:00")
+
+    service.log.clear()
+    builds.clear()
+    clock(21, 10)  # rounds up to 22:00: no whole hour is left before the window closes
+    code, out, err = run(capsys, "--persona", "typical", "--live", "--out", str(tmp_path))
+    assert code == 2 and "whole hour" in err and "Nothing was written" in err
+    assert service.log == [] and builds == []  # no sign-in, no request
 
 
 @pytest.mark.parametrize("account, calendar, refused", [

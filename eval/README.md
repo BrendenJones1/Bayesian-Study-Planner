@@ -44,7 +44,11 @@ python -m bsp_eval.demo --persona typical --live                 # send the requ
 Budget order: `--live` uses the live free/busy reply. If that call fails (network, auth), it falls back to `--hours`
 and says so on stderr (the report line "Hours budget H = ... from ..." names the source); with no `--hours` it stops
 with exit code 2 before writing anything. A free/busy reply that reports an error for a calendar (a mistyped id)
-always stops the run: it is a mistake to fix, not an outage to work around. Otherwise `--busy`, then `--hours`, then the persona's own
+always stops the run, as does a calendar missing from the reply: it is a mistake to fix, not an outage to work around.
+When `--live` plans today's date (no `--date`, or `--date` equal to today), the study window starts at the later of
+08:00 and the current time in America/Vancouver rounded up to the next whole hour, so no block starts in the past; if
+less than one whole hour is left before 22:00 the run stops with exit code 2 before signing in or sending anything.
+Dry-run and any other date use the full 08:00-22:00 window. Otherwise `--busy`, then `--hours`, then the persona's own
 busy intervals (the typical persona has 09:00–18:00 busy), then the persona's manual hours.
 
 ## Live mode
@@ -71,7 +75,7 @@ is unset, spelling variants of the address (such as dots in a Gmail address), an
 calendar; a dedicated test calendar id ends in `@group.calendar.google.com`, so use that. It asks for exactly two scopes, `https://www.googleapis.com/auth/calendar.freebusy` and
 `https://www.googleapis.com/auth/calendar.events`. The first run opens the browser for consent; the token is cached
 at `~/.config/bsp/token.json`, created with mode 0600 (the directory with 0700) so it is never readable by others, even
-briefly; the state file is written the same way. The ids of the events the demo creates are kept in `~/.config/bsp/demo-state.json`,
+briefly; the state file is written the same way (macOS and Linux only; Windows has no `os.fchmod`). The ids of the events the demo creates are kept in `~/.config/bsp/demo-state.json`,
 outside the repo, and only those ids are ever patched or deleted. The demo never calls `events.list` or
 `events.get`, so it cannot read or touch anything it did not write. The free/busy query covers `primary` and the
 test calendar and returns busy times only, never titles. Event titles carry the course code and hours only.

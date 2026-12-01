@@ -13,11 +13,19 @@ import os
 import sys
 from collections.abc import Sequence
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from bsp_priors.constants_v3 import LAMBDA_PRESETS
 
 from bsp_eval.demo import google_client
-from bsp_eval.demo.calendar import freebusy_request, plan_to_events, sync_requests
+from bsp_eval.demo.calendar import (
+    DEFAULT_TZ,
+    WINDOW_START,
+    freebusy_request,
+    plan_to_events,
+    sync_requests,
+    window_start_from,
+)
 from bsp_eval.demo.ics import to_ics
 from bsp_eval.demo.pipeline import (
     CPTS_PATH,
@@ -38,6 +46,10 @@ DRY_RUN_CALENDAR = "test-calendar"  # stands in for BSP_GOOGLE_CALENDAR_ID in a 
 
 def _today() -> dt.date:
     return dt.date.today()
+
+
+def _now() -> dt.datetime:
+    return dt.datetime.now(ZoneInfo(DEFAULT_TZ))
 
 
 def _args(argv: Sequence[str] | None) -> argparse.Namespace:
@@ -61,11 +73,20 @@ def main(argv: Sequence[str] | None = None) -> int:
     persona = PERSONAS[a.persona] if a.persona else SCENARIOS[a.scenario]
     picked = a.date is not None
     a.date = a.date or (_today() if a.live else DEFAULT_DATE)
+    start = WINDOW_START
     if a.live:
         try:
             secrets, calendar_id = google_client.live_config(os.environ)
             print(f"LIVE: planning {a.date} ({'from --date' if picked else 'today, local date'}); "
                   "nothing has been sent yet")
+            if a.date == _today():  # for today the window starts at the next whole hour, never in the past
+                start = window_start_from(a.date, _now())
+                if start is None:
+                    print("error: less than one whole hour of today's study window is left; plan another day "
+                          "with --date. Nothing was written", file=sys.stderr)
+                    return 2
+                print(f"Today's study window starts at {start:%H:%M}: the next whole hour, or {WINDOW_START:%H:%M} "
+                      "if later.")
             service = google_client.build_service(secrets)
         except google_client.LiveConfigError as e:
             print(f"error: {e}", file=sys.stderr)
@@ -75,7 +96,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     else:
         calendar_id = os.environ.get("BSP_GOOGLE_CALENDAR_ID") or DRY_RUN_CALENDAR
         stored = stored_records(persona, a.date)
-    freebusy = freebusy_request(a.date, ("primary", calendar_id))
+    freebusy = freebusy_request(a.date, ("primary", calendar_id), start=start)
 
     # Busy intervals: the live freeBusy reply; else --busy; else none if --hours is given; else the persona's.
     if a.live:
@@ -96,7 +117,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         busy = parse_busy(a.busy)
     else:
         busy = persona_busy(persona, a.date) if a.hours is None and persona.busy else None
-    H, free, source = budget(a.date, busy, persona.hours if a.hours is None else a.hours, stored)
+    H, free, source = budget(a.date, busy, persona.hours if a.hours is None else a.hours, stored,
+                         start=start)
     day = decide(persona, load_cpts(CPTS_PATH), a.date, H, a.lam or persona.lam, source)
     requests = [freebusy, *sync_requests(day.plan, free, a.date, stored, calendar_id=calendar_id)]
 

@@ -98,6 +98,25 @@ def study_window(
     return dt.datetime.combine(date, start, zone), dt.datetime.combine(date, end, zone)
 
 
+def window_start_from(
+    date: dt.date,
+    now: dt.datetime,
+    tz: str = DEFAULT_TZ,
+    start: dt.time = WINDOW_START,
+    end: dt.time = WINDOW_END,
+) -> dt.time | None:
+    """Window start for planning `date` when it is today: `now` rounded up to a whole hour, not before `start`.
+
+    Design-v3, Calendar: "For today, the window starts now". Rounding up to the hour means no block
+    starts in the past. None when less than one whole hour is left before `end` (nothing can be placed).
+    """
+    lo, hi = study_window(date, tz, start, end)
+    local = now.astimezone(ZoneInfo(tz))
+    top = local.replace(minute=0, second=0, microsecond=0)
+    lo = max(lo, top if top == local else top + dt.timedelta(hours=1))
+    return lo.time() if hi - lo >= dt.timedelta(hours=1) else None
+
+
 def freebusy_request(
     date: dt.date,
     calendar_ids: Sequence[str] = ("primary",),
