@@ -223,10 +223,10 @@ def test_no_leakage_event_on_or_after_the_assessment_changes_no_parent_column():
         late = base[name].date > 40
         assert not base[name][late][parent].equals(after[40][name][late][parent]), (name, parent)
     assert not base["oulad_exam_standing"].exam_standing.equals(after[100]["oulad_exam_standing"].exam_standing)
-    # class-level event: every score of the TMA dated on exam day goes up 50 points, which moves that
+    # class-level event: every score of the TMA dated on exam day drops 50 points, which moves that
     # class mean; the exam rows' parents, exam difficulty included, stay as they were
     d, parents = exam_frames(), v.PARENTS["oulad_exam_standing"]
-    d["student_assessment"].loc[d["student_assessment"].id_assessment == 3, "score"] += 50
+    d["student_assessment"].loc[d["student_assessment"].id_assessment == 3, "score"] -= 50
     assert v.build_tables(**d)["oulad_exam_standing"][parents].equals(
         v.build_tables(**exam_frames())["oulad_exam_standing"][parents])
 
