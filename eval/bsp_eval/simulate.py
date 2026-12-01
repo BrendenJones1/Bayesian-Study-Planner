@@ -366,6 +366,40 @@ def _hours(d: Day, h: Sequence[int]) -> str:
     return ", ".join(f"{c} {x}" + (" (bounds)" if b else "") for c, x, b in zip(d.codes, h, d.bounds))
 
 
+def _study_state(d: Day) -> str:
+    return ", ".join(f"{c} {ev.get('study_so_far', 'unobserved')}" if b is None else f"{c} bounds"
+                     for c, ev, b in zip(d.codes, d.evidence, d.bounds))
+
+
+def _load_state(d: Day) -> str:
+    se = d.stress_evidence
+    return f"{se['load_now']} / {se['base_load_tomorrow']}" + (f", tap {se['stress_now']}" if "stress_now" in se else "")
+
+
+def _why_changed(prev: Day | None, d: Day) -> str:
+    """When a course's hours differ from the day before: the evidence that differs between the two days.
+
+    Days left is left out (it changes every day and has its own column).
+    """
+    if prev is None or prev.plan == d.plan:
+        return "-"
+    moved = ", ".join(f"{c} {prev.plan[c]} to {h}" for c, h in d.plan.items() if c in prev.plan and prev.plan[c] != h)
+    old = {c.code: ev for c, ev in zip(prev.courses, prev.evidence)}
+    diffs = []
+    for c, ev, b in zip(d.codes, d.evidence, d.bounds):
+        if b is not None:
+            if old.get(c):
+                diffs.append(f"{c} settled by bounds")
+            continue
+        before = old.get(c, {})
+        diffs += [f"{c} {k} {before.get(k, 'unobserved')} to {v}" for k, v in ev.items()
+                  if k != "days_left" and before.get(k) != v]
+    diffs += [f"{k} {prev.stress_evidence.get(k, 'none')} to {v}" for k, v in d.stress_evidence.items()
+              if k not in ("days_left",) and prev.stress_evidence.get(k) != v]
+    return f"{moved or 'hours rearranged'}; evidence that differs from the day before: " + (
+        "; ".join(diffs) if diffs else "none besides days left")
+
+
 def week_md(persona: Persona, records: Sequence[DayRecord], seed: int) -> str:
     """The day-by-day table, the calendar requests of every run, and every day's EU table."""
     first = records[0].final.day
@@ -373,9 +407,11 @@ def week_md(persona: Persona, records: Sequence[DayRecord], seed: int) -> str:
              (f"Lambda: {first.lam_name} ({first.lam}). Each night plans tomorrow from events dated before it; "
               "on a day with new morning evidence the day is re-planned on demand and that plan is followed. "
               "The `.ics` holds the week's final blocks."), "",
-             ("| Day | Date | Days left | H (source) | Hours per course | Total | P(final>=t) at chosen hours "
-              "| E[stress next] | Re-plan | Evidence revealed |"),
-             "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
+             ("| Day | Date | Days left | Study so far | Load now / base tomorrow | H (source) | Hours per course "
+              "| Total | P(final>=t) at chosen hours | E[stress next] | Re-plan | Evidence revealed "
+              "| Why the hours changed |"),
+             "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
+    prev: Day | None = None
     for r in records:
         d = r.final.day
         h = d.result.dp.hours
@@ -384,8 +420,10 @@ def week_md(persona: Persona, records: Sequence[DayRecord], seed: int) -> str:
         replan = "night only" if r.on_demand is None else (
             "night + on demand, hours " + ("unchanged" if r.on_demand.day.plan == r.night.day.plan else "changed"))
         ev = "; ".join(e.text() for e in r.events) or "none"
-        lines.append(f"| {r.index} | {r.date} {r.date:%a} | {left} | {d.H} ({d.budget_source.split(' (')[0]}) | "
-                     f"{_hours(d, h)} | {sum(h)} | {p} | {d.s[sum(h)]:.3f} | {replan} | {ev} |")
+        lines.append(f"| {r.index} | {r.date} {r.date:%a} | {left} | {_study_state(d)} | {_load_state(d)} | "
+                     f"{d.H} ({d.budget_source.split(' (')[0]}) | {_hours(d, h)} | {sum(h)} | {p} | "
+                     f"{d.s[sum(h)]:.3f} | {replan} | {ev} | {_why_changed(prev, d)} |")
+        prev = d
     lines += ["", "## Calendar requests", ""]
     for r in records:
         lines.append(f"**Day {r.index} ({r.date})**")
@@ -442,8 +480,65 @@ def _cmp(a: float, b: float, more: str, less: str) -> str:
     return more if a > b else less if a < b else "the same as"
 
 
-def summary_md(weeks: dict[str, list[DayRecord]], seed: int) -> str:
-    """The personas side by side, then a paragraph of facts computed from the numbers above it."""
+UNIFORM_EARLY = 3 / 7  # the share of a week's hours that days 1 to 3 hold when every day has the same hours
+FRONT_LOAD_MARGIN = 0.05  # "front-loads" is observed when the days 1-3 share beats the uniform share by more than this
+ACROSS_SEEDS = (0, 1, 2)
+PERSONA_NAMES = ("struggling", "typical", "advanced")
+
+
+def _early_share(st: dict[str, Any]) -> float:
+    return st["early"] / st["total"] if st["total"] else 0.0
+
+
+def _rest_counts(st: dict[str, Any]) -> tuple[int, int]:
+    """Rest days from expected utility, rest days from bounds (a day with H = 0 is in neither)."""
+    return (sum(why == "expected utility" for _, why in st["rest"]),
+            sum(why.startswith("bounds") for _, why in st["rest"]))
+
+
+def _range(values: Sequence[float]) -> str:
+    return f"{min(values)}" if min(values) == max(values) else f"{min(values)} to {max(values)}"
+
+
+def across_seeds_md(across: dict[int, dict[str, list[DayRecord]]]) -> list[str]:
+    """The table over seeds and one sentence on what is stable and what varies, all computed."""
+    seeds = list(across)
+    st = {(s, n): _stats(across[s][n]) for s in seeds for n in PERSONA_NAMES}
+    lines = [f"## Across seeds {', '.join(map(str, seeds))}", "",
+             ("Each seed redraws the grade days and levels, taps, deadlines and whether the student follows each "
+              "block. Only seed 0 has detailed outputs (the week files)."), "",
+             ("| Persona | Seed | Total hours | Rest days from expected utility | Rest days from bounds "
+              "| Days at the budget ceiling | Share of hours on days 1-3 |"),
+             "| --- | --- | --- | --- | --- | --- | --- |"]
+    for n in PERSONA_NAMES:
+        for s in seeds:
+            x = st[(s, n)]
+            eu_rest, b_rest = _rest_counts(x)
+            lines.append(f"| {n} | {s} | {x['total']} | {eu_rest} | {b_rest} | {x['budget_days']} of "
+                         f"{len(across[s][n])} | {_early_share(x):.0%} |")
+    more = all(st[(s, "struggling")]["total"] > st[(s, "advanced")]["total"] for s in seeds)
+    eu_rests = sum(_rest_counts(st[(s, n)])[0] for s in seeds for n in PERSONA_NAMES)
+    front = [s for s in seeds if _early_share(st[(s, "struggling")]) > UNIFORM_EARLY + FRONT_LOAD_MARGIN]
+    totals = "; ".join(f"{n} {_range([st[(s, n)]['total'] for s in seeds])} h" for n in PERSONA_NAMES)
+    ceil = "; ".join(f"{n} {_range([st[(s, n)]['budget_days'] for s in seeds])} of 7" for n in PERSONA_NAMES)
+    stable = ["the struggling persona studies more hours than the advanced persona in "
+              + ("all seeds" if more else "only some of the seeds")]
+    stable.append("no persona has a rest day from expected utility in any seed" if not eu_rests else
+                  f"rest days from expected utility appear ({eu_rests} in total over the seeds and personas)")
+    lines += ["", f"What is stable across seeds {', '.join(map(str, seeds))}: " + "; ".join(stable) + ". "
+              f"The struggling persona's days 1-3 share beats the uniform {UNIFORM_EARLY:.0%} by more than "
+              f"{FRONT_LOAD_MARGIN * 100:.0f} points in {'seeds ' + ', '.join(map(str, front)) if front else 'no seed'}. "
+              f"What varies: total hours by persona ({totals}) and days at the budget ceiling ({ceil}).", ""]
+    return lines
+
+
+def summary_md(weeks: dict[str, list[DayRecord]], seed: int,
+               across: dict[int, dict[str, list[DayRecord]]] | None = None) -> str:
+    """The personas side by side, each one's daily profile, and statements computed from the numbers.
+
+    Statements about one week are labelled with its seed; `across` (the weeks of the three personas for
+    several seeds) adds the across-seeds table.
+    """
     names = [n for n in weeks if n in PERSONAS]
     st = {n: _stats(weeks[n]) for n in weeks}
     lines = [f"# Seven-day simulation: personas side by side (simulated data, seed {seed})", "",
@@ -461,15 +556,22 @@ def summary_md(weeks: dict[str, list[DayRecord]], seed: int) -> str:
               "| Hours per day | " + " | ".join(" ".join(map(str, st[n]["totals"])) for n in names) + " |",
               "| Per course (h) | " + " | ".join(", ".join(f"{c} {h}" for c, h in st[n]["per_course"].items())
                                                  for n in names) + " |", ""]
-    s, t, a = (st[n] for n in ("struggling", "typical", "advanced"))
+    s, t, a = (st[n] for n in PERSONA_NAMES)
     rel = _cmp(s["total"], a["total"], "more hours than", "fewer hours than")
     rel = "the same number of hours as" if rel == "the same as" else rel
-    lines += ["## What the numbers show", "",
+    lines += [f"## What the numbers show (seed {seed})", "",
               (f"The struggling persona studies {s['total']} h over the week and the advanced persona {a['total']} h "
                f"(typical: {t['total']} h), so the struggling persona studies {rel} the advanced persona. "
                f"The struggling persona has {s['n_courses']} planned courses and the advanced persona "
                f"{a['n_courses']}; per planned course and day that is {s['total'] / s['course_days']:.2f} h "
                f"against {a['total'] / a['course_days']:.2f} h."), ""]
+    lines += [("Daily profile of each persona: hours per day, the share of the week's hours on days 1 to 3 (a week "
+               f"with the same hours every day gives {UNIFORM_EARLY:.0%}) and the days at the budget ceiling H:"), ""]
+    for n in names:
+        lines.append(f"- {n}: hours per day {' '.join(map(str, st[n]['totals']))}; days 1-3 hold "
+                     f"{_early_share(st[n]):.0%} of the hours; at the ceiling H on {st[n]['budget_days']} of "
+                     f"{len(weeks[n])} days.")
+    lines.append("")
     diff = "; ".join(f"{n}: {len(st[n]['mixed_days'])} of {len(weeks[n])} days" + (
         f" (days {', '.join(map(str, st[n]['mixed_days']))})" if st[n]["mixed_days"] else "") for n in names)
     lines += [f"Days on which the courses that were not settled by bounds get different hours: {diff}.", ""]
@@ -477,16 +579,20 @@ def summary_md(weeks: dict[str, list[DayRecord]], seed: int) -> str:
         " (" + ", ".join(f"day {d}: {why}" for d, why in st[n]["rest"]) + ")" if st[n]["rest"] else "") for n in names)
     lines += [f"Rest days (0 h in total) and where each came from: {rest}.", ""]
     zero = "; ".join(f"{n}: {', '.join(c for c, h in st[n]['per_course'].items() if h == 0) or 'none'}" for n in names)
-    lines += [f"Courses that get 0 h on all {len(weeks[names[0]])} days: {zero}.", ""]
-    share = {n: st[n]["early"] / st[n]["total"] if st[n]["total"] else 0.0 for n in names}
-    lines += ["Share of the week's hours on days 1 to 3: " + ", ".join(f"{n} {share[n]:.0%}" for n in names) + ".", "",
-              ("Against the overview's expectation: the struggling persona front-loading study "
-               f"{'holds' if share['struggling'] > share['advanced'] else 'does not hold'} here (early share "
-               f"{share['struggling']:.0%} against the advanced persona's {share['advanced']:.0%}); the advanced "
-               f"persona resting more {'holds' if len(a['rest']) > len(s['rest']) else 'does not hold'} here "
-               f"({len(a['rest'])} rest days against the struggling persona's {len(s['rest'])}). Hard modules "
-               "pulling hours earlier is not tested by this simulation, which keeps each persona's difficulty "
-               "fixed."), ""]
+    lines += [f"Courses that get 0 h on all {len(weeks[names[0]])} days (seed {seed}): {zero}.", ""]
+    front = _early_share(s)
+    front_seen = front > UNIFORM_EARLY + FRONT_LOAD_MARGIN
+    rests = (_rest_counts(a)[0], _rest_counts(s)[0])
+    lines += [f"The overview's three expectations, one by one (seed {seed}):", "",
+              (f"- The struggling student front-loads study: {'observed' if front_seen else 'not observed'}. Rule: "
+               f"observed when days 1-3 hold more than {UNIFORM_EARLY + FRONT_LOAD_MARGIN:.0%} of the week's hours "
+               f"(the uniform {UNIFORM_EARLY:.0%} plus {FRONT_LOAD_MARGIN * 100:.0f} points). Struggling: "
+               f"{front:.0%}; hours per day {' '.join(map(str, s['totals']))}; at the ceiling H on "
+               f"{s['budget_days']} of {len(weeks['struggling'])} days."),
+              (f"- The advanced student rests more: {'observed' if rests[0] > rests[1] else 'not observed'}. Rest days "
+               f"from expected utility: advanced {rests[0]}, struggling {rests[1]}."),
+              ("- Hard modules pull hours earlier: not testable in this simulation. Each persona's module difficulty "
+               "is fixed for the week; the difficulty scenarios test it."), ""]
     lines += ["Re-planning: " + "; ".join(
         f"{n} re-planned on demand on {len(st[n]['on_demand'])} days "
         f"({', '.join(map(str, st[n]['on_demand'])) or 'none'}), changing the hours on {len(st[n]['changed'])}; "
@@ -496,6 +602,8 @@ def summary_md(weeks: dict[str, list[DayRecord]], seed: int) -> str:
     lines += ["Greedy against the DP on the week's plans: " + "; ".join(
         f"{n} {st[n]['greedy_equal']} of {st[n]['runs']} runs equal (largest EU loss {st[n]['greedy_worst']:.4f})"
         for n in weeks) + ".", ""]
+    if across:
+        lines += across_seeds_md(across)
     if REST_WEEK.name in weeks:
         rw = weeks[REST_WEEK.name]
         lines += ["## Rest-week scenario (bounds)", "",
@@ -516,7 +624,8 @@ def _count_total(c: Counter) -> str:
     return ", ".join(f"{m} {c[m]}" for m in ("POST", "PATCH", "DELETE") if c[m]) or "none"
 
 
-def write_outputs(weeks: dict[str, list[DayRecord]], out: Path, seed: int) -> list[Path]:
+def write_outputs(weeks: dict[str, list[DayRecord]], out: Path, seed: int,
+                  across: dict[int, dict[str, list[DayRecord]]] | None = None) -> list[Path]:
     """week-<name>.md and week-<name>.ics for each week, and summary.md when the three personas are there."""
     out.mkdir(parents=True, exist_ok=True)
     paths = []
@@ -528,7 +637,7 @@ def write_outputs(weeks: dict[str, list[DayRecord]], out: Path, seed: int) -> li
             (p := out / f"week-{name}.ics").write_bytes(ics.encode())
             paths.append(p)
     if all(n in weeks for n in ("struggling", "typical", "advanced")):
-        (p := out / "summary.md").write_text(summary_md(weeks, seed) + "\n")
+        (p := out / "summary.md").write_text(summary_md(weeks, seed, across) + "\n")
         paths.append(p)
     return paths
 
@@ -543,7 +652,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     cpts = load_cpts(CPTS_PATH)
     names = [*PERSONAS, REST_WEEK.name] if a.persona == "all" else [a.persona]
     weeks = {n: simulate_named(n, a.seed, cpts) for n in names}
-    for p in write_outputs(weeks, a.out, a.seed):
+    across = None
+    if a.persona == "all":  # the summary's across-seeds table: seeds 0, 1, 2 of the three personas
+        across = {s: {n: weeks[n] if s == a.seed else simulate_named(n, s, cpts) for n in PERSONAS}
+                  for s in ACROSS_SEEDS}
+    for p in write_outputs(weeks, a.out, a.seed, across):
         print(f"Wrote {p}")
     return 0
 
