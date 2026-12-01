@@ -131,7 +131,9 @@ def free_blocks(
     """
     lo, hi = _when(window_start), _when(window_end)
     others = _subtract((_interval(b) for b in busy), [_interval(b) for b in own_blocks])
-    return sorted(f for f in _subtract([(lo, hi)], others) if f[1] - f[0] >= HOUR)
+    free = _subtract([(lo, hi)], others)
+    zone = lo.tzinfo  # report in the window's timezone, whatever zone freeBusy answered in
+    return sorted((s.astimezone(zone), e.astimezone(zone)) for s, e in free if e - s >= HOUR)
 
 
 def budget_hours(free: Iterable[Sequence[Any] | Mapping[str, Any]], cap: int = DEFAULT_CAP) -> int:
