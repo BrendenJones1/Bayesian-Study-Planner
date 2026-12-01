@@ -117,12 +117,13 @@ def query_busy(service: Any, request: Mapping[str, Any]) -> list[dict[str, str]]
     or a calendar the account cannot read): that is not "free all day".
     """
     reply = service.freebusy().query(body=request["body"]).execute()
-    for cal_id, cal in reply.get("calendars", {}).items():
+    calendars = reply.get("calendars", {})
+    for cal_id, cal in calendars.items():
         if cal.get("errors"):
             reasons = ", ".join(str(e.get("reason", e)) for e in cal["errors"])
             raise FreeBusyError(f"Google could not read calendar {cal_id!r} ({reasons}); check the calendar id "
-                                "and that this account can see it. Nothing was sent")
-    return [b for cal in reply.get("calendars", {}).values() for b in cal.get("busy", [])]
+                                "and that this account can see it. Nothing was written")
+    return [b for cal in calendars.values() for b in cal.get("busy", [])]
 
 
 def _gone(e: Exception) -> bool:

@@ -434,7 +434,7 @@ def test_a_per_calendar_error_in_the_freebusy_reply_stops_the_run_with_a_clear_m
     monkeypatch.setenv("BSP_GOOGLE_CALENDAR_ID", CALENDAR)
     code, out, err = run(capsys, "--persona", "typical", "--live", "--hours", "4", "--out", str(tmp_path))
     assert code == 2 and "Hours budget" not in out
-    assert err.startswith("error: ") and CALENDAR in err and "notFound" in err
+    assert err.startswith("error: ") and CALENDAR in err and "notFound" in err and "Nothing was written" in err
     assert [n for n, _ in service.log] == ["freebusy.query"]  # no event was written, no manual-hours fallback
     assert not (tmp_path / "demo-state.json").exists()
 
@@ -457,7 +457,7 @@ def test_a_failed_live_freebusy_call_falls_back_to_manual_hours_and_says_so_and_
 
     service.log.clear()
     code, out, err = run(capsys, "--persona", "typical", "--live", "--out", str(tmp_path))
-    assert code == 2 and err.startswith("error: ") and "--hours" in err and "Hours budget" not in out
+    assert code == 2 and err.startswith("error: ") and "--hours" in err and "Nothing was written" in err and "Hours budget" not in out
     assert [n for n, _ in service.log] == ["freebusy.query"]  # nothing was written
 
 

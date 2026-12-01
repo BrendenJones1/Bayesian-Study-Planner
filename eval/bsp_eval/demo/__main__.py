@@ -87,7 +87,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         except Exception as e:  # noqa: BLE001 - any failure of the call itself (network, auth, quota)
             if a.hours is None:
                 print(f"error: the live free/busy call failed ({type(e).__name__}: {e}); pass --hours N to plan "
-                      "with a manual budget instead. Nothing was sent", file=sys.stderr)
+                      "with a manual budget instead. Nothing was written", file=sys.stderr)
                 return 2
             print(f"warning: the live free/busy call failed ({type(e).__name__}: {e}); the budget comes from "
                   f"--hours {a.hours} instead", file=sys.stderr)
