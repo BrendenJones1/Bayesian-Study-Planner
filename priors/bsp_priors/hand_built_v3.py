@@ -23,6 +23,7 @@ from bsp_priors.constants_v3 import (
     HOURS,
     PCT_BINS,
     PCT_EDGES,
+    PREP_BASE,
     PREP_DIMINISH,
     PREP_GAIN,
     PREP_SPACING,
@@ -46,21 +47,23 @@ def study_hours_prior() -> np.ndarray:
     return np.full(len(HOURS), 1.0 / len(HOURS))
 
 
-def preparation_table(*, gain: float = PREP_GAIN, diminish: float = PREP_DIMINISH,
+def preparation_table(*, base: float = PREP_BASE, gain: float = PREP_GAIN, diminish: float = PREP_DIMINISH,
                       spacing: Mapping[str, float] = PREP_SPACING) -> np.ndarray:
     """#7 P(Preparation | Study so far, Study hours, Days left): shape (3, 6, 3, 3).
 
     Rule: a latent preparation score on the level scale,
-        z = s + G * m(days left) * (1 - rho^h) / (1 - rho^5),   clamped to [0, 2],
-    with s the Study so far level (0, 1, 2), h the hours (0..5), G = `gain`, rho = `diminish` and
-    m = `spacing`. The mass is split linearly between the two levels next to z:
+        z = B * s + G * m(days left) * (1 - rho^h) / (1 - rho^5),   clamped to [0, 2],
+    with s the Study so far level (0, 1, 2), h the hours (0..5), B = `base`, G = `gain`,
+    rho = `diminish` and m = `spacing`. The mass is split linearly between the two levels next to z:
     P(floor z) = 1 - frac, P(floor z + 1) = frac, so the expected level equals z.
 
-    Basis: (1 - rho^h) is the sum of a geometric series, so each extra hour adds rho times the
+    Basis: B < 1 scales what past study alone is worth, so that even with Study so far = high
+    (z = 1.5 before any hours) today's hours still change Preparation; with B = 1 that row would sit
+    at the top of the scale for every action. (1 - rho^h) is the sum of a geometric series, so each extra hour adds rho times the
     gain of the hour before (diminishing returns to massed practice in one day; the form is an
     assumption). m rises with days left because the same study spread over more days is retained
     better (the spacing effect: Cepeda et al. 2006, "Distributed practice in verbal recall tasks",
-    Psychological Bulletin 132(3)). The values of G, rho and m are assumed, not fitted; the keyword
+    Psychological Bulletin 132(3)). The values of B, G, rho and m are assumed, not fitted; the keyword
     arguments exist so the sensitivity sweep (#210) can vary them one at a time.
     """
     if not 0.0 < diminish < 1.0:
@@ -70,7 +73,7 @@ def preparation_table(*, gain: float = PREP_GAIN, diminish: float = PREP_DIMINIS
     for s in range(_N_LEVELS):
         for hi, h in enumerate(HOURS):
             for di, days in enumerate(DAYS_LEFT):
-                z = s + gain * spacing[days] * (1.0 - diminish**h) / full
+                z = base * s + gain * spacing[days] * (1.0 - diminish**h) / full
                 z = min(max(z, 0.0), float(_N_LEVELS - 1))
                 lo = min(int(z), _N_LEVELS - 2)  # z = 2 is written as level 1 plus frac 1
                 frac = z - lo

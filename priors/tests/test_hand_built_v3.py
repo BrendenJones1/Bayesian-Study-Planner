@@ -37,6 +37,7 @@ def test_criterion_1_constants_hold_every_assumed_number_each_with_a_sensitivity
     want = {
         "THETA": 0.2,
         "CRAM": {"le2": 1.5, "d3_7": 1.0, "gt7": 0.5},
+        "PREP_BASE": 0.75,
         "PREP_GAIN": 1.5,
         "PREP_DIMINISH": 0.7,
         "PREP_SPACING": {"le2": 0.6, "d3_7": 1.0, "gt7": 1.2},
@@ -86,23 +87,24 @@ def test_criterion_3_preparation_shape_rows_sum_to_1_and_three_hand_computed_cel
     assert np.all(t >= 0)
     assert np.allclose(t.sum(axis=-1), 1.0, atol=TOL, rtol=0)
 
-    # z = s + 1.5 * m * (1 - 0.7^h) / (1 - 0.7^5); 1 - 0.7^5 = 1 - 0.16807 = 0.83193.
+    # z = 0.75 * s + 1.5 * m * (1 - 0.7^h) / (1 - 0.7^5), clamped to [0, 2]; 1 - 0.7^5 = 1 - 0.16807 = 0.83193.
     s, d = c.LEVELS3.index, c.DAYS_LEFT.index
-    # Cell 1: low, 5 h, 3-7 days. z = 0 + 1.5 * 1.0 * 1 = 1.5 -> half med, half high.
-    assert t[s("low"), 5, d("d3_7")] == pytest.approx([0.0, 0.5, 0.5], abs=TOL)
-    # Cell 2: med, 1 h, <=2 days. gain = 1.5 * 0.6 * 0.3 / 0.83193 = 0.27 / 0.83193 = 0.324547;
-    # z = 1.324547 -> med 0.675453, high 0.324547.
-    assert t[s("med"), 1, d("le2")] == pytest.approx([0.0, 0.675453, 0.324547], abs=1e-6)
-    # Cell 3: low, 2 h, >7 days. gain = 1.5 * 1.2 * (1 - 0.49) / 0.83193 = 0.918 / 0.83193 = 1.103458;
-    # z = 1.103458 -> med 0.896542, high 0.103458.
-    assert t[s("low"), 2, d("gt7")] == pytest.approx([0.0, 0.896542, 0.103458], abs=1e-6)
-    # design-v3's worked example: low, 3 h, 3-7 days. z = 1.5 * (1 - 0.343) / 0.83193 = 0.9855 / 0.83193
-    # = 1.185 -> P(med) = 0.815, P(high) = 0.185.
+    # Cell 1: low, 3 h, 3-7 days. z = 0 + 1.5 * 1.0 * (1 - 0.343) / 0.83193 = 0.9855 / 0.83193 = 1.185
+    # -> P(med) = 0.815, P(high) = 0.185.
     assert t[s("low"), 3, d("d3_7")] == pytest.approx([0.0, 0.815, 0.185], abs=5e-4)
-    # Ends of the scale: no hours leaves the level alone; z above 2 is clamped (1 + 1.8 = 2.8 -> high).
-    for level in range(3):
-        assert np.array_equal(t[level, 0], np.tile(np.eye(3)[level], (3, 1)))
-    assert t[s("med"), 5, d("gt7")].tolist() == [0.0, 0.0, 1.0]
+    # Cell 2: high, 0 h, any days left. z = 0.75 * 2 + 0 = 1.5 -> half med, half high.
+    for days in c.DAYS_LEFT:
+        assert t[s("high"), 0, d(days)] == pytest.approx([0.0, 0.5, 0.5], abs=TOL)
+    # Cell 3: med, 1 h, <=2 days. gain = 1.5 * 0.6 * 0.3 / 0.83193 = 0.27 / 0.83193 = 0.324547;
+    # z = 0.75 + 0.324547 = 1.074547 -> P(med) = 0.925453, P(high) = 0.074547.
+    assert t[s("med"), 1, d("le2")] == pytest.approx([0.0, 0.925453, 0.074547], abs=1e-6)
+    # Cell 4: med, 0 h. z = 0.75 -> P(low) = 0.25, P(med) = 0.75.
+    assert t[s("med"), 0, d("gt7")] == pytest.approx([0.25, 0.75, 0.0], abs=TOL)
+    # Ends of the scale: low with no hours is z = 0; z above 2 is clamped
+    # (med, 5 h, 3-7 days: 0.75 + 1.5 = 2.25 -> high; high, 5 h, >7 days: 1.5 + 1.8 = 3.3 -> high).
+    assert np.array_equal(t[s("low"), 0], np.tile([1.0, 0.0, 0.0], (3, 1)))
+    assert t[s("med"), 5, d("d3_7")].tolist() == [0.0, 0.0, 1.0]
+    assert t[s("high"), 5, d("gt7")].tolist() == [0.0, 0.0, 1.0]
 
 
 # --- Criterion 4 ---------------------------------------------------------------------------------
@@ -111,8 +113,9 @@ def test_criterion_3_preparation_shape_rows_sum_to_1_and_three_hand_computed_cel
 def test_criterion_4_preparation_is_monotone_with_diminishing_gain_per_hour_and_more_with_days_left():
     expected = hb.preparation_table() @ LEVEL_VALUES  # (study so far, hours, days left)
 
-    # Never falls when study so far rises.
+    # Never falls when study so far rises, and rises strictly with no hours (z = 0, 0.75, 1.5).
     assert np.all(np.diff(expected, axis=0) >= -TOL)
+    assert np.all(np.diff(expected[:, 0], axis=0) > 0)
     # Never falls when hours rise, and rises strictly while the scale has room (study so far = low).
     gain_per_hour = np.diff(expected, axis=1)
     assert np.all(gain_per_hour >= -TOL)

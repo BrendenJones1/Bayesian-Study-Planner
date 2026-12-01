@@ -45,6 +45,12 @@ CRAM: dict[str, float] = {"le2": 1.5, "d3_7": 1.0, "gt7": 0.5}
 
 # --- Assumed numbers: Preparation (#7) ----------------------------------------------------------
 
+# Levels of preparation that one level of Study so far is worth before today's hours: the latent
+# score starts at PREP_BASE * s, so past study alone leaves room for today's hours to matter
+# (study so far = high starts at 1.5, not at the top of the scale).
+# Sensitivity check (#210): base = 0.5 and 1.0; the table shows where a chosen action changes.
+PREP_BASE: float = 0.75
+
 # G: levels of preparation gained from 5 hours of study at spacing multiplier 1.
 # Sensitivity check (#210): G = 1.0 and 2.0; the table shows where a chosen action changes.
 PREP_GAIN: float = 1.5
@@ -80,8 +86,8 @@ LOAD_WINDOW_DAYS: int = 3
 STRESS_WEIGHTS: list[float] = [0.0, 0.5, 1.0]
 
 # The assumed numbers above, by name. The sweep (#210) compares its coverage against this tuple.
-ASSUMED_CONSTANTS: tuple[str, ...] = ("THETA", "CRAM", "PREP_GAIN", "PREP_DIMINISH", "PREP_SPACING", "LAMBDA_PRESETS",
-                                      "DAILY_CAP_HOURS", "LOAD_WINDOW_DAYS", "STRESS_WEIGHTS")
+ASSUMED_CONSTANTS: tuple[str, ...] = ("THETA", "CRAM", "PREP_BASE", "PREP_GAIN", "PREP_DIMINISH", "PREP_SPACING",
+                                      "LAMBDA_PRESETS", "DAILY_CAP_HOURS", "LOAD_WINDOW_DAYS", "STRESS_WEIGHTS")
 
 # --- Numerical tolerance (not a model assumption, no sweep) -------------------------------------
 
