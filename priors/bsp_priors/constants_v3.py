@@ -64,7 +64,7 @@ PREP_DIMINISH: float = 0.7
 # chosen action changes.
 PREP_SPACING: dict[str, float] = {"le2": 0.6, "d3_7": 1.0, "gt7": 1.2}
 
-# --- Assumed numbers: decision layer ------------------------------------------------------------
+# --- Assumed numbers: decision layer and load ---------------------------------------------------
 
 # lambda: weight on E[stress next] in EU = sum_c P_c(final >= t_c) - lambda * S(h). The student's
 # setting (Grades first, Balanced, Well-being first), never fitted. Same values as v2.
@@ -85,9 +85,48 @@ LOAD_WINDOW_DAYS: int = 3
 # Sensitivity check (#210): 0 / 0.25 / 1 and 0 / 0.75 / 1; whether any chosen action changes.
 STRESS_WEIGHTS: list[float] = [0.0, 0.5, 1.0]
 
-# The assumed numbers above, by name. The sweep (#210) compares its coverage against this tuple.
-ASSUMED_CONSTANTS: tuple[str, ...] = ("THETA", "CRAM", "PREP_BASE", "PREP_GAIN", "PREP_DIMINISH", "PREP_SPACING",
-                                      "LAMBDA_PRESETS", "DAILY_CAP_HOURS", "LOAD_WINDOW_DAYS", "STRESS_WEIGHTS")
+# Load level from the unweighted count of deadlines in the window (#14, #15, and the StudentLife
+# tables #16, #18): at most low_max is low, at most med_max is med, more is high (0 / 1 / 2+).
+# Sensitivity check (#210): exams counted as 2 deadlines, and deadlines counted by grade weight;
+# whether any chosen action changes.
+LOAD_CUTS: dict[str, int] = {"low_max": 0, "med_max": 1}
+
+# --- Assumed numbers: learned tables and their evidence -----------------------------------------
+# Used by the CSV builders (oulad_v3, linking_v3) and the extension's evidence, not by the
+# generators in hand_built_v3.
+
+# Days of VLE activity before the exam that stand in for Preparation in OULAD (#10); OULAD has no
+# study hours, so this window is a proxy.
+# Sensitivity check (#210): 7 and 28 days.
+PREP_WINDOW_DAYS: int = 14
+
+# A module is easy / hard when its class mean is more than this many points above / below the
+# course mean, otherwise med (#5 and its Canvas evidence).
+# Sensitivity check (#210): +/- 3 and +/- 8 points.
+MODULE_DIFFICULTY_POINTS: int = 5
+
+# Study so far from the timer (#2 evidence): study days per week (sum of min(1, minutes / 30)); at
+# most low_max is low, at most med_max is med, more is high.
+# Sensitivity check (#210): each cut +/- 1.
+STUDY_SPACING_CUTS: dict[str, int] = {"low_max": 2, "med_max": 4}
+
+# A course gets its own linking table (#11) only with at least this many students in the pooled
+# years (30 per decile); otherwise it uses the table pooled over all courses.
+# Sensitivity check (#210): 100 and 1,000 students.
+LINKING_MIN_STUDENTS: int = 300
+
+# Which rank defines the Mastery child column (#6): "assessment" ranks a score within its own
+# assessment; the alternative ranks it among all the presentation's assessment scores.
+# Sensitivity check (#210): the `course_relative` variant of publish_v3.
+MASTERY_RANK_SCOPE: str = "assessment"
+
+# Every assumed number above, by name: the rows of design-v3's assumed-numbers table (Decision
+# layer). The sweep (#210) compares its coverage against this tuple.
+ASSUMED_CONSTANTS: tuple[str, ...] = (
+    "THETA", "CRAM", "PREP_BASE", "PREP_GAIN", "PREP_DIMINISH", "PREP_SPACING", "PREP_WINDOW_DAYS", "LAMBDA_PRESETS",
+    "DAILY_CAP_HOURS", "LOAD_WINDOW_DAYS", "LOAD_CUTS", "STRESS_WEIGHTS", "MODULE_DIFFICULTY_POINTS",
+    "STUDY_SPACING_CUTS", "LINKING_MIN_STUDENTS", "MASTERY_RANK_SCOPE",
+)
 
 # --- Numerical tolerance (not a model assumption, no sweep) -------------------------------------
 

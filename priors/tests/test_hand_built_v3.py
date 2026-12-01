@@ -45,6 +45,13 @@ def test_criterion_1_constants_hold_every_assumed_number_each_with_a_sensitivity
         "DAILY_CAP_HOURS": 6,
         "LOAD_WINDOW_DAYS": 3,
         "STRESS_WEIGHTS": [0.0, 0.5, 1.0],
+        # The rest of design-v3's assumed-numbers table: used by the CSV builders and the evidence.
+        "LOAD_CUTS": {"low_max": 0, "med_max": 1},
+        "PREP_WINDOW_DAYS": 14,
+        "MODULE_DIFFICULTY_POINTS": 5,
+        "STUDY_SPACING_CUTS": {"low_max": 2, "med_max": 4},
+        "LINKING_MIN_STUDENTS": 300,
+        "MASTERY_RANK_SCOPE": "assessment",
     }
     assert set(c.ASSUMED_CONSTANTS) == set(want) and len(c.ASSUMED_CONSTANTS) == len(want)
     for name, value in want.items():
