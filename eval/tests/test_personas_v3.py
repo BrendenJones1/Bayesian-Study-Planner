@@ -1,0 +1,285 @@
+"""Issue #207: personas and difficulty scenarios, one test per acceptance criterion (named after it).
+
+Everything runs the real demo pipeline (pgmpy variable elimination, the exact DP) on the committed
+`priors/tables/cpts-v3.json` ("default") and on the `course_relative` variant built in memory by
+`bsp_priors.publish_v3.build`. Expected actions are relations, never magic numbers (docs/design-v3.md,
+"Evaluation and demonstration").
+
+Several criteria, read literally, do NOT hold for the current tables. Those are not tuned until they pass
+(a failed relation is a finding, not a reason to adjust a persona):
+
+* Where the true, measured relation differs from the criterion, a test asserts that measured relation.
+* Where the criterion as written fails for a student, the parametrised case is `xfail(strict=True)` and
+  asserts the criterion as written, so it stays visible as an expected failure and turns red (XPASS) the
+  day the tables make it true.
+* The findings are the first lines of `eval/results/personas_v3.md`; questions for the project owner are
+  issue #218 Q1 (difficulty) and Q21 (lambda).
+"""
+
+from pathlib import Path
+
+import pytest
+from bsp_eval import scenarios as sc
+from bsp_eval.decision import ACTIONS, eu_table
+from bsp_eval.demo import pipeline
+from bsp_eval.network_v3 import load_cpts
+from bsp_eval.personas import PERSONAS
+from bsp_priors.publish_v3 import build
+
+RESULTS = Path(__file__).parents[1] / "results" / "personas_v3.md"
+VARIANTS = ("default", "course_relative")
+
+
+@pytest.fixture(scope="module")
+def cpts() -> dict[str, dict]:
+    return {"default": load_cpts(pipeline.CPTS_PATH), "course_relative": build(variant="course_relative")}
+
+
+@pytest.fixture(scope="module")
+def rows(cpts) -> dict[str, dict[str, dict]]:
+    """variant -> scenario name -> row, planned once for the whole file."""
+    return {v: sc.by_name(sc.run_all(cpts[v])) for v in VARIANTS}
+
+
+@pytest.fixture(scope="module")
+def sweeps(cpts) -> dict[str, dict]:
+    return {v: sc.lambda_sweep(cpts[v]) for v in VARIANTS}
+
+
+def hours(row: dict) -> tuple[int, ...]:
+    return tuple(row["plan"].values())
+
+
+def test_the_two_table_variants_are_the_committed_default_and_the_in_memory_course_relative(cpts):
+    assert cpts["default"]["variant"] == "default" and cpts["course_relative"]["variant"] == "course_relative"
+    assert pipeline.CPTS_PATH.name == "cpts-v3.json"
+
+
+# ---- Struggling, typical and advanced each have a test stating the hours under Balanced; not all the same
+
+@pytest.mark.parametrize("variant", VARIANTS)
+@pytest.mark.parametrize("persona", sorted(PERSONAS))
+def test_each_persona_states_the_hours_the_planner_chooses_under_balanced(persona, variant, rows):
+    r = rows[variant][f"persona-{persona}"]
+    assert r["lam_name"] == "balanced" and r["lam"] == 0.4
+    assert set(r["plan"]) == {c.code for c in PERSONAS[persona].courses}  # one action per planned course
+    assert all(h in ACTIONS for h in hours(r)) and r["total"] == sum(hours(r)) <= r["H"]
+    print(f"{variant} {persona} Balanced: {r['plan']} ({r['total']} h of {r['H']} h)")  # stated in the test output
+    # The plan is the one in the results file the report quotes.
+    assert f"{sc._plan(r)} |" in RESULTS.read_text()
+
+
+@pytest.mark.parametrize("variant", VARIANTS)
+def test_the_three_personas_are_not_all_given_the_same_plan_under_balanced(variant, rows):
+    plans = {n: rows[variant][f"persona-{n}"] for n in PERSONAS}
+    assert len({hours(r) for r in plans.values()}) == 3  # three different plans
+    assert len({r["total"] for r in plans.values()}) >= 2  # and not only different courses: different amounts of study
+
+
+# ---- Struggling gets at least as many hours as advanced for the same exam under Grades first
+
+@pytest.mark.parametrize("variant", VARIANTS)
+def test_struggling_gets_at_least_as_many_hours_as_advanced_for_the_same_exam_under_grades_first(variant, rows):
+    s, a = rows[variant]["lambda-struggling-grades"], rows[variant]["lambda-advanced-grades"]
+    assert s["lam_name"] == a["lam_name"] == "grades" and s["lam"] == 0.1
+    assert s["H"] == a["H"]  # the same hours budget, so the comparison is about the student
+    assert s["total"] >= a["total"]
+    shared = set(s["plan"]) & set(a["plan"])  # ECON 101 is an exam of both students
+    assert shared == {"ECON 101"}
+    assert all(s["plan"][c] >= a["plan"][c] for c in shared)
+
+
+# ---- Difficulty scenario: easy vs hard modules, default tables and course_relative
+
+DIFFICULTY_CASES = [
+    pytest.param("struggling", marks=pytest.mark.xfail(strict=True, reason=(
+        "Q1: struggling plans (MATH 100 0 / CHEM 121 3 / ECON 101 3 default; 2/2/2 course_relative) are identical "
+        "for all modules easy and all modules hard under BOTH variants"))),
+    "typical",
+    pytest.param("advanced", marks=pytest.mark.xfail(strict=True, reason=(
+        "Q1: advanced plans (1/1) are identical for all modules easy and all modules hard under BOTH variants"))),
+]
+
+
+@pytest.mark.parametrize("persona", DIFFICULTY_CASES)
+def test_difficulty_scenario_chosen_actions_differ_between_easy_and_hard_under_at_least_one_variant(persona, rows):
+    """The criterion as written (spec requirement), per student; recorded in the results file."""
+    differs = [v for v in VARIANTS if hours(rows[v][f"difficulty-{persona}-easy-all"])
+               != hours(rows[v][f"difficulty-{persona}-hard-all"])]
+    assert differs, f"{persona}: easy and hard modules give the same plan under both variants"
+
+
+@pytest.mark.parametrize("scope", ["all", "graded", "ungraded"])
+@pytest.mark.parametrize("persona", sorted(PERSONAS))
+def test_difficulty_pair_gives_identical_plans_under_the_default_tables_so_the_results_say_so_first(persona, scope, rows):
+    """Recorded finding (issue: "if they are equal under the default, the results file and the PR body say so").
+
+    Under the default tables mastery is ranked within each assessment, a rank cancels the difficulty the whole
+    class shares, and P(M | D) is nearly flat, so easy and hard modules give the same hours, for graded modules,
+    for ungraded modules and for both. The model does see the difficulty: P(final >= t) is not the same.
+    """
+    easy, hard = rows["default"][f"difficulty-{persona}-easy-{scope}"], rows["default"][f"difficulty-{persona}-hard-{scope}"]
+    assert hours(easy) == hours(hard)
+    assert easy["p"] != hard["p"]  # not a vacuous equality: the evidence reaches the probabilities
+    first = RESULTS.read_text().splitlines()[2]
+    assert first.startswith("- Q1 (difficulty)") and "identical" in first
+
+
+def test_difficulty_changes_the_plan_under_course_relative_for_the_typical_student_only(rows):
+    """Recorded: where the variant does change the plan, and that it is one of three students, not all."""
+    changed = {n for n in PERSONAS if hours(rows["course_relative"][f"difficulty-{n}-easy-all"])
+               != hours(rows["course_relative"][f"difficulty-{n}-hard-all"])}
+    assert changed == {"typical"}
+    easy, hard = (rows["course_relative"][f"difficulty-typical-{lvl}-all"] for lvl in ("easy", "hard"))
+    assert easy["total"] == hard["total"]  # the hours move between courses, the amount of study does not change
+    assert easy["plan"]["COSC 111"] < hard["plan"]["COSC 111"]  # hard modules pull hours to that course
+
+
+# ---- Days-left scenario: the same student at gt7, d3_7 and le2
+
+DAYS_CASES = [
+    pytest.param("struggling", marks=pytest.mark.xfail(strict=True, reason=(
+        "the struggling student's first course alone takes 5 h at gt7, d3_7 and le2 under both variants"))),
+    "typical",
+    "advanced",
+]
+
+
+def test_days_left_scenario_moves_the_exam_through_the_three_states():
+    states = [pipeline.days_left_state(d) for d in sc.DAYS_LEFT_DAYS.values()]
+    assert states == ["gt7", "d3_7", "le2"]
+
+
+@pytest.mark.parametrize("variant", VARIANTS)
+@pytest.mark.parametrize("persona", DAYS_CASES)
+def test_days_left_scenario_records_the_hours_at_each_state_and_at_least_two_differ(persona, variant, rows):
+    chosen = {s: rows[variant][f"days-left-{persona}-{s}"]["total"] for s in sc.DAYS_LEFT_DAYS}
+    print(f"{variant} {persona}: hours at {chosen}")
+    assert len(set(chosen.values())) >= 2
+
+
+# ---- Lambda scenario: Grades first never gives fewer total hours than Well-being first
+
+@pytest.mark.parametrize("variant", VARIANTS)
+@pytest.mark.parametrize("persona", sorted(PERSONAS))
+def test_grades_first_never_gives_fewer_total_hours_than_well_being_first_for_the_same_evidence(persona, variant, rows):
+    g, w = rows[variant][f"lambda-{persona}-grades"], rows[variant][f"lambda-{persona}-wellbeing"]
+    assert (g["lam"], w["lam"]) == (0.1, 1.0) and g["H"] == w["H"]
+    assert g["p"] == w["p"] and g["s"] == w["s"]  # the same evidence: only lambda differs
+    assert g["total"] >= w["total"]
+
+
+@pytest.mark.parametrize("variant", VARIANTS)
+def test_total_hours_never_rise_with_lambda_along_the_sweep(variant, sweeps):
+    for name, sweep in sweeps[variant].items():
+        totals = [sum(plan.values()) for _, plan in sweep]
+        assert totals == sorted(totals, reverse=True), name
+
+
+@pytest.mark.parametrize("variant", VARIANTS)
+def test_the_three_lambda_presets_give_the_same_plan_for_all_three_personas_q21(variant, rows):
+    """Recorded finding for Q21: the criterion above holds only as an equality for the presets 0.1 / 0.4 / 1.0.
+
+    E[stress next] rises by about 0.003 per study hour, so lambda times that is at most 0.003 per hour and no
+    preset is large enough to change a plan; the sweep in the results file shows where lambda would.
+    """
+    for persona in PERSONAS:
+        assert len({hours(rows[variant][f"lambda-{persona}-{p}"]) for p in sc.PRESETS}) == 1
+
+
+@pytest.mark.xfail(strict=True, reason="Q21: no persona gets fewer hours at Well-being first than at Grades first, "
+                                       "under either variant; the presets are too small to change a plan")
+@pytest.mark.parametrize("variant", VARIANTS)
+def test_well_being_first_gives_strictly_fewer_hours_than_grades_first_for_at_least_one_persona(variant, rows):
+    assert any(rows[variant][f"lambda-{p}-wellbeing"]["total"] < rows[variant][f"lambda-{p}-grades"]["total"]
+               for p in PERSONAS)
+
+
+def test_the_lambda_sweep_finds_where_each_persona_changes_and_rests_in_a_range_that_includes_the_presets(sweeps):
+    assert sc.SWEEP_LAMBDAS == (0.1, 0.4, 1, 2, 5, 10, 20, 50)
+    changes, rest = sc.sweep_thresholds(sweeps["default"]["struggling"])
+    assert changes is not None and rest is not None and changes <= rest
+    assert changes > 1.0  # beyond the largest preset
+    assert sc.sweep_thresholds(sweeps["default"]["typical"]) == (None, None)  # never in this range
+
+
+# ---- Known behaviour: a student far below the target is told to rest at Well-being first
+
+def test_a_student_far_below_the_target_is_told_to_rest_at_well_being_first_default_tables(rows):
+    """The design's known behaviour (docs/design-v3.md, Decision layer), on the default tables.
+
+    The reward is a threshold, P(final >= t): for this student the target needs about 90% on the exam, so P is
+    about 4% and study moves it by under half a point per hour. Each hour raises E[stress next] by about 0.003, which
+    lambda = 1.0 (Well-being first) charges in full, more than an hour of study buys, so rest has the highest EU.
+    At Grades first (lambda 0.1) the same hours cost a tenth as much and the student studies.
+    """
+    r, g = rows["default"]["far-below-wellbeing"], rows["default"]["far-below-grades"]
+    assert r["lam"] == 1.0 and r["bounds"] == {"MATH 100": None}  # not rest-by-bounds: the network was asked
+    p, s = r["p"]["MATH 100"], r["s"]
+    assert len(p) == 6 and 0 < p[0] < p[5]  # a real, small, rising chance, never zero
+    assert all(p[h] - p[0] < r["lam"] * (s[h] - s[0]) for h in range(1, 6))  # the mechanism: every hour costs more than it buys
+    assert r["total"] == 0
+    assert g["total"] > 0  # lambda is what sends it to rest
+
+
+def test_the_far_below_student_is_not_told_to_rest_at_well_being_first_under_course_relative(rows, sweeps):
+    """Recorded: with mastery ranked within the presentation, study moves P more, so lambda 1.0 does not rest."""
+    r = rows["course_relative"]["far-below-wellbeing"]
+    assert r["total"] > 0
+    assert sc.sweep_thresholds(sweeps["course_relative"]["far-below"])[1] > 1.0
+
+
+def test_a_target_the_bounds_allow_but_the_network_cannot_reach_rests_at_every_lambda_for_a_different_reason(rows):
+    """Recorded: P = 0 at every hour, so any lambda rests; this is not the threshold-reward behaviour."""
+    for v in VARIANTS:
+        for preset in ("grades", "wellbeing"):
+            r = rows[v][f"unreachable-in-network-{preset}"]
+            assert r["bounds"] == {"MATH 100": None}  # bounds first let it through
+            assert max(r["p"]["MATH 100"]) < 5e-5 and r["total"] == 0
+
+
+# ---- Multi-course scenario: different hours for at least two courses on the same day
+
+MULTI_CASES = [(n, v) if (n, v) != ("persona-struggling", "course_relative") else pytest.param(
+    n, v, marks=pytest.mark.xfail(strict=True, reason="the struggling persona gets 2 h for each of its three courses "
+                                                      "under course_relative"))
+               for n in ("persona-struggling", "persona-typical", "multi-course-mixed") for v in VARIANTS]
+
+
+@pytest.mark.parametrize(("scenario", "variant"), MULTI_CASES)
+def test_a_multi_course_day_gives_different_hours_to_at_least_two_courses(scenario, variant, rows):
+    r = rows[variant][scenario]
+    assert len(r["plan"]) >= 3
+    assert len(set(hours(r))) >= 2
+
+
+# ---- Every scenario's EU table has six actions per course (invariant 5i)
+
+@pytest.mark.parametrize("variant", VARIANTS)
+def test_every_scenarios_eu_table_has_six_actions_per_course(variant, rows):
+    assert len(rows[variant]) == len(sc.build_scenarios()) > 40
+    for name, r in rows[variant].items():
+        assert r["p"] and len(r["p"]) == len(r["plan"])
+        assert all(len(p) == 6 for p in r["p"].values()), name
+        assert len(r["s"]) >= 6
+        table = eu_table(list(r["p"].values()), r["s"], r["lam"])
+        assert all([row.hours for row in course] == list(ACTIONS) for course in table), name
+
+
+# ---- The results table is written to eval/results/personas_v3.md
+
+def test_the_results_table_is_written_to_eval_results_personas_v3_md_and_is_what_the_command_regenerates(
+        tmp_path, rows, sweeps, capsys):
+    out = tmp_path / "personas_v3.md"
+    assert sc.main(["--out", str(out)]) == 0
+    assert out.read_text() == RESULTS.read_text()  # deterministic, and the committed file is current
+    assert sc.render(list(rows["default"].values()), list(rows["course_relative"].values()), sweeps["default"],
+                     sweeps["course_relative"]) == RESULTS.read_text()
+
+
+def test_the_results_file_starts_with_the_findings_and_shows_both_variants_for_every_scenario(rows):
+    lines = RESULTS.read_text().splitlines()
+    assert lines[2].startswith("- Q1 (difficulty)") and lines[3].startswith("- Q21 (lambda)")  # first lines
+    table = [ln for ln in lines if ln.startswith("| ") and any(f"| {n} |" in ln for n in rows["default"])]
+    assert {ln.split(" | ")[0].removeprefix("| ") for ln in table} >= set(rows["default"])
+    assert "| 0.1 | 0.4 | 1 | 2 | 5 | 10 | 20 | 50 |" in RESULTS.read_text()  # the sweep
