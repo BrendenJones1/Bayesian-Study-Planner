@@ -1,0 +1,10 @@
+load_now,stress_now,count
+low,low,224
+low,med,339
+low,high,136
+med,low,114
+med,med,190
+med,high,117
+high,low,146
+high,med,196
+high,high,149

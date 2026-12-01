@@ -1,23 +1,27 @@
-# v3 tables
+## StudentLife: stress now (#16) and stress next (#18)
 
-The CSVs the v3 learned tables are counted from (`docs/design-v3.md`, Learning the tables).
+Built by `python -m bsp_priors.studentlife_v3 --out priors/tables/v3` from the committed aggregate
+`priors/tables/studentlife/stress_counts.json` (see `docs/design-v3.md`, Learning the tables).
 
-## OULAD-derived CSVs (`oulad_*.csv`)
+- `studentlife_stress_now_counts.csv`: `load_now, stress_now, count`, the train count of stress responses per
+  combination.
+- `studentlife_stress_next_counts.csv`: `stress_now, load_tomorrow, stress_next, count`, the train count of
+  pairs of consecutive response days of one student per combination.
+- `studentlife_window.json`: the deadline window W. It is 3, a default **not validated on real data**: the raw
+  StudentLife files are not on disk, so `validate_window` has only been run on synthetic data.
 
-Source: Open University Learning Analytics Dataset (OULAD),
-https://archive.ics.uci.edu/dataset/349/open+university+learning+analytics+dataset
-Licence: CC BY 4.0, https://creativecommons.org/licenses/by/4.0/
-Modified: aggregated and discretised (thirds, deciles and difficulty labels within each module
-presentation). No raw score, click count or student id is kept. Withdrawn students are excluded.
+These are aggregate counts over the train students. No student id, response text or time finer than a day is
+written. Row-level StudentLife data stays out of the repo (`docs/data-licences.md`, rule 3).
 
-Cite both:
-- Kuzilek J., Hlosta M., Zdrahal Z. Open University Learning Analytics dataset.
-  Sci. Data 4:170171, doi: 10.1038/sdata.2017.171 (2017).
-- Kuzilek, J., Hlosta, M., & Zdrahal, Z. (2015). Open University Learning Analytics
-  dataset [Dataset]. UCI Machine Learning Repository. https://doi.org/10.24432/C5KK69.
+Source: the StudentLife dataset, Dartmouth College, 2013. Wang et al. 2014, StudentLife (UbiComp 2014).
+Modified: stress answers recoded to low / med / high, paired with deadline counts in a W-day window, and
+counted per combination.
 
-Built by `python -m bsp_priors.oulad_v3 --raw <OULAD csv dir> --out priors/tables/v3` from the raw
-download (missing values written `?`). The raw files are not committed.
+## OULAD: module difficulty (#5), mastery (#6) and exam standing (#10)
+
+Built by `python -m bsp_priors.oulad_v3 --raw <OULAD csv dir> --out priors/tables/v3` from the raw OULAD
+download, where missing values are written `?` (see `docs/design-v3.md`, Learning the tables). The raw files
+are not committed.
 
 | File | Table | One row | Rows | Columns |
 | --- | --- | --- | --- | --- |
@@ -26,12 +30,20 @@ download (missing values written `?`). The raw files are not committed.
 | `oulad_exam_standing.csv` | #10 P(exam standing \| overall mastery, preparation, exam difficulty) | one student's final-exam score | 4,954 | `code_module`, `code_presentation`, `id_assessment`, `split`, `overall_mastery`, `preparation`, `exam_difficulty`, `exam_standing` |
 | `oulad_exam_standing_proxy.csv` | #10, variant for a pending question only | one student's score on one non-exam assessment, treated as an exam | 134,583 | the same as `oulad_exam_standing.csv` |
 
-States: difficulty columns are `easy` / `med` / `hard`; `study_so_far`, `mastery`, `mastery_course`,
-`overall_mastery` and `preparation` are `low` / `med` / `high`; `exam_standing` is a decile, 1 (lowest)
-to 10. `split` is `train` or `test`, assigned by student (80/20, fixed seed). Tables are counted on
-`train`. `mastery_course` and the proxy CSV are not used by the default tables.
+Difficulty columns are `easy` / `med` / `hard`. `study_so_far`, `mastery`, `mastery_course`, `overall_mastery`
+and `preparation` are `low` / `med` / `high`. `exam_standing` is a decile, 1 (lowest) to 10. `split` is `train`
+or `test`, assigned by student (80/20, fixed seed); tables are counted on `train`. `mastery_course` and the
+proxy CSV are not used by the default tables.
 
-## UBC-derived CSVs (`ubc_*.csv`)
+No student id, raw score or click count is written, and withdrawn students are excluded.
 
-Grade distribution data: UBC PAIR (source: github.com/DonneyF/ubc-pair-grade-data). Built by
-`python -m bsp_priors.linking_v3` from `priors/tables/ubc_grade_bins.csv`; see `docs/data-licences.md`.
+Source: Open University Learning Analytics Dataset (OULAD),
+https://archive.ics.uci.edu/dataset/349/open+university+learning+analytics+dataset
+Licence: CC BY 4.0, https://creativecommons.org/licenses/by/4.0/
+Modified: aggregated and discretised (thirds, deciles and difficulty labels within each module presentation).
+
+Cite both:
+- Kuzilek J., Hlosta M., Zdrahal Z. Open University Learning Analytics dataset.
+  Sci. Data 4:170171, doi: 10.1038/sdata.2017.171 (2017).
+- Kuzilek, J., Hlosta, M., & Zdrahal, Z. (2015). Open University Learning Analytics
+  dataset [Dataset]. UCI Machine Learning Repository. https://doi.org/10.24432/C5KK69.
