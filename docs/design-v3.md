@@ -377,7 +377,7 @@ P(S' \mid e, h) = \sum_{s,\, l'} P(s \mid \text{load now})\; P(l' \mid \text{bas
 c \, G + 1.00 \cdot R < t \;\Rightarrow\; P(\text{final} \ge t) = 0, \qquad c \, G + 0 \cdot R \ge t \;\Rightarrow\; P(\text{final} \ge t) = 1
 ```
 
-Such a course gets P = 0 or 1 for every action, with the reason shown, and so receives 0 hours.
+Such a course gets P = 0 or 1 for every action, with the reason shown, and is fixed at 0 hours in the solve (`fixed` in `solve_dp`), whatever the shape of the stress curve.
 
 ## Decision layer
 
@@ -407,7 +407,7 @@ h^{*} = \arg\max_{0 \le h \le H} \big[\, G_n(h) - \lambda \, S(h) \,\big]
 
 The plan is read back from the stored arg-max choices. Cost: 6n grade queries and at most 6 stress queries, then O(n·H·6) additions. This is exact for the model because the stress cost depends on the plan only through the total hours. `solve_dp` in `eval/bsp_eval/decision.py`, `solveDp` in `extension/src/planner/`; both are held to brute-force enumeration and to each other by `decision-v3.json`.
 
-- **Ties.** The rule is the one in `eval/bsp_eval/decision.py`, shared by both solvers and by the TypeScript port. Two EUs are tied when they differ by at most `TIE_TOL` = 1e-12, so sums that are equal on paper but differ in the last floating-point bit are still ties. Among tied plans the one with fewer total hours wins. Among tied plans with the same total, the hours go to the earlier course: the plan that is lexicographically largest when read in course order wins, e.g. (1, 0) beats (0, 1) and (2, 0, 0) beats (1, 1, 0). The DP applies the same comparison to the grade sums in every cell G_k(h), so the EU it returns is within n · `TIE_TOL` of the maximum. Course order is the order the caller passes the courses in: exam date, then course code.
+- **Ties.** The rule is the one in `eval/bsp_eval/decision.py`, shared by both solvers and by the TypeScript port. Two EUs are tied when they differ by at most `TIE_TOL` = 1e-9, so sums that are equal on paper but differ in the last floating-point bit are still ties. Among tied plans the one with fewer total hours wins. Among tied plans with the same total, the hours go to the earlier course: the plan that is lexicographically largest when read in course order wins, e.g. (1, 0) beats (0, 1) and (2, 0, 0) beats (1, 1, 0). The DP applies the same comparison to the grade sums in every cell G_k(h), so the EU it returns is within n · `TIE_TOL` of the maximum. Course order is the order the caller passes the courses in: exam date, then course code.
 - **Greedy is a comparison only** (invariant 5k). Marginal allocation (Fox 1966): add one hour at a time to the course with the largest gain in EU, and stop when no single hour improves it. It is optimal when each course's return is concave in hours. It can fail here because P(final ≥ t) is a threshold reward: the first hours may move the chance very little and a later hour a lot. Example: p(0…3) = 0.30, 0.31, 0.33, 0.60 with a stress cost of 0.04 per hour. The first hour changes EU by −0.03, so greedy stops at 0 h; the DP finds 3 h, worth +0.18. The report gives greedy's optimality rate and its average and worst loss.
 - **Known behaviour to report.** With a threshold reward, a student far below the target may be told to rest at higher λ, because no affordable amount of study moves P(final ≥ t).
 - **No lookahead.** Each run plans one day (receding horizon). It will not rest today to keep tomorrow free.
