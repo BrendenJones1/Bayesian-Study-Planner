@@ -4,15 +4,15 @@ Scenario: the last coursework marks arrive on day 4 and settle both targets by b
 
 Lambda: balanced (0.4). Each night plans tomorrow from events dated before it; on a day with new morning evidence the day is re-planned on demand and that plan is followed. The `.ics` holds the week's final blocks.
 
-| Day | Date | Days left | H (source) | Hours per course | Total | P(final>=t) at chosen hours | E[stress next] | Re-plan | Evidence revealed |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 2026-12-07 Mon | ECON 101 7 (d3_7), MATH 101 9 (gt7) | 6 (manual hours) | ECON 101 3, MATH 101 3 | 6 | ECON 101 0.974, MATH 101 0.188 | 0.507 | night + on demand, hours unchanged | MATH 101 module 5 graded: low; timer: ECON 101 3 h; timer: MATH 101 3 h |
-| 2 | 2026-12-08 Tue | ECON 101 6 (d3_7), MATH 101 8 (gt7) | 6 (manual hours) | ECON 101 3, MATH 101 3 | 6 | ECON 101 0.974, MATH 101 0.188 | 0.507 | night only | timer: MATH 101 3 h |
-| 3 | 2026-12-09 Wed | ECON 101 5 (d3_7), MATH 101 7 (d3_7) | 6 (manual hours) | ECON 101 3, MATH 101 3 | 6 | ECON 101 0.974, MATH 101 0.186 | 0.507 | night only | timer: ECON 101 3 h; timer: MATH 101 3 h |
-| 4 | 2026-12-10 Thu | ECON 101 4 (d3_7), MATH 101 6 (d3_7) | 6 (manual hours) | ECON 101 0 (bounds), MATH 101 0 (bounds) | 0 | ECON 101 1.000, MATH 101 0.000 | 0.454 | night + on demand, hours changed | coursework marks: ECON 101 now 78% on 80% graded; coursework marks: MATH 101 now 56% on 60% graded; ECON 101 module 4 graded: high; MATH 101 module 4 graded: high |
-| 5 | 2026-12-11 Fri | ECON 101 3 (d3_7), MATH 101 5 (d3_7) | 6 (manual hours) | ECON 101 0 (bounds), MATH 101 0 (bounds) | 0 | ECON 101 1.000, MATH 101 0.000 | 0.507 | night only | none |
-| 6 | 2026-12-12 Sat | ECON 101 2 (le2), MATH 101 4 (d3_7) | 6 (manual hours) | ECON 101 0 (bounds), MATH 101 0 (bounds) | 0 | ECON 101 1.000, MATH 101 0.000 | 0.530 | night only | none |
-| 7 | 2026-12-13 Sun | ECON 101 1 (le2), MATH 101 3 (d3_7) | 6 (manual hours) | ECON 101 0 (bounds), MATH 101 0 (bounds) | 0 | ECON 101 1.000, MATH 101 0.000 | 0.538 | night + on demand, hours unchanged | ECON 101 module 3 graded: med; MATH 101 module 3 graded: low |
+| Day | Date | Days left | Study so far | Load now / base tomorrow | H (source) | Hours per course | Total | P(final>=t) at chosen hours | E[stress next] | Re-plan | Evidence revealed | Why the hours changed |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 2026-12-07 Mon | ECON 101 7 (d3_7), MATH 101 9 (gt7) | ECON 101 med, MATH 101 med | low / low | 6 (manual hours) | ECON 101 3, MATH 101 3 | 6 | ECON 101 0.974, MATH 101 0.188 | 0.507 | night + on demand, hours unchanged | MATH 101 module 5 graded: low; timer: ECON 101 3 h; timer: MATH 101 3 h | - |
+| 2 | 2026-12-08 Tue | ECON 101 6 (d3_7), MATH 101 8 (gt7) | ECON 101 med, MATH 101 med | low / low | 6 (manual hours) | ECON 101 3, MATH 101 3 | 6 | ECON 101 0.974, MATH 101 0.188 | 0.507 | night only | timer: MATH 101 3 h | - |
+| 3 | 2026-12-09 Wed | ECON 101 5 (d3_7), MATH 101 7 (d3_7) | ECON 101 med, MATH 101 med | low / low | 6 (manual hours) | ECON 101 3, MATH 101 3 | 6 | ECON 101 0.974, MATH 101 0.186 | 0.507 | night only | timer: ECON 101 3 h; timer: MATH 101 3 h | - |
+| 4 | 2026-12-10 Thu | ECON 101 4 (d3_7), MATH 101 6 (d3_7) | ECON 101 bounds, MATH 101 bounds | low / low | 6 (manual hours) | ECON 101 0 (bounds), MATH 101 0 (bounds) | 0 | ECON 101 1.000, MATH 101 0.000 | 0.454 | night + on demand, hours changed | coursework marks: ECON 101 now 78% on 80% graded; coursework marks: MATH 101 now 56% on 60% graded; ECON 101 module 4 graded: high; MATH 101 module 4 graded: high | ECON 101 3 to 0, MATH 101 3 to 0; evidence that differs from the day before: ECON 101 settled by bounds; MATH 101 settled by bounds |
+| 5 | 2026-12-11 Fri | ECON 101 3 (d3_7), MATH 101 5 (d3_7) | ECON 101 bounds, MATH 101 bounds | low / med | 6 (manual hours) | ECON 101 0 (bounds), MATH 101 0 (bounds) | 0 | ECON 101 1.000, MATH 101 0.000 | 0.507 | night only | none | - |
+| 6 | 2026-12-12 Sat | ECON 101 2 (le2), MATH 101 4 (d3_7) | ECON 101 bounds, MATH 101 bounds | med / med | 6 (manual hours) | ECON 101 0 (bounds), MATH 101 0 (bounds) | 0 | ECON 101 1.000, MATH 101 0.000 | 0.530 | night only | none | - |
+| 7 | 2026-12-13 Sun | ECON 101 1 (le2), MATH 101 3 (d3_7) | ECON 101 bounds, MATH 101 bounds | med / high | 6 (manual hours) | ECON 101 0 (bounds), MATH 101 0 (bounds) | 0 | ECON 101 1.000, MATH 101 0.000 | 0.538 | night + on demand, hours unchanged | ECON 101 module 3 graded: med; MATH 101 module 3 graded: low | - |
 
 ## Calendar requests
 
