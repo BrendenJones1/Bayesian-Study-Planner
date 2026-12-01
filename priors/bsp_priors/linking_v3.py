@@ -22,14 +22,12 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from bsp_priors.constants_v3 import LINKING_MIN_STUDENTS
 from bsp_priors.ingest_ubcgrades import BINS as _BIN_EDGES
 
 BINS = list(_BIN_EDGES)  # the 11 PAIR bin names as the CSV writes them, lowest percent first
 DECILES = list(range(1, 11))  # 1 = lowest tenth of the class
 ALPHA = 1.0  # Laplace, invariant 5a
-# A course gets its own table only with this many students in the pooled years (30 per decile); with
-# 11 pseudo-counts per decile, smoothing is then at most 11/41 of each row (design-v3, #11 Linking).
-LINKING_MIN_STUDENTS = 300
 POOLED = "pooled"  # course value of the all-courses default block
 DIFFICULTY_STATES = ["hard", "med", "easy"]  # thirds of (course avg - department avg), lowest first
 
