@@ -27,13 +27,16 @@ python -m bsp_eval.demo --persona struggling --hours 3           # manual hours 
 python -m bsp_eval.demo --persona advanced --busy busy.json      # H from busy intervals (file or inline JSON)
 python -m bsp_eval.demo --persona typical --lambda wellbeing     # another lambda preset
 python -m bsp_eval.demo --scenario rest-day                      # a re-plan that clears the day: only deletes
+python -m bsp_eval.demo --list-scenarios                         # every scenario name, one line each, then exit
+python -m bsp_eval.demo --scenario far-below-grades              # any named scenario (the far-below student at 5 h)
 python -m bsp_eval.demo --persona typical --live                 # send the requests to the test calendar
 ```
 
 | Flag | Meaning |
 | --- | --- |
 | `--persona struggling\|typical\|advanced` | Which simulated student |
-| `--scenario rest-day` | A named scenario in place of a persona: last night's blocks for the day are on the calendar and both targets are now settled by bounds, so the plan is 0 h everywhere and the requests are deletes only |
+| `--scenario NAME` | A named scenario in place of a persona: `rest-day` (last night's blocks for the day are on the calendar and both targets are now settled by bounds, so the plan is 0 h everywhere and the requests are deletes only) or any name from `bsp_eval.scenarios.build_scenarios()`, the scenarios of `eval/results/personas_v3.md`. A scenario is a persona with something changed, so it carries its own lambda preset; `--lambda` overrides it, as it does for a persona. The `.ics` is named `bsp-<scenario>-<date>.ics` |
+| `--list-scenarios` | Print `name — what` for every `--scenario` name, one per line, and exit with code 0 |
 | `--hours N` | Manual hours budget, used when there is no free/busy data. H = min(N, daily cap of 6) |
 | `--busy <json>` | Busy intervals to compute H from instead of a live free/busy query: a list of `{"start", "end"}` ISO 8601 datetimes with an offset, or a saved `freeBusy` reply, inline or as a file path. H = min(whole free hours in 1 h+ blocks inside 08:00–22:00, 6) |
 | `--out DIR` | Where the `.ics` is written (default: the current directory), as `bsp-<persona>-<date>.ics`. A rest day writes no file |
@@ -165,6 +168,9 @@ Plans under Balanced on the default day: struggling MATH 100 = 0 h, CHEM 121 = 3
 MATH 200 = 2 h, COSC 111 = 2 h, MATH 221 = 1 h; advanced MATH 101 = 1 h, ECON 101 = 1 h; rest-day scenario 0 h
 everywhere (both courses settled by bounds), which prints the freeBusy query and two deletes.
 
+When the day's plan is all zeros, the report ends with one more line saying what produced the rest day: every course
+settled by bounds (with each reason), or expected utility choosing 0 h for a course the network was asked about.
+
 **Plainly:** with the current tables, the three lambda presets give the same plan for all three personas, so
 `--lambda` changes the EU numbers but not the chosen hours of any demo persona. Lambda changes the plan only on days
 where an extra hour of study raises E[stress next] by much more than it raises P(final ≥ t). And the rest-day scenario
@@ -176,6 +182,28 @@ course, and E[stress next] rises little with hours (it is flat when tomorrow's l
 mostly follows where P stops rising (sooner for higher study so far: the advanced student's P is flat after 1 h)
 and which course an hour buys the most for. The struggling student's MATH 100, furthest below its target, gains
 less from its first hours than the other two courses gain from their third, and gets 0 h while the other two courses get 3 h each.
+
+## Video sequence: every action on a calendar
+
+Four commands, each the model's own plan for a named scenario (no flag sets or overrides a plan), show all six actions
+A = {0, 1, 2, 3, 4, 5} hours, a multi-course day with different hours per course, and a rest day. They were found by
+running the scenarios of `eval/results/personas_v3.md`, on the committed default tables, planned day 2026-12-07:
+
+```sh
+python -m bsp_eval.demo --scenario far-below-grades --out /tmp/bsp      # MATH 100 = 5 h, "(mandatory)", opaque
+python -m bsp_eval.demo --scenario multi-course-mixed --out /tmp/bsp    # MATH 101 = 1 h, MATH 200 = 3 h, CHEM 121 = 2 h
+python -m bsp_eval.demo --scenario days-left-typical-d3_7 --out /tmp/bsp  # MATH 200 = 4 h
+python -m bsp_eval.demo --scenario far-below-wellbeing --out /tmp/bsp   # rest day, chosen by expected utility
+```
+
+The 0 h of the last command is a plan of 0 h, so it writes no event and no `.ics` (a rest day on a calendar that
+already holds blocks shows as deletes). Add `--live` to any of them to write to the test calendar instead.
+
+The far-below student (one course, target 70% on coursework at 50%) at each lambda preset: `far-below-grades` (0.1)
+5 h, `far-below-balanced` (0.4) 2 h, `far-below-wellbeing` (1.0) 0 h. The names encode the preset and
+`--lambda` overrides it, so `--scenario far-below-wellbeing --lambda grades` is the 5 h day. This is the one place
+the three presets change a plan; for the three main personas they do not (see "Plainly" above), and the rest day of the
+`rest-day` scenario comes from the bounds, while this one comes from the EU table: the report's last line says which.
 
 # Seven-day simulation
 
