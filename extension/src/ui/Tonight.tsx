@@ -29,9 +29,11 @@ export function Tonight({
   onPreset,
   now = new Date(),
   calendarHours,
+  hoursSource = "manual",
 }: {
-  /** H from Google free/busy; when set it replaces the manual hours. */
+  /** H already worked out from Google free/busy, or from the manual hours when Google failed; unset means manual. */
   calendarHours?: number;
+  hoursSource?: "free/busy" | "manual";
   courses: CourseCache[];
   submissions: Submission[];
   sessions: StudySession[];
@@ -87,8 +89,11 @@ export function Tonight({
           ))}
         </select>
       </label>
-      {availability.weekly_defaults.length ? (
-        <p>Hours available today: {hours.toFixed(1)}</p>
+      {calendarHours !== undefined || availability.weekly_defaults.length ? (
+        <>
+          <p>Hours available today: {hours.toFixed(1)}</p>
+          <p>Source: {hoursSource === "free/busy" ? "Google Calendar free/busy" : "your manual hours"}</p>
+        </>
       ) : (
         <p>Hours not set yet. <a href="#study-hours">Set your study hours</a></p>
       )}
