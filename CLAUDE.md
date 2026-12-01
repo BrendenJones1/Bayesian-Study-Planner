@@ -25,7 +25,10 @@ Read the relevant section before changing behaviour.
   `priors/tables/v3/` from OULAD, StudentLife and UBC PAIR, learns Laplace-smoothed CPTs,
   generates the hand-built and deterministic tables, publishes `priors/tables/cpts-v3.json`
 - `eval/` — Python 3.12, package `bsp_eval`: pgmpy networks (`network_v3.py`), decision layer
-  (`decision.py`), personas, simulation, held-out evaluation, and the demo pipeline (`demo/`)
+  (`decision.py`), personas, simulation, held-out evaluation, and the demo pipeline (`demo/`).
+  The demo pipeline's live mode calls the Google Calendar API for a dedicated test calendar
+  with simulated personas only; no student data is involved, and rule 1 continues to govern
+  the extension and all student data.
 - `shared/fixtures/` — golden vectors for parity between pgmpy and TypeScript
   (`inference-v3.json`, `decision-v3.json`)
 - v2 files (`cpts.json`, `inference.json`, `network.py`, the v2 model and planner code) stay
@@ -55,7 +58,7 @@ A PR whose CI fails is not done. Never claim a check passed unless you ran it.
    probabilities or stress. No other host.
 2. **Canvas is read-only.** Never issue POST/PUT/PATCH/DELETE to Canvas. Study blocks go to
    Google Calendar or to an `.ics` file, never to Canvas.
-3. *(Moved to "Parked v1 rules" below. Quizzes are not part of v2.)*
+3. *(Moved to "Parked v1 rules" below. Quizzes are not part of v2 or v3.)*
 4. **Inference must match.** `extension/src/model/v3/` (exact inference) must reproduce pgmpy
    `VariableElimination` from `eval/` on every vector in `shared/fixtures/inference-v3.json`,
    and the planner must reproduce the Python decision layer on every case in
@@ -87,7 +90,8 @@ A PR whose CI fails is not done. Never claim a check passed unless you ran it.
    - **i. Action set.** A = {0, 1, 2, 3, 4, 5} hours per course per day; all six get an EU;
      never reduce it to three anywhere (model, planner, UI, tests, report).
    - **j. Study so far evidence order.** Override (until the next timer session for that
-     course or until cleared), then timer, then unobserved and inferred.
+     course or until cleared), then timer, then unobserved and inferred. The timer measure is
+     the spacing count, the sum over days of min(1, minutes/30).
    - **k. Exact DP.** The plan is chosen by the exact dynamic program over courses and total
      hours; greedy is a comparison only, never used for decisions.
    - **l. No action node.** The networks hold only random variables; actions, EU and plan
@@ -106,12 +110,12 @@ work. Do not apply them in v3; they return only if that scope does.
 
 ## Parked v1 rules
 These belong to the v1 design (`docs/design.md`, `docs/tradeoffs.md`, decisions 4, 11, 12 and 20-25),
-which is parked as future work. Do not apply them in v2; they return only if that scope does.
+which is parked as future work. Do not apply them in v2 or v3; they return only if that scope
+does. (The v1 spacing definition is no longer parked: v3 uses it in invariant 5j.)
 - **Quizzes run on device** (Chrome Prompt API, WebLLM fallback) and only after an explicit
   click. Never share generated questions or course text.
 - Never apply a logit to an observed score and never clamp scores with an epsilon; graded items
   use the zero-and-one inflated beta likelihood.
-- Spacing is the soft day count, sum of min(1, minutes/30), shared by the model and the planner.
 - OULAD informs curve shape, spacing and lead time only, never the scale of beta.
 
 ## How to work an issue
