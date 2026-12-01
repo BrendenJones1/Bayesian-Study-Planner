@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import type { OwnBlock } from "../storage/db";
 import {
-  applySync, DEFAULT_TZ, EVENTS_SCOPE, InsufficientFreeTime, planToEvents, syncRequests,
+  applySync, DEFAULT_TZ, EVENTS_HOST, EVENTS_SCOPE, InsufficientFreeTime, planToEvents, syncRequests,
   type CalendarEvent, type OwnBlockStore, type SyncRequest,
 } from "./events";
 import { freeBlocks } from "./freebusy";
@@ -115,7 +115,7 @@ describe("issue 195: syncRequests", () => {
     stored("other-day", "PHYS 117", 8, 10, 2, "2026-12-03")];
 
   it("inserts new blocks, patches changed ones, deletes removed ones, and addresses only stored ids", () => {
-    const reqs = syncRequests({ "MATH 100": 2, "CPSC 110": 3, "PHYS 117": 0, "BIOL 112": 1 }, WHOLE_DAY, DAY, STORED, "primary", TZ);
+    const reqs = syncRequests({ "MATH 100": 2, "CPSC 110": 3, "PHYS 117": 0, "BIOL 112": 1 }, WHOLE_DAY, DAY, STORED, TZ);
     expect(reqs.map((r) => [r.method, r.url])).toEqual([["PATCH", `${EVENTS}/grow`], ["POST", EVENTS], ["DELETE", `${EVENTS}/gone`]]);
     const [patch, post, del] = reqs;
     expect(patch.body?.summary).toBe("CPSC 110: 3 h study");
@@ -128,40 +128,41 @@ describe("issue 195: syncRequests", () => {
       if (r.method === "POST") expect(r.url).toBe(EVENTS);
       else expect(ids.has(r.url.slice(EVENTS.length + 1))).toBe(true);
     }
-    expect(syncRequests({ "A 1": 1 }, WHOLE_DAY, DAY, [], "abc@group.calendar.google.com", TZ)[0].url)
-      .toBe("https://www.googleapis.com/calendar/v3/calendars/abc%40group.calendar.google.com/events");
+    // Only the student's primary calendar is ever addressed (there is no calendar id parameter).
+    expect(syncRequests({ "A 1": 1 }, WHOLE_DAY, DAY, [], TZ)[0].url).toBe(EVENTS);
+    expect(EVENTS_HOST).toBe(`${EVENTS}*`);
   });
 
   it("a course at 0 hours has its stored planner blocks for that day deleted and nothing written", () => {
     const s = [stored("m0", "MATH 100", 8, 9, 2), stored("m1", "MATH 100", 12, 13, 2), stored("c0", "CPSC 110", 9, 10, 1)];
-    const reqs = syncRequests({ "MATH 100": 0, "CPSC 110": 1 }, [[at(9), at(10)]], DAY, s, "primary", TZ);
+    const reqs = syncRequests({ "MATH 100": 0, "CPSC 110": 1 }, [[at(9), at(10)]], DAY, s, TZ);
     expect(reqs.map((r) => [r.method, r.url])).toEqual([["DELETE", `${EVENTS}/m0`], ["DELETE", `${EVENTS}/m1`]]);
     expect(planToEvents({ "MATH 100": 0 }, WHOLE_DAY, DAY, TZ)).toEqual([]);
   });
 
   it("a rest day deletes all of the planner's stored blocks for that day and writes nothing, not even a marker", () => {
     const s = [stored("a", "MATH 100", 8, 13, 5), stored("b", "CPSC 110", 14, 15, 1), stored("tomorrow", "MATH 100", 8, 9, 1, "2026-12-03")];
-    const reqs = syncRequests({ "MATH 100": 0, "CPSC 110": 0 }, WHOLE_DAY, DAY, s, "primary", TZ);
+    const reqs = syncRequests({ "MATH 100": 0, "CPSC 110": 0 }, WHOLE_DAY, DAY, s, TZ);
     expect(reqs.map((r) => [r.method, r.url, r.body])).toEqual([["DELETE", `${EVENTS}/a`, null], ["DELETE", `${EVENTS}/b`, null]]);
-    expect(syncRequests({ "MATH 100": 0 }, [], DAY, [], "primary", TZ)).toEqual([]);
+    expect(syncRequests({ "MATH 100": 0 }, [], DAY, [], TZ)).toEqual([]);
     expect(planToEvents({ "MATH 100": 0, "CPSC 110": 0 }, WHOLE_DAY, DAY, TZ)).toEqual([]);
   });
 
   it("re-planning with an unchanged plan produces no requests", async () => {
     const free: [number, number][] = [[at(8), at(10)], [at(12), at(15)]];
     const plan = { "MATH 100": 4, "CPSC 110": 0, "PHYS 117": 1 };
-    const first = syncRequests(plan, free, DAY, [], "primary", TZ);
+    const first = syncRequests(plan, free, DAY, [], TZ);
     expect(new Set(first.map((r) => r.method))).toEqual(new Set(["POST"]));
     const state = await applied(first);
-    expect(syncRequests(plan, free, DAY, state, "primary", TZ)).toEqual([]);
+    expect(syncRequests(plan, free, DAY, state, TZ)).toEqual([]);
     const changed = { "MATH 100": 2, "CPSC 110": 3, "PHYS 117": 0 };
-    const second = syncRequests(changed, free, DAY, state, "primary", TZ);
+    const second = syncRequests(changed, free, DAY, state, TZ);
     expect(second.length).toBeGreaterThan(0);
-    expect(syncRequests(changed, free, DAY, await applied(second, state), "primary", TZ)).toEqual([]);
+    expect(syncRequests(changed, free, DAY, await applied(second, state), TZ)).toEqual([]);
   });
 
   it("an unmatched new block reuses a spare stored block of the same course before a POST", () => {
-    const reqs = syncRequests({ "MATH 100": 1 }, [[at(12), at(14)]], DAY, [stored("old", "MATH 100", 8, 9, 1)], "primary", TZ);
+    const reqs = syncRequests({ "MATH 100": 1 }, [[at(12), at(14)]], DAY, [stored("old", "MATH 100", 8, 9, 1)], TZ);
     expect(reqs.map((r) => [r.method, r.url])).toEqual([["PATCH", `${EVENTS}/old`]]);
     expect(reqs[0].record).toMatchObject({ eventId: "old", start: iso(12), end: iso(13) });
   });
@@ -171,7 +172,7 @@ describe("issue 195: applySync", () => {
   it("POST stores the returned id, PATCH updates the record, DELETE removes it; requests go to www.googleapis.com with a bearer token", async () => {
     const s = fakeStore([stored("grow", "CPSC 110", 10, 11, 1), stored("gone", "PHYS 117", 14, 16, 2)]);
     const f = vi.fn(async (_u: string, init: RequestInit) => (init.method === "DELETE" ? new Response(null, { status: 204 }) : json({ id: "new1" })));
-    const reqs = syncRequests({ "CPSC 110": 3, "BIOL 112": 1 }, WHOLE_DAY, DAY, s.all(), "primary", TZ);
+    const reqs = syncRequests({ "CPSC 110": 3, "BIOL 112": 1 }, WHOLE_DAY, DAY, s.all(), TZ);
     await applySync("tok", reqs, s.store, asFetch(f));
     expect(s.all().map((r) => [r.eventId, r.course, r.end]).sort()).toEqual([["grow", "CPSC 110", iso(11)], ["new1", "BIOL 112", iso(12)]]);
     for (const [url, init] of f.mock.calls) {
@@ -183,7 +184,7 @@ describe("issue 195: applySync", () => {
 
   it.each([404, 410])("a %i on PATCH or DELETE of a stored id drops it from the store without failing", async (status) => {
     const s = fakeStore([stored("a", "MATH 100", 8, 9, 1), stored("b", "CPSC 110", 10, 11, 1)]);
-    const reqs = syncRequests({ "MATH 100": 2 }, WHOLE_DAY, DAY, s.all(), "primary", TZ); // PATCH a, DELETE b
+    const reqs = syncRequests({ "MATH 100": 2 }, WHOLE_DAY, DAY, s.all(), TZ); // PATCH a, DELETE b
     expect(reqs.map((r) => r.method)).toEqual(["PATCH", "DELETE"]);
     await applySync("tok", reqs, s.store, asFetch(vi.fn(async () => new Response(null, { status }))));
     expect(s.all()).toEqual([]);
@@ -191,7 +192,7 @@ describe("issue 195: applySync", () => {
 
   it("any other failure throws, and an id the planner did not store is never addressed", async () => {
     const s = fakeStore([stored("a", "MATH 100", 8, 9, 1)]);
-    const reqs = syncRequests({ "MATH 100": 2 }, WHOLE_DAY, DAY, s.all(), "primary", TZ);
+    const reqs = syncRequests({ "MATH 100": 2 }, WHOLE_DAY, DAY, s.all(), TZ);
     await expect(applySync("tok", reqs, s.store, asFetch(vi.fn(async () => new Response(null, { status: 500 }))))).rejects.toThrow("500");
     const f = vi.fn();
     const stray: SyncRequest = { method: "DELETE", url: `${EVENTS}/stranger`, body: null, record: { ...stored("stranger", "X 1", 8, 9, 1) } };
@@ -216,7 +217,7 @@ describe("issue 195: privacy guardrails", () => {
   });
 
   it("every request the builders produce is a POST to the events collection or a PATCH/DELETE of one event", () => {
-    const reqs = syncRequests({ A: 2, B: 1 }, WHOLE_DAY, DAY, [stored("x", "C", 8, 9, 1), stored("y", "A", 8, 9, 1)], "primary", TZ);
+    const reqs = syncRequests({ A: 2, B: 1 }, WHOLE_DAY, DAY, [stored("x", "C", 8, 9, 1), stored("y", "A", 8, 9, 1)], TZ);
     for (const r of reqs) {
       expect(["POST", "PATCH", "DELETE"]).toContain(r.method);
       expect(r.url).toMatch(/^https:\/\/www\.googleapis\.com\/calendar\/v3\/calendars\/primary\/events(\/[^/?]+)?$/);
@@ -252,7 +253,7 @@ describe("issue 195: Python parity (eval/tests/test_demo_calendar.py)", () => {
   // test_sync_requests_inserts_new_patches_changed_deletes_removed_addressing_only_stored_ids
   it("re-plan requests match Python", () => {
     const s = [stored("keep", "MATH 100", 8, 10, 2), stored("grow", "CPSC 110", 10, 11, 1), stored("gone", "PHYS 117", 14, 16, 2)];
-    const reqs = syncRequests({ "MATH 100": 2, "CPSC 110": 3, "PHYS 117": 0, "BIOL 112": 1 }, WHOLE_DAY, DAY, s, "primary", TZ);
+    const reqs = syncRequests({ "MATH 100": 2, "CPSC 110": 3, "PHYS 117": 0, "BIOL 112": 1 }, WHOLE_DAY, DAY, s, TZ);
     expect(reqs.map((r) => [r.method, r.url, r.body && brief([r.body])[0], r.record.eventId, r.record.start, r.record.end])).toEqual([
       ["PATCH", `${EVENTS}/grow`, ["CPSC 110: 3 h study", iso(10), iso(13), "transparent"], "grow", iso(10), iso(13)],
       ["POST", EVENTS, ["BIOL 112: 1 h review", iso(13), iso(14), "transparent"], null, iso(13), iso(14)],

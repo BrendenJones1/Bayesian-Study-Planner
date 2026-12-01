@@ -8,8 +8,8 @@ import type { OwnBlock } from "../storage/db";
  */
 
 export const EVENTS_SCOPE = "https://www.googleapis.com/auth/calendar.events";
-/** Host permission for the events endpoint (create, patch, delete of the planner's own blocks). */
-export const EVENTS_HOST = "https://www.googleapis.com/calendar/v3/calendars/*/events*";
+/** Host permission for the events endpoint of the student's primary calendar (create, patch, delete of the planner's own blocks). */
+export const EVENTS_HOST = "https://www.googleapis.com/calendar/v3/calendars/primary/events*";
 export const DEFAULT_TZ = "America/Vancouver";
 const API = "https://www.googleapis.com/calendar/v3";
 const HOUR = 3_600_000;
@@ -154,8 +154,8 @@ export function planToEvents(plan: Plan, free: readonly Interval[], date: string
 
 // --- re-plan -------------------------------------------------------------------------------------------------------
 
-const eventsUrl = (calendarId: string, eventId?: string) => {
-  const url = `${API}/calendars/${encodeURIComponent(calendarId)}/events`;
+const eventsUrl = (eventId?: string) => {
+  const url = `${API}/calendars/primary/events`;
   return eventId === undefined ? url : `${url}/${encodeURIComponent(eventId)}`;
 };
 
@@ -175,7 +175,6 @@ export function syncRequests(
   free: readonly Interval[],
   date: string,
   stored: readonly OwnBlock[],
-  calendarId = "primary",
   tz: string = DEFAULT_TZ,
 ): SyncRequest[] {
   const blocks = place(plan, onDay(free, date, tz));
@@ -186,7 +185,7 @@ export function syncRequests(
 
   const patch = (r: OwnBlock, b: Block) => {
     used.add(r);
-    out.push({ method: "PATCH", url: eventsUrl(calendarId, r.eventId), body: eventOf(b, tz), record: recordOf(b, date, tz, r.eventId) });
+    out.push({ method: "PATCH", url: eventsUrl(r.eventId), body: eventOf(b, tz), record: recordOf(b, date, tz, r.eventId) });
   };
 
   const unmatched: Block[] = [];
@@ -200,10 +199,10 @@ export function syncRequests(
   for (const b of unmatched) {
     const r = spare.find((s) => s.course === b.course && !used.has(s));
     if (r) patch(r, b);
-    else out.push({ method: "POST", url: eventsUrl(calendarId), body: eventOf(b, tz), record: recordOf(b, date, tz, null) });
+    else out.push({ method: "POST", url: eventsUrl(), body: eventOf(b, tz), record: recordOf(b, date, tz, null) });
   }
   for (const r of spare) {
-    if (!used.has(r)) out.push({ method: "DELETE", url: eventsUrl(calendarId, r.eventId), body: null, record: r });
+    if (!used.has(r)) out.push({ method: "DELETE", url: eventsUrl(r.eventId), body: null, record: r });
   }
   return out;
 }
