@@ -2,6 +2,7 @@ import { execSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import manifest from "../public/manifest.json";
+import { EVENTS_HOST, EVENTS_SCOPE } from "./calendar/events";
 import { FREEBUSY_SCOPE, FREEBUSY_URL } from "./calendar/freebusy";
 import pkg from "../package.json";
 import bundledCpts from "../../priors/tables/cpts.json";
@@ -10,7 +11,7 @@ describe("criterion 1: extension is Vite + TS + React, MV3, host permission only
   it("is Manifest V3", () => expect(manifest.manifest_version).toBe(3));
 
   it("host_permissions is exactly canvas.ubc.ca and the Google freeBusy endpoint, with no wildcard hosts or <all_urls>", () => {
-    expect(manifest.host_permissions).toEqual(["https://canvas.ubc.ca/*", FREEBUSY_URL]);
+    expect(manifest.host_permissions).toEqual(["https://canvas.ubc.ca/*", FREEBUSY_URL, EVENTS_HOST]);
     expect(JSON.stringify(manifest)).not.toContain("<all_urls>");
     expect(manifest).not.toHaveProperty("optional_host_permissions");
     expect(manifest).not.toHaveProperty("content_scripts");
@@ -20,8 +21,8 @@ describe("criterion 1: extension is Vite + TS + React, MV3, host permission only
     expect(manifest.permissions).toEqual(["idle", "identity"]);
   });
 
-  it("issue 61: oauth2 block asks only for the calendar.freebusy scope", () => {
-    expect(manifest.oauth2.scopes).toEqual([FREEBUSY_SCOPE]);
+  it("issues 61 and 195: oauth2 block asks only for the calendar.freebusy and calendar.events scopes", () => {
+    expect(manifest.oauth2.scopes).toEqual([FREEBUSY_SCOPE, EVENTS_SCOPE]);
   });
 
   it("build puts manifest.json and popup.html at the dist root", () => {
@@ -50,8 +51,8 @@ describe("issue 60: MVP package", () => {
     expect(js).toContain(bundledCpts.built_at);
   }, 120_000);
 
-  it("permissions are exactly [idle, identity] and hosts exactly canvas.ubc.ca and Google freeBusy", () => {
+  it("permissions are exactly [idle, identity] and hosts exactly canvas.ubc.ca, Google freeBusy and the Google events endpoint", () => {
     expect(manifest.permissions).toEqual(["idle", "identity"]);
-    expect(manifest.host_permissions).toEqual(["https://canvas.ubc.ca/*", FREEBUSY_URL]);
+    expect(manifest.host_permissions).toEqual(["https://canvas.ubc.ca/*", FREEBUSY_URL, EVENTS_HOST]);
   });
 });
