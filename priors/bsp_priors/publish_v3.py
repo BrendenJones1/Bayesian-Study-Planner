@@ -189,8 +189,9 @@ def _explanations(learned: dict[str, Learned], variant: str, n_qualifying: int, 
             "Prior on Days left (<=2, 3-7, >7 days to the exam). Uniform and never used: Days left is always "
             "observed, from the exam date and today's date, so the prior cancels in every query."),
         "study_hours": (
-            "Prior on Study hours (0 to 5). Uniform, one sixth each, and hand-built. Study hours is the action: the "
-            "decision layer sets it as evidence to each value in turn, so the prior never affects an answer."),
+            "Prior on Study hours (0 to 5). Study hours is a root random variable with a uniform prior, one sixth "
+            "each, hand-built. The decision layer, outside the network, sets it as evidence to each of 0 to 5 hours "
+            "in turn, so the prior never affects an answer."),
         "module_difficulty": (
             "P(Module difficulty | Course difficulty): how hard a single module is, given how hard the whole course "
             "is. Each parameter is the chance of easy, med or hard for one course-difficulty level (3 x 2 = 6 free "
