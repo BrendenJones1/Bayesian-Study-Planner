@@ -1,4 +1,5 @@
 import type { createCanvasClient } from "./client";
+import { applyExamEvents } from "./examEvents";
 import { mergeAddedExams, resplitAdded, splitGroup } from "./addExam";
 
 type Client = ReturnType<typeof createCanvasClient>;
@@ -25,6 +26,12 @@ export interface Item {
   covered_modules?: number[];
   /** True when the student typed this weight; re-splitting its group keeps it. */
   weight_set?: boolean;
+  /** The date came from a Canvas calendar event, not an assignment (canvas/examEvents.ts). */
+  from_event?: boolean;
+  /** ISO date the student set for an exam found in Canvas; wins over Canvas on every reload until cleared (canvas/examDates.ts). */
+  due_override?: string;
+  /** The date Canvas gave while due_override is set (null: none), restored when the correction is cleared. */
+  canvas_due_at?: string | null;
 }
 /** Canvas score_statistics; a field Canvas omits is null, never 0. */
 export interface ClassStats {
@@ -204,6 +211,9 @@ export async function loadCanvas(client: Client, stores: Stores): Promise<string
       });
     }
 
+    // Exam dates from calendar events: Canvas assignment dates win; events date undated exams or add new ones.
+    items = applyExamEvents(items, events ?? [], groups);
+
     // Group weight is split across its items (by points when all have points, else equally);
     // with no weighted groups, use share of total points.
     const group_weights: Record<number, number> = {};
@@ -222,11 +232,15 @@ export async function loadCanvas(client: Client, stores: Stores): Promise<string
       return w;
     });
 
-    // Canvas still has no date for these; keep the one the student confirmed.
+    // A correction by the student wins over Canvas until cleared. Canvas still has no date for some
+    // items; those keep the one the student confirmed.
     const old = await stores.getCourse?.(id);
     for (const it of items) {
       const prev = old?.items.find((o) => o.item_id === it.item_id);
-      it.due_at ??= prev?.due_at ?? null;
+      if (prev?.due_override) {
+        it.canvas_due_at = it.due_at;
+        it.due_at = it.due_override = prev.due_override;
+      } else it.due_at ??= prev?.due_at ?? null;
       if (prev?.covered_modules) it.covered_modules = prev.covered_modules;
     }
     items = resplitAdded(mergeAddedExams(items, old?.items ?? []), group_weights);
