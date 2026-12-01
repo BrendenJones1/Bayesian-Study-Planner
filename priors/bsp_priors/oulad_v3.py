@@ -142,13 +142,20 @@ def earlier_mean_level(targets: pd.DataFrame, earlier: pd.DataFrame, column: str
     return label(half_up_mean(levels.sum(), levels.count()) + 1, LEVELS3).reindex(targets.index)
 
 
-def exam_difficulty(difficulty: pd.DataFrame, module: str, presentation: str, date: float) -> str | None:
+def exam_difficulty(scores: pd.DataFrame, module: str, presentation: str, date: float) -> str | None:
     """Exam difficulty (#8 on OULAD) of an exam on `date`: the half-up mean level of the module difficulties
     of the presentation's scored non-exam assessments dated strictly before it. A property of the class.
+
+    The labels are taken from the class means dated before the exam only, so nothing dated on or after
+    the exam can move them (invariant 5b). In OULAD every non-exam assessment of the six presentations
+    with exam scores is dated before the exam, so these are the labels of the #5 CSV.
     """
-    d = difficulty[(difficulty.code_module == module) & (difficulty.code_presentation == presentation)
-                   & (difficulty.date < date)]
-    return DIFFICULTY3[half_up_mean(int(d.module_difficulty.map(DIFFICULTY3.index).sum()), len(d))] if len(d) else None
+    before = scores[(scores.code_module == module) & (scores.code_presentation == presentation)
+                    & (scores.assessment_type != "Exam") & (scores.date < date)]
+    if before.empty:
+        return None
+    levels = module_difficulty_rows(before).module_difficulty.map(DIFFICULTY3.index)
+    return DIFFICULTY3[half_up_mean(int(levels.sum()), len(levels))]
 
 
 def build_tables(info: pd.DataFrame, courses: pd.DataFrame, assessments: pd.DataFrame,
@@ -178,7 +185,7 @@ def build_tables(info: pd.DataFrame, courses: pd.DataFrame, assessments: pd.Data
     exams["overall_mastery"] = earlier_mean_level(exams, work, "mastery")
     by_exam = exams.drop_duplicates("id_assessment").set_index("id_assessment")
     exams["exam_difficulty"] = exams.id_assessment.map(
-        {a: exam_difficulty(difficulty, e.code_module, e.code_presentation, e.date) for a, e in by_exam.iterrows()})
+        {a: exam_difficulty(scores, e.code_module, e.code_presentation, e.date) for a, e in by_exam.iterrows()})
 
     proxy = work.assign(
         exam_standing=work.groupby(PRES).score.transform(bucket, 10),

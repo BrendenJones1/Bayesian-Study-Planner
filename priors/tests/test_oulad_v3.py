@@ -163,8 +163,9 @@ def test_exam_standing_decile_half_up_means_and_preparation_window():
     # (1,2) and (2,1) are 1.5, rounded up to high. The TMA on exam day would change student 1 to med.
     assert col(e, "overall_mastery", 4) == {1: "low", 2: "med", 3: "med", 4: "med", 5: "med", 6: "med", 7: "high",
                                             8: "med", 9: "high", 10: "high"}
-    # TMA class means 71, 58, 72 against their mean of 67: med, hard, med. Before the exam: med and hard, 1.5 -> hard.
-    assert set(e.exam_difficulty) == {"hard"}
+    # TMA class means before the exam: 71 and 58 against their mean of 64.5, easy and hard, so med. The TMA on
+    # exam day (72) is not in that mean: with it the two would be med and hard, 1.5 -> hard.
+    assert set(e.exam_difficulty) == {"med"}
     # clicks on days 36 to 49 only: day 35 (student 1) and exam day (student 4) are outside the 14-day window
     assert col(e, "preparation", 4) == {1: "low", 4: "low", 3: "low", 5: "med", 6: "med", 7: "med", 8: "med",
                                         9: "high", 10: "high", 2: "high"}
@@ -180,6 +181,11 @@ def test_half_up_mean_uses_integer_arithmetic_not_python_round():
     assert round(0.5) == 0  # what the builder must not do
     assert [v.half_up_mean(t, 3) for t in (1, 2, 4, 5)] == [0, 1, 1, 2]  # 0.33, 0.67, 1.33, 1.67
     assert v.half_up_mean(pd.Series([1, 3]), pd.Series([2, 2])).tolist() == [1, 2]
+    # exam difficulty: class means 76, 76, 76 and 52 against 70 are easy, easy, easy, hard: 0.5 -> med, not easy
+    classes = pd.DataFrame({"code_module": "AAA", "code_presentation": "2013J", "id_assessment": [1, 2, 3, 4],
+                            "assessment_type": "TMA", "date": [10, 20, 30, 40], "score": [76.0, 76.0, 76.0, 52.0]})
+    assert v.exam_difficulty(classes, "AAA", "2013J", 50) == "med"
+    assert v.exam_difficulty(classes, "AAA", "2013J", 10) is None  # nothing before the exam
 
 
 def poisoned(d, t):
@@ -217,6 +223,12 @@ def test_no_leakage_event_on_or_after_the_assessment_changes_no_parent_column():
         late = base[name].date > 40
         assert not base[name][late][parent].equals(after[40][name][late][parent]), (name, parent)
     assert not base["oulad_exam_standing"].exam_standing.equals(after[100]["oulad_exam_standing"].exam_standing)
+    # class-level event: every score of the TMA dated on exam day goes up 50 points, which moves that
+    # class mean; the exam rows' parents, exam difficulty included, stay as they were
+    d, parents = exam_frames(), v.PARENTS["oulad_exam_standing"]
+    d["student_assessment"].loc[d["student_assessment"].id_assessment == 3, "score"] += 50
+    assert v.build_tables(**d)["oulad_exam_standing"][parents].equals(
+        v.build_tables(**exam_frames())["oulad_exam_standing"][parents])
 
 
 def test_ranks_within_presentation_two_score_scales_give_the_same_thirds_and_deciles():
