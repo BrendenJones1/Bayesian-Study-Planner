@@ -182,39 +182,41 @@ def compare(p: Sequence[Sequence[float]], s: Sequence[float], lam: float, H: int
     return Comparison(dp, greedy, dp.eu - greedy.eu)
 
 
-def _bound(coursework: float, exam_weight: float, target: float) -> Bound | None:
-    """v2's bound() (extension/src/model/bounds.ts) with G = 1 - w and R = w; fractions in [0, 1]."""
-    if not (0 <= exam_weight <= 1 and 0 <= target <= 1 and coursework >= 0):
-        raise ValueError("coursework, exam_weight and target are fractions (0.8, not 80); "
-                         f"got {coursework}, {exam_weight}, {target}")
-    floor = coursework * (1 - exam_weight)  # final grade with 0 on the exam
-    ceiling = floor + exam_weight  # final grade with 100% on the exam
+def _bound(score: float, graded_weight: float, target: float) -> Bound | None:
+    """bound(c, G, target) of extension/src/model/bounds.ts: c * G + R < t gives 0, c * G >= t gives 1, R = 1 - G."""
+    if not (0 <= graded_weight <= 1 and 0 <= target <= 1 and score >= 0):
+        raise ValueError("score, graded_weight and target are fractions (0.8, not 80); "
+                         f"got {score}, {graded_weight}, {target}")
+    floor = score * graded_weight  # final grade with 0 on everything still ungraded
+    ceiling = floor + (1 - graded_weight)  # final grade with full marks on everything still ungraded
     if ceiling < target:
-        return Bound((0.0,) * len(ACTIONS), f"out of reach: 100% on the exam puts the final grade at "
-                                            f"{ceiling:.1%}, below the {target:.1%} target")
+        return Bound((0.0,) * len(ACTIONS), f"out of reach: full marks on everything still ungraded puts the final "
+                                            f"grade at {ceiling:.1%}, below the {target:.1%} target")
     if floor >= target:
-        return Bound((1.0,) * len(ACTIONS), f"already locked in: coursework alone puts the final grade at "
-                                            f"{floor:.1%}, at or above the {target:.1%} target")
+        return Bound((1.0,) * len(ACTIONS), f"already locked in: graded work so far is worth {floor:.1%} of the "
+                                            f"final grade, at or above the {target:.1%} target")
     return None
 
 
 def apply_bounds(courses: Sequence[Mapping[str, float]]) -> list[Bound | None]:
     """Bounds first (invariant 5g): settle the courses that need no inference, with the reason.
 
-    Each course is a mapping with ``coursework`` (c, the coursework grade so far), ``exam_weight``
-    (w) and ``target`` (t), all fractions in [0, 1]; other keys are ignored. Final % is
-    (1 - w) * c + w * exam (node #12), so the final grade lies in [(1 - w) c, (1 - w) c + w]
-    whatever the exam score. A target above that range is out of reach (P = 0 for all six
-    actions); one at or below it is already locked in (P = 1 for all six). The result has one
-    entry per course: a Bound, or None when the target lies inside the range and the grade
-    network has to be asked.
+    Each course is a mapping with ``score`` (c, the weighted mean score on graded work),
+    ``graded_weight`` (G, the share of the final grade already graded) and ``target`` (t), all
+    fractions in [0, 1]; other keys are ignored. Whatever happens on the ungraded share
+    R = 1 - G, the final grade lies in [c G, c G + R]. A target above that range is out of
+    reach (P = 0 for all six actions); one at or below it is already locked in (P = 1 for all
+    six). This is v2's arithmetic (``bound`` in extension/src/model/bounds.ts), on the graded
+    weight and not on the exam weight: coursework that is not graded yet can still go either
+    way. The result has one entry per course: a Bound, or None when the target lies inside the
+    range and the grade network has to be asked.
 
     A bounded course gets 0 hours: pass ``fixed=[b is not None for b in apply_bounds(courses)]``
     to solve_dp, solve_greedy or compare. Its flat row alone is not enough, because the learned
     stress table need not rise with hours, and where lam * s falls an hour that buys no grade
     would still raise EU. The EU table still shows all six rows for it (invariant 5i).
     """
-    return [_bound(c["coursework"], c["exam_weight"], c["target"]) for c in courses]
+    return [_bound(c["score"], c["graded_weight"], c["target"]) for c in courses]
 
 
 def format_eu_table(p: Sequence[Sequence[float]], s: Sequence[float], lam: float, hours: Sequence[int],

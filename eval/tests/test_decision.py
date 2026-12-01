@@ -312,22 +312,23 @@ def test_criterion_8_greedy_is_never_used_to_choose_the_plan():
 
 # --- criterion 9: bounds first (invariant 5g) ---
 
-LOCKED = {"coursework": 0.90, "exam_weight": 0.30, "target": 0.60}  # 0.7 * 0.9 = 63% with 0 on the exam
-UNREACHABLE = {"coursework": 0.40, "exam_weight": 0.30, "target": 0.80}  # 0.7 * 0.4 + 0.3 = 58% at best
-OPEN = {"coursework": 0.70, "exam_weight": 0.40, "target": 0.70}  # between 42% and 82%
+LOCKED = {"score": 0.90, "graded_weight": 0.70, "target": 0.60}  # 0.9 * 0.7 = 63% is already earned
+UNREACHABLE = {"score": 0.40, "graded_weight": 0.70, "target": 0.80}  # 0.4 * 0.7 + 0.3 = 58% at best
+OPEN = {"score": 0.70, "graded_weight": 0.60, "target": 0.70}  # between 42% and 82%
 
 
 def test_criterion_9_apply_bounds_gives_p_one_for_every_action_when_the_target_is_locked_in():
     (bound,) = apply_bounds([LOCKED])
     assert bound.p == (1.0,) * 6
-    assert bound.reason == ("already locked in: coursework alone puts the final grade at 63.0%, "
+    assert bound.reason == ("already locked in: graded work so far is worth 63.0% of the final grade, "
                             "at or above the 60.0% target")
 
 
 def test_criterion_9_apply_bounds_gives_p_zero_for_every_action_when_the_target_is_unreachable():
     (bound,) = apply_bounds([UNREACHABLE])
     assert bound.p == (0.0,) * 6
-    assert bound.reason == "out of reach: 100% on the exam puts the final grade at 58.0%, below the 80.0% target"
+    assert bound.reason == ("out of reach: full marks on everything still ungraded puts the final grade at 58.0%, "
+                            "below the 80.0% target")
 
 
 def test_criterion_9_apply_bounds_leaves_a_reachable_target_to_the_network_and_keeps_course_order():
@@ -335,16 +336,28 @@ def test_criterion_9_apply_bounds_leaves_a_reachable_target_to_the_network_and_k
     assert [b is None for b in bounds] == [False, True, False, True]
     assert bounds[0].p[0] == 1.0 and bounds[2].p[0] == 0.0
     # the edges, as in v2's bound(): exactly at the floor is locked in, exactly at the ceiling is still reachable
-    assert apply_bounds([{"coursework": 0.5, "exam_weight": 0.5, "target": 0.25}])[0].p == (1.0,) * 6
-    assert apply_bounds([{"coursework": 0.5, "exam_weight": 0.5, "target": 0.75}]) == [None]
+    assert apply_bounds([{"score": 0.5, "graded_weight": 0.5, "target": 0.25}])[0].p == (1.0,) * 6
+    assert apply_bounds([{"score": 0.5, "graded_weight": 0.5, "target": 0.75}]) == [None]
     assert apply_bounds([]) == []
+
+
+def test_criterion_9_apply_bounds_uses_the_graded_weight_so_a_partly_graded_course_is_not_locked_in():
+    """The reviewer's example on PR #223: 0.9 on coursework worth 70%, but only 20% of the grade is graded so far."""
+    assert apply_bounds([{"score": 0.9, "graded_weight": 0.2, "target": 0.6}]) == [None]  # 18% earned, 98% possible
+    assert apply_bounds([{"score": 0.9, "graded_weight": 0.7, "target": 0.6}])[0].p == (1.0,) * 6  # 63% earned
+    # nothing graded yet: every target is still open; everything graded: the grade is the score
+    assert apply_bounds([{"score": 0.0, "graded_weight": 0.0, "target": 0.9}]) == [None]
+    done = apply_bounds([{"score": 0.72, "graded_weight": 1.0, "target": t} for t in (0.72, 0.73)])
+    assert [b.p[0] for b in done] == [1.0, 0.0]
+    with pytest.raises(KeyError):  # the keys of the first version are gone, not silently reinterpreted
+        apply_bounds([{"coursework": 0.9, "exam_weight": 0.3, "target": 0.6}])
 
 
 def test_criterion_9_reasons_carry_no_causal_wording_and_percent_inputs_are_refused():
     for bound in apply_bounds([LOCKED, UNREACHABLE]):
         assert "you will" not in bound.reason.lower()  # CLAUDE.md rule 6
     with pytest.raises(ValueError, match="fractions"):
-        apply_bounds([{"coursework": 90, "exam_weight": 0.3, "target": 60}])
+        apply_bounds([{"score": 90, "graded_weight": 0.3, "target": 60}])
 
 
 def test_criterion_9_bounds_come_before_any_inference_the_module_imports_only_the_standard_library():
