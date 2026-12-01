@@ -24,7 +24,7 @@ def test_every_depends_on_names_a_task_in_this_plan():
 
 
 def test_every_design_section_is_a_heading_of_design_v3():
-    headings = set(re.findall(r"^## (.+)$", (ROOT / "docs" / "design-v3.md").read_text(), flags=re.M))
+    headings = set(re.findall(r"^## (.+)$", (ROOT / "docs" / "design-v3.md").read_text(), flags=re.MULTILINE))
     used = {s["design_section"] for s in STORIES} | {t["design_section"] for _, t in TASKS if "design_section" in t}
     assert used <= headings, used - headings
 
