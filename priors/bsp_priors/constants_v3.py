@@ -2,11 +2,13 @@
 
 Probabilities come from data; the numbers below do not. Each is a setting or a stated assumption,
 never fitted, and each carries a comment naming its sensitivity check: the sweep run by
-`bsp_eval.sensitivity_v3` (issue #210; overview-v3, "Evaluation and demonstration"). The names of the
-assumed numbers are listed in `ASSUMED_CONSTANTS` so that the sweep can prove it covers all of them.
+`bsp_eval.sensitivity_v3` (issue #210), with the values of design-v3's assumed-numbers table
+(Decision layer). The names of the assumed numbers are listed in `ASSUMED_CONSTANTS` so that the
+sweep can prove it covers all of them.
 
-Basis: overview-v3 (Grade network, Stress network, Decision layer). The extension mirrors these
-values in its own constants module and is held to them by the shared fixtures.
+Basis: overview-v3 (Grade network, Stress network, Decision layer) and design-v3 (Learning the
+tables, Decision layer). The extension mirrors these values in its own constants module and is held
+to them by the shared fixtures.
 """
 
 # --- State names, index 0 first everywhere (overview-v3 node tables) -----------------------------
@@ -32,42 +34,40 @@ K_MAX: int = 8
 
 # theta: chance per study hour (at cram factor 1) that tomorrow's load moves up one level.
 # Assumed, no data ("The study effect on load is assumed, not learned").
-# Sensitivity check (#210): theta in {0, 0.1, 0.2, 0.3}, chosen hours per persona and course.
+# Sensitivity check (#210): theta in {0, 0.1, 0.2, 0.3}; the chosen hours per persona and course.
 THETA: float = 0.2
 
 # Cram factor by days left: an hour studied close to the exam adds more to tomorrow's load
 # (last-minute cramming stress), an hour studied early adds less.
-# Sensitivity check (#210): each cram factor varied one at a time over a stated range; the table
-# shows where a chosen action changes.
+# Sensitivity check (#210): all three set to 1.0, then each one +/- 0.5; the table shows where a
+# chosen action changes.
 CRAM: dict[str, float] = {"le2": 1.5, "d3_7": 1.0, "gt7": 0.5}
 
 # --- Assumed numbers: Preparation (#7) ----------------------------------------------------------
 
 # G: levels of preparation gained from 5 hours of study at spacing multiplier 1.
-# Sensitivity check (#210): preparation gain varied alone over a stated range; the table shows
-# where a chosen action changes.
+# Sensitivity check (#210): G = 1.0 and 2.0; the table shows where a chosen action changes.
 PREP_GAIN: float = 1.5
 
 # rho: each extra hour adds rho times the gain of the hour before it (diminishing returns).
-# Sensitivity check (#210): diminishing factor varied alone over a stated range inside (0, 1); the
-# table shows where a chosen action changes.
+# Sensitivity check (#210): rho = 0.5 and 0.9; the table shows where a chosen action changes.
 PREP_DIMINISH: float = 0.7
 
 # m(days left): the same hours prepare more when there are more days left to space the study over.
-# Sensitivity check (#210): each spacing multiplier varied one at a time over a stated range; the
-# table shows where a chosen action changes.
+# Sensitivity check (#210): all three set to 1.0 (no spacing effect); the table shows where a
+# chosen action changes.
 PREP_SPACING: dict[str, float] = {"le2": 0.6, "d3_7": 1.0, "gt7": 1.2}
 
 # --- Assumed numbers: decision layer ------------------------------------------------------------
 
 # lambda: weight on E[stress next] in EU = sum_c P_c(final >= t_c) - lambda * S(h). The student's
 # setting (Grades first, Balanced, Well-being first), never fitted. Same values as v2.
-# Sensitivity check (#210): the chosen hours per persona under each of the three presets.
+# Sensitivity check (#210): the chosen hours per persona under each of the three presets, and the
+# lambda at which each persona's plan changes.
 LAMBDA_PRESETS: dict[str, float] = {"grades": 0.1, "balanced": 0.4, "wellbeing": 1.0}
 
 # Daily cap on total planned study hours: H = min(free time, cap). A setting with a default.
-# Sensitivity check (#210, "every constant in constants_v3.py is covered by a sweep"): the cap
-# varied around its default; whether any chosen action changes.
+# Sensitivity check (#210): cap = 4 and 8 hours; whether any chosen action changes.
 DAILY_CAP_HOURS: int = 6
 
 # W: Canvas deadlines are counted in [day, day + W - 1] for Load now and Base load tomorrow. The
@@ -76,8 +76,7 @@ DAILY_CAP_HOURS: int = 6
 LOAD_WINDOW_DAYS: int = 3
 
 # Weights on Stress next = low / med / high in E[stress next] (the cost side of the utility).
-# Sensitivity check (#210, "every constant in constants_v3.py is covered by a sweep"): the middle
-# weight varied between the two ends; whether any chosen action changes.
+# Sensitivity check (#210): 0 / 0.25 / 1 and 0 / 0.75 / 1; whether any chosen action changes.
 STRESS_WEIGHTS: list[float] = [0.0, 0.5, 1.0]
 
 # The assumed numbers above, by name. The sweep (#210) compares its coverage against this tuple.
@@ -86,8 +85,8 @@ ASSUMED_CONSTANTS: tuple[str, ...] = ("THETA", "CRAM", "PREP_GAIN", "PREP_DIMINI
 
 # --- Numerical tolerance (not a model assumption, no sweep) -------------------------------------
 
-# Round-half-up guard for the coverage-weighted mean in Overall mastery (#9): a weighted mean that
-# is within ROUND_EPS below a half is treated as the half, so floating-point error in
-# sum(w_i * level_i) / sum(w_i) can never turn a true x.5 into a round-down. The TypeScript port
-# uses the same value.
+# Round-half-up guard for Overall mastery (#9) when the coverage weights are not whole numbers: a
+# weighted mean within ROUND_EPS below a half is treated as the half, so floating-point error in
+# sum(w_i * level_i) / sum(w_i) can never turn a true x.5 into a round-down. Whole-number weights
+# (the design-v3 case) use exact integer arithmetic and never need it.
 ROUND_EPS: float = 1e-9

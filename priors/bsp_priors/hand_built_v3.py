@@ -117,45 +117,55 @@ def _level_grid(K: int) -> np.ndarray:
     return np.indices((_N_LEVELS,) * K)
 
 
-def _mean_level_table(K: int) -> np.ndarray:
-    """One-hot table of round-half-up(mean level of K parents), in integer arithmetic.
+def _half_up_mean_table(K: int, units: np.ndarray) -> np.ndarray:
+    """One-hot table of round-half-up(weighted mean level of K parents) for whole-number weights.
 
-    floor(sum / K + 1/2) = (2 * sum + K) // (2 * K), which is exact: no floating-point mean is
-    formed, so a mean of exactly x.5 always rounds up. Python's round() is never used (it rounds
-    halves to the nearest even number).
+    floor(mean + 1/2) with mean = sum(u_i * level_i) / sum(u_i) is (2 * sum(u_i * level_i) + sum(u_i))
+    // (2 * sum(u_i)) in integer arithmetic. No floating-point mean is formed, so a mean of exactly
+    x.5 always rounds up. Python's round() is never used (it rounds halves to the nearest even number).
     """
-    total = _level_grid(K).sum(axis=0)
-    return _one_hot((2 * total + K) // (2 * K))
+    total = np.tensordot(units, _level_grid(K), axes=1)
+    return _one_hot((2 * total + units.sum()) // (2 * units.sum()))
 
 
 def exam_difficulty_table(K: int) -> np.ndarray:
     """#8 P(Exam difficulty | D_1, ..., D_K): shape (3,) * K + (3,), 3^K one-hot rows.
 
     Rule: the exam is as hard as its modules on average, level = floor(mean(D_1..D_K) + 0.5)
-    (round half up). Parents are ordered D_1..D_K. Deterministic (overview-v3, Grade network #8);
-    the node only summarises its parents so that Exam standing (#10) has three parents, not K + 2.
+    (round half up, in integer arithmetic). Parents are ordered D_1..D_K. Deterministic
+    (overview-v3, Grade network #8); the node only summarises its parents so that Exam standing
+    (#10) has three parents, not K + 2.
     """
-    return _mean_level_table(K)
+    return _half_up_mean_table(K, np.ones(K, dtype=np.int64))
 
 
 def overall_mastery_table(K: int, weights: Sequence[float] | None = None) -> np.ndarray:
     """#9 P(Overall mastery | M_1, ..., M_K): shape (3,) * K + (3,), 3^K one-hot rows.
 
     Rule: level = floor(mean + 0.5) (round half up), where mean is the mean level of M_1..M_K,
-    weighted by `weights` (each module's share of the exam, any positive scale) when given.
-    Parents are ordered M_1..M_K, `weights` in the same order. Deterministic (overview-v3, Grade
-    network #9: "mean of levels (weighted by exam coverage when known), rounded").
+    weighted by `weights` (each module's coverage of the exam, on any scale) when given and
+    unweighted for `weights=None`. Parents are ordered M_1..M_K, `weights` in the same order.
+    Deterministic (overview-v3, Grade network #9: "mean of levels (weighted by exam coverage when
+    known), rounded").
 
-    With `weights=None` the mean is unweighted and computed in integer arithmetic. With weights the
-    mean sum(w_i * level_i) / sum(w_i) is a float, so the tie rule is: a weighted mean within
-    ROUND_EPS (1e-9) below x.5 counts as x.5 and rounds up, level = floor(mean + 0.5 + ROUND_EPS).
-    Equal weights therefore reproduce the unweighted table exactly, whatever their scale.
+    Coverage weights are whole numbers in design-v3 (default 1 each), and for whole numbers the
+    half-way test is exact integer arithmetic: level k is reached when
+    2 * sum(u_i * level_i) + sum(u_i) >= 2 * k * sum(u_i). Equal whole weights therefore reproduce
+    the unweighted table exactly.
+
+    Weights that are not whole numbers (shares such as 0.5, 0.25, 0.25) are also accepted. Their
+    mean sum(w_i * level_i) / sum(w_i) is a float, so the tie rule is: a mean within ROUND_EPS
+    (1e-9) below x.5 counts as x.5 and rounds up, level = floor(mean + 0.5 + ROUND_EPS). This keeps
+    a true half from rounding down through floating-point error (0.3 / (0.1 + 0.2 + 0.3) is just
+    below 0.5 in floats).
     """
     if weights is None:
-        return _mean_level_table(K)
+        return _half_up_mean_table(K, np.ones(K, dtype=np.int64))
     w = np.asarray(weights, dtype=float)
     if w.shape != (K,) or not np.all(np.isfinite(w)) or np.any(w < 0) or w.sum() <= 0:
         raise ValueError("weights must be K finite, non-negative numbers with a positive sum")
+    if np.all(w == np.floor(w)) and w.sum() < 2**50:  # whole numbers, small enough for int64
+        return _half_up_mean_table(K, w.astype(np.int64))
     mean = np.tensordot(w, _level_grid(K), axes=1) / w.sum()
     return _one_hot(np.floor(mean + 0.5 + ROUND_EPS).astype(int))
 
@@ -198,8 +208,13 @@ def final_pct_table(w: float) -> np.ndarray:
         1 - (a + b - u)^2 / (2ab)      for b < u < a + b
         1                              for u >= a + b.
     The CDF is evaluated at the 12 bin edges, in order, and P(final bin k) is the difference between
-    consecutive edges. At w = 0 the table returns the coursework bin and at w = 1 the exam bin,
-    exactly. The TypeScript port repeats these same floating-point operations.
+    consecutive edges. The TypeScript port repeats these same floating-point operations.
+
+    This is the same function as design-v3's one-line form, with g(u) = max(0, u)^2 / 2:
+    [g(u) - g(u - p) - g(u - q) + g(u - p - q)] / (p * q). It is written piecewise here because the
+    one-line form is 0 / 0 at w = 0 and w = 1 and loses digits to cancellation as w nears them; the
+    piecewise form returns the coursework bin at w = 0 and the exam bin at w = 1 exactly, with no
+    special case. The two agree to 1e-10 for w in [0.01, 0.99] (tested).
     """
     if not 0.0 <= w <= 1.0:
         raise ValueError("w (the exam's share of the final grade) must be between 0 and 1")
