@@ -36,6 +36,10 @@ from bsp_eval.personas import PERSONAS, SCENARIOS
 DRY_RUN_CALENDAR = "test-calendar"  # stands in for BSP_GOOGLE_CALENDAR_ID in a dry run when it is not set
 
 
+def _today() -> dt.date:
+    return dt.date.today()
+
+
 def _args(argv: Sequence[str] | None) -> argparse.Namespace:
     ap = argparse.ArgumentParser(prog="python -m bsp_eval.demo", description=__doc__.splitlines()[0])
     who = ap.add_mutually_exclusive_group(required=True)
@@ -44,8 +48,9 @@ def _args(argv: Sequence[str] | None) -> argparse.Namespace:
     ap.add_argument("--hours", type=int, help="manual hours budget, used when there is no free/busy data")
     ap.add_argument("--busy", help="busy intervals (inline JSON or a JSON file) to compute H from")
     ap.add_argument("--out", type=Path, default=Path("."), help="directory for the .ics file (default: .)")
-    ap.add_argument("--date", type=dt.date.fromisoformat, default=DEFAULT_DATE,
-                    help=f"the planned day, YYYY-MM-DD (default: {DEFAULT_DATE})")
+    ap.add_argument("--date", type=dt.date.fromisoformat,
+                    help=f"the planned day, YYYY-MM-DD (default: {DEFAULT_DATE}, fixed so the output is "
+                         "reproducible; with --live, today's local date)")
     ap.add_argument("--lambda", dest="lam", choices=list(LAMBDA_PRESETS), help="override the persona's setting")
     ap.add_argument("--live", action="store_true", help="send the requests to Google (needs the env variables)")
     return ap.parse_args(argv)
@@ -54,9 +59,13 @@ def _args(argv: Sequence[str] | None) -> argparse.Namespace:
 def main(argv: Sequence[str] | None = None) -> int:
     a = _args(argv)
     persona = PERSONAS[a.persona] if a.persona else SCENARIOS[a.scenario]
+    picked = a.date is not None
+    a.date = a.date or (_today() if a.live else DEFAULT_DATE)
     if a.live:
         try:
             secrets, calendar_id = google_client.live_config(os.environ)
+            print(f"LIVE: planning {a.date} ({'from --date' if picked else 'today, local date'}); "
+                  "nothing has been sent yet")
             service = google_client.build_service(secrets, calendar_id=calendar_id)
         except google_client.LiveConfigError as e:
             print(f"error: {e}", file=sys.stderr)

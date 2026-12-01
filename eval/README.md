@@ -37,7 +37,7 @@ python -m bsp_eval.demo --persona typical --live                 # send the requ
 | `--hours N` | Manual hours budget, used when there is no free/busy data. H = min(N, daily cap of 6) |
 | `--busy <json>` | Busy intervals to compute H from instead of a live free/busy query: a list of `{"start", "end"}` ISO 8601 datetimes with an offset, or a saved `freeBusy` reply, inline or as a file path. H = min(whole free hours in 1 h+ blocks inside 08:00–22:00, 6) |
 | `--out DIR` | Where the `.ics` is written (default: the current directory), as `bsp-<persona>-<date>.ics`. A rest day writes no file |
-| `--date YYYY-MM-DD` | The planned day (default 2026-12-07, fixed so the output is reproducible); exams are counted from it |
+| `--date YYYY-MM-DD` | The planned day (default 2026-12-07, fixed so the dry-run output is reproducible; with `--live` and no `--date`, today's local date, printed before any request is sent); exams are counted from it |
 | `--lambda grades\|balanced\|wellbeing` | Override the persona's λ preset (0.1 / 0.4 / 1.0) |
 | `--live` | Send the requests to Google instead of printing them only |
 

@@ -459,6 +459,36 @@ def test_a_failed_live_freebusy_call_falls_back_to_manual_hours_and_says_so_and_
     assert [n for n, _ in service.log] == ["freebusy.query"]  # nothing was written
 
 
+def test_live_without_date_plans_today_and_says_the_date_before_sending_any_request_and_dry_run_keeps_the_fixed_day(
+        capsys, tmp_path, monkeypatch):
+    today = dt.date(2026, 12, 2)
+    monkeypatch.setattr(demo, "_today", lambda: today)
+    service = FakeService(busy=[])
+    said_before_build: list[str] = []
+
+    def build(secrets, **kw):  # runs before the first request: what was printed by now
+        said_before_build.append(capsys.readouterr().out)
+        return service
+
+    monkeypatch.setattr(google_client, "STATE_PATH", tmp_path / "demo-state.json")
+    monkeypatch.setattr(google_client, "build_service", build)
+    monkeypatch.setenv("BSP_GOOGLE_CLIENT_SECRETS", str(tmp_path / "client.json"))
+    monkeypatch.setenv("BSP_GOOGLE_CALENDAR_ID", CALENDAR)
+    code, out, _ = run(capsys, "--persona", "typical", "--live", "--out", str(tmp_path))
+    assert code == 0 and service.log[0][0] == "freebusy.query"
+    assert "2026-12-02" in said_before_build[0] and "today" in said_before_build[0]
+    assert f"planned day: {today}" in out and service.log[0][1]["body"]["timeMin"].startswith("2026-12-02")
+
+    service.log.clear()  # an explicit --date wins and is said to come from --date
+    said_before_build.clear()
+    run(capsys, "--persona", "typical", "--live", "--date", "2026-12-09", "--out", str(tmp_path))
+    assert "2026-12-09" in said_before_build[0] and "--date" in said_before_build[0]
+    assert service.log[0][1]["body"]["timeMin"].startswith("2026-12-09")
+
+    _, out, _ = run(capsys, "--persona", "typical", "--out", str(tmp_path))  # dry-run: still the fixed day
+    assert f"planned day: {pipeline.DEFAULT_DATE}" in out and "2026-12-02" not in out
+
+
 @pytest.mark.parametrize("account, calendar, refused", [
     (None, "primary", True),
     ("student@gmail.com", "student@gmail.com", True),
