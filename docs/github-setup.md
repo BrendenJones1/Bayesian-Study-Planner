@@ -39,7 +39,7 @@ tonight to create a token and run one script.
 | `workflows/claude-review.yml` | `.github/workflows/` | Reviewer agent: independent check against the requirements |
 | `workflows/release.yml` | `.github/workflows/` | CD: tag → extension zip on a GitHub release |
 | `workflows/priors-nightly.yml` | `.github/workflows/` | CD: nightly model fit → `priors.json` on GitHub Pages |
-| `issues-v2.yaml`, `create_issues.py` | `github-setup/` | Backlog for the v2 design (the v1 plan is in `github-setup/archive/issues-v1.yaml`) |
+| `issues-v2.yaml`, `create_issues.py` | `github-setup/` | Backlog for the v2 design (the v1 plan was removed in #243; read it with `git show fb475ab:github-setup/archive/issues-v1.yaml`) |
 
 **Labels:** `claude-ready` means the nightly agent may pick the issue, and it never
 starts a run by itself. `claude-now` starts the agent on that issue immediately.
@@ -80,8 +80,8 @@ issues in place (renamed ones are matched by `previous_titles`) and keeps labels
 ## Step 2. Export the design docs (2 min)
 
 Open each doc, use its **export menu → Markdown**, and save the files into your repo as:
-- [System design](https://claude.ai/artifact/APGED2LzH7KKL9qvdp83iJ) → `docs/design.md`
-- [Design tradeoffs](https://claude.ai/artifact/NPVVwP5BKWhYf24bYu4YKy) → `docs/tradeoffs.md`
+- [System design](https://claude.ai/artifact/APGED2LzH7KKL9qvdp83iJ) → `docs/design.md` (the v1 export; removed in #243, see `git show 6119437:docs/design.md`)
+- [Design tradeoffs](https://claude.ai/artifact/NPVVwP5BKWhYf24bYu4YKy) → `docs/tradeoffs.md` (the v1 export; removed in #243, see `git show 6119437:docs/tradeoffs.md`)
 
 **Should the agents get the design docs? Yes.** Every issue links to them, and both
 agents are told to read them. The exported Markdown drops the diagrams, which is fine,
