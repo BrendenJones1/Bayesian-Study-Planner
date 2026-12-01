@@ -136,6 +136,14 @@ def p_final_at_least(model: DiscreteBayesianNetwork, evidence: dict, hours: int,
     return p_at_least(query_final(model, evidence, hours), t)
 
 
+def query_stress(model: DiscreteBayesianNetwork, evidence: dict, hours: int) -> list[float]:
+    """P(Stress next | evidence, Study hours = min(hours, 5)): 3 floats in the table's state order, by VariableElimination."""
+    states = model.get_cpds("stress_next").state_names["stress_next"]
+    f = VariableElimination(model).query(["stress_next"], {**evidence, "study_hours": min(hours, 5)},
+                                         show_progress=False)
+    return [float(f.get_value(stress_next=s)) for s in states]
+
+
 def expected_stress_next(model: DiscreteBayesianNetwork, evidence: dict, hours: int) -> float:
     """E[stress next | evidence, Study hours = min(hours, 5)] with weights 0 / 0.5 / 1, by VariableElimination.
 
@@ -143,10 +151,7 @@ def expected_stress_next(model: DiscreteBayesianNetwork, evidence: dict, hours: 
     multi-course days). `evidence["days_left"]` is the nearest exam among the day's courses, chosen
     by the caller.
     """
-    states = model.get_cpds("stress_next").state_names["stress_next"]
-    f = VariableElimination(model).query(["stress_next"], {**evidence, "study_hours": min(hours, 5)},
-                                         show_progress=False)
-    return sum(wt * float(f.get_value(stress_next=s)) for wt, s in zip(STRESS_WEIGHTS, states))
+    return sum(wt * p for wt, p in zip(STRESS_WEIGHTS, query_stress(model, evidence, hours)))
 
 
 def stress_curve(model: DiscreteBayesianNetwork, evidence: dict, max_hours: int) -> list[float]:
