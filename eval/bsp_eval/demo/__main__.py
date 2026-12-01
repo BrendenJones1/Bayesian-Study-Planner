@@ -57,7 +57,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     if a.live:
         try:
             secrets, calendar_id = google_client.live_config(os.environ)
-            service = google_client.build_service(secrets)
+            service = google_client.build_service(secrets, calendar_id=calendar_id)
         except google_client.LiveConfigError as e:
             print(f"error: {e}", file=sys.stderr)
             return 2

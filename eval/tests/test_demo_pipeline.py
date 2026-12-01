@@ -238,6 +238,7 @@ def fake_google_modules(monkeypatch, seen: dict):
     """Fake google-auth / oauthlib / api-client modules that record the scopes asked for."""
     class Creds:
         valid, expired, refresh_token = True, False, None
+        id_token = seen.get("id_token")  # a decoded id token: present only when an identity scope was granted
 
         def to_json(self):
             return "{}"
@@ -293,7 +294,7 @@ def test_live_mode_asks_only_freebusy_and_events_scopes_and_touches_only_its_sta
     service = FakeService(busy=[{"start": iso(9), "end": iso(18)}],
                           gone={"own-gone"})
     monkeypatch.setattr(google_client, "STATE_PATH", state_path)
-    monkeypatch.setattr(google_client, "build_service", lambda secrets: service)
+    monkeypatch.setattr(google_client, "build_service", lambda secrets, **kw: service)
     monkeypatch.setenv("BSP_GOOGLE_CLIENT_SECRETS", str(tmp_path / "client.json"))
     monkeypatch.setenv("BSP_GOOGLE_CALENDAR_ID", CALENDAR)
 
@@ -388,7 +389,7 @@ def test_eval_readme_documents_the_commands_the_environment_variables_and_the_dr
     text = (ROOT / "eval" / "README.md").read_text()
     for needle in ["python -m bsp_eval.demo --persona", "--persona struggling|typical|advanced", "--scenario rest-day",
                    "--hours", "--busy", "--out", "--date", "--lambda", "--live", 'pip install -e "eval[calendar]"',
-                   "BSP_GOOGLE_CLIENT_SECRETS", "BSP_GOOGLE_CALENDAR_ID", "primary", "~/.config/bsp/token.json",
+                   "BSP_GOOGLE_CLIENT_SECRETS", "BSP_GOOGLE_CALENDAR_ID", "BSP_GOOGLE_ACCOUNT_EMAIL", "primary", "~/.config/bsp/token.json",
                    "~/.config/bsp/demo-state.json", "calendar.freebusy", "calendar.events",
                    "DRY RUN", "P(final>=t)", "DP plan:", "Greedy plan:", "EU difference", FREEBUSY_URL]:
         assert needle in text, needle
@@ -430,3 +431,37 @@ def test_a_per_calendar_error_in_the_freebusy_reply_stops_the_run_with_a_clear_m
     assert err.startswith("error: ") and CALENDAR in err and "notFound" in err
     assert [n for n, _ in service.log] == ["freebusy.query"]  # no event was written, no manual-hours fallback
     assert not (tmp_path / "demo-state.json").exists()
+
+
+@pytest.mark.parametrize("account, calendar, refused", [
+    (None, "primary", True),
+    ("student@gmail.com", "student@gmail.com", True),
+    ("Student@Gmail.com", " student@gmail.COM ", True),
+    ("student@gmail.com", CALENDAR, False),
+    ("student@gmail.com", "other@gmail.com", False),
+    (None, "student@gmail.com", False),  # not caught: without the variable the account's address is unknown
+])
+def test_live_refuses_the_primary_calendar_under_either_name_when_the_account_email_is_known(
+        account, calendar, refused, capsys, monkeypatch):
+    monkeypatch.setenv("BSP_GOOGLE_CLIENT_SECRETS", "/x/client.json")
+    monkeypatch.setenv("BSP_GOOGLE_CALENDAR_ID", calendar)
+    if account:
+        monkeypatch.setenv("BSP_GOOGLE_ACCOUNT_EMAIL", account)
+    monkeypatch.setattr(google_client, "build_service", lambda *a, **kw: pytest.fail("reached Google"))
+    if refused:
+        code, out, err = run(capsys, "--persona", "typical", "--live")
+        assert code == 2 and "primary calendar" in err and out == ""
+    else:
+        assert google_client.live_config(os.environ) == ("/x/client.json", calendar)
+
+
+def test_live_refuses_an_id_equal_to_the_email_in_the_credentials_id_token_without_any_extra_call(
+        monkeypatch, tmp_path):
+    seen: dict = {"id_token": {"email": "student@gmail.com"}}
+    fake_google_modules(monkeypatch, seen)
+    with pytest.raises(google_client.LiveConfigError, match="primary calendar"):
+        google_client.build_service("/x/client.json", tmp_path / "token.json", calendar_id="student@gmail.com")
+    assert "build" not in seen  # refused before the Calendar service was even built
+    fake_google_modules(monkeypatch, {})  # the usual case: no identity scope, so nothing to compare with
+    assert google_client.build_service("/x/client.json", tmp_path / "token.json",
+                                       calendar_id="student@gmail.com") == "service"

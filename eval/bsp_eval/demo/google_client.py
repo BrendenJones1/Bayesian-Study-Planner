@@ -37,19 +37,32 @@ class FreeBusyError(RuntimeError):
     """Google answered the free/busy query but could not read one of the calendars asked."""
 
 
+def refuse_primary(calendar_id: str, account_email: str | None) -> None:
+    """Refuse the account's primary calendar: the literal 'primary', or an id equal to its email address.
+
+    Honest limit: Google gives no way to ask for the account's email without another scope or call,
+    so the email comes from BSP_GOOGLE_ACCOUNT_EMAIL or from an id token on the credentials (present
+    only if the token was issued with an identity scope, which this demo does not ask for). Without
+    either, an id that is the account's email address is not caught.
+    """
+    cid = calendar_id.strip().lower()
+    if cid == "primary" or (account_email and cid == account_email.strip().lower()):
+        raise LiveConfigError(f"BSP_GOOGLE_CALENDAR_ID is {calendar_id.strip()!r}, the account's primary calendar; "
+                              "--live writes only to a dedicated test calendar, so give that calendar's id")
+
+
 def live_config(env: Mapping[str, str] = os.environ) -> tuple[str, str]:
     """(client secrets path, calendar id) from BSP_GOOGLE_CLIENT_SECRETS and BSP_GOOGLE_CALENDAR_ID.
 
-    Refuses when either is missing, and refuses the calendar id 'primary': the demo writes only to a
-    dedicated test calendar.
+    Refuses when either is missing, and refuses the primary calendar (see refuse_primary): the demo
+    writes only to a dedicated test calendar. The optional BSP_GOOGLE_ACCOUNT_EMAIL names the
+    account's email address so that an id equal to it is refused too.
     """
     secrets, calendar = env.get("BSP_GOOGLE_CLIENT_SECRETS"), env.get("BSP_GOOGLE_CALENDAR_ID")
     missing = [n for n, v in (("BSP_GOOGLE_CLIENT_SECRETS", secrets), ("BSP_GOOGLE_CALENDAR_ID", calendar)) if not v]
     if missing:
         raise LiveConfigError(f"--live needs {' and '.join(missing)} set; nothing was sent")
-    if calendar.strip().lower() == "primary":
-        raise LiveConfigError("BSP_GOOGLE_CALENDAR_ID is 'primary'; --live writes only to a dedicated test "
-                              "calendar, so give that calendar's id")
+    refuse_primary(calendar, env.get("BSP_GOOGLE_ACCOUNT_EMAIL"))
     return secrets, calendar
 
 
@@ -66,8 +79,10 @@ def _write_private(path: Path, text: str) -> None:
         f.write(text)
 
 
-def build_service(secrets: str, token_path: Path = TOKEN_PATH) -> Any:
+def build_service(secrets: str, token_path: Path = TOKEN_PATH, calendar_id: str | None = None) -> Any:
     """An authorised Calendar v3 service with exactly SCOPES, the token cached at token_path.
+
+    With `calendar_id`, refuses it when it equals the email in the credentials' id token, if there is one.
 
     Returns googleapiclient's Resource; typed Any because the library is an optional extra.
     """
@@ -84,6 +99,9 @@ def build_service(secrets: str, token_path: Path = TOKEN_PATH) -> Any:
     if not creds or not creds.valid:
         creds = InstalledAppFlow.from_client_secrets_file(secrets, list(SCOPES)).run_local_server(port=0)
     _write_private(token_path, creds.to_json())
+    id_token = getattr(creds, "id_token", None)
+    if calendar_id:
+        refuse_primary(calendar_id, id_token.get("email") if isinstance(id_token, dict) else None)
     return build("calendar", "v3", credentials=creds, cache_discovery=False)
 
 
