@@ -1,5 +1,5 @@
-import { DEFAULTS } from "../planner/availability";
-import type { Availability } from "../storage/db";
+import { availableHours, DEFAULTS } from "../planner/availability";
+import type { Availability, OwnBlock } from "../storage/db";
 
 export const FREEBUSY_SCOPE = "https://www.googleapis.com/auth/calendar.freebusy";
 export const FREEBUSY_URL ="https://www.googleapis.com/calendar/v3/freeBusy";
@@ -31,32 +31,61 @@ export async function busyIntervals(token: string, lo: number, hi: number, fetch
   return (body.calendars?.primary?.busy ?? []).map((b) => [Date.parse(b.start), Date.parse(b.end)] as const);
 }
 
-/** F: free time in [lo, hi] in hours, counting only free gaps of at least 1 hour. Busy intervals may overlap. */
-export function freeHours(busy: readonly (readonly [number, number])[], lo: number, hi: number): number {
-  let free = 0;
-  let t = lo;
-  const gap = (to: number) => {
-    if (to - t >= HOUR) free += to - t;
-  };
-  for (const [s, e] of [...busy].sort((a, b) => a[0] - b[0])) {
-    gap(Math.min(hi, s));
-    t = Math.max(t, Math.min(hi, e));
+type Interval = readonly [number, number];
+
+/** Each interval minus the union of the cuts (same as `_subtract` in eval/bsp_eval/demo/calendar.py). */
+function subtract(intervals: readonly Interval[], cuts: readonly Interval[]): Interval[] {
+  let out = [...intervals];
+  for (const [cs, ce] of cuts) {
+    out = out.flatMap(([s, e]): Interval[] =>
+      ce <= s || cs >= e ? [[s, e]] : [...(s < cs ? [[s, cs] as const] : []), ...(ce < e ? [[ce, e] as const] : [])],
+    );
   }
-  gap(hi);
-  return free / HOUR;
+  return out;
 }
 
-export type Hours = { hours: number; note?: string };
+/**
+ * Free intervals of at least 1 hour inside `window`, in time order. The planner's own stored blocks are cut out of
+ * the busy intervals first, so a re-plan can reuse its own slots; they are subtracted by overlap, not matched
+ * exactly, because free/busy may merge an own block with a neighbouring event.
+ */
+export function freeBlocks(busy: readonly Interval[], window: Interval, ownBlocks: readonly OwnBlock[] = []): Interval[] {
+  const own = ownBlocks.map((b) => [Date.parse(b.start), Date.parse(b.end)] as const);
+  return subtract([window], subtract(busy, own))
+    .filter(([s, e]) => e - s >= HOUR)
+    .sort((a, b) => a[0] - b[0]);
+}
 
-/** H = min(F, M) for tomorrow's study window. If Google fails, `manual` (hours) is used and the note says so. */
-export async function tomorrowHours(token: string, a: Availability, now: Date, manual: number, fetchFn: typeof fetch = fetch): Promise<Hours> {
-  const at = (min: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, min).getTime();
-  const lo = at(a.window_start ?? DEFAULTS.window_start);
+/** H = min(whole free hours summed over the blocks, cap). Each block is floored to whole hours. */
+export function budgetHours(free: readonly Interval[], cap: number = DEFAULTS.max_hours): number {
+  return Math.min(free.reduce((n, [s, e]) => n + Math.floor((e - s) / HOUR), 0), cap);
+}
+
+export type Hours = { hours: number; source: "free/busy" | "manual"; note?: string };
+
+/**
+ * The hours budget H for `day`. Today counts from `now` to the end of the study window, tomorrow the whole window.
+ * Without a token (not connected) or when Google fails, H is the manual hours for that weekday and `source` says so.
+ */
+export async function dayBudget(
+  token: string | null,
+  a: Availability,
+  day: "today" | "tomorrow",
+  now: Date,
+  ownBlocks: readonly OwnBlock[] = [],
+  fetchFn: typeof fetch = fetch,
+): Promise<Hours> {
+  const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() + (day === "tomorrow" ? 1 : 0));
+  const manual: Hours = { hours: availableHours(a, date), source: "manual" };
+  if (!token) return manual;
+  const at = (min: number) => new Date(date.getFullYear(), date.getMonth(), date.getDate(), 0, min).getTime();
+  const lo = Math.max(at(a.window_start ?? DEFAULTS.window_start), day === "today" ? now.getTime() : -Infinity);
   const hi = at(a.window_end ?? DEFAULTS.window_end);
+  if (lo >= hi) return { hours: 0, source: "free/busy" };
   try {
-    const f = freeHours(await busyIntervals(token, lo, hi, fetchFn), lo, hi);
-    return { hours: Math.min(f, a.max_hours ?? DEFAULTS.max_hours) };
+    const free = freeBlocks(await busyIntervals(token, lo, hi, fetchFn), [lo, hi], ownBlocks);
+    return { hours: budgetHours(free, a.max_hours ?? DEFAULTS.max_hours), source: "free/busy" };
   } catch {
-    return { hours: manual, note: "Could not reach Google Calendar; using your manual availability tonight." };
+    return { ...manual, note: "Could not reach Google Calendar; using your manual hours." };
   }
 }

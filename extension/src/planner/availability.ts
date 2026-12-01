@@ -1,6 +1,6 @@
 import type { Availability } from "../storage/db";
 
-export const DEFAULTS = { window_start: 540, window_end: 1320, max_hours: 6 };
+export const DEFAULTS = { window_start: 480, window_end: 1320, max_hours: 6 };
 export const MIN_MAX_HOURS = 5;
 
 /** Hours free on `day` (local date): weekly default minus busy blocks inside the window, capped at M. */

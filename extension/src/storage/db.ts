@@ -37,11 +37,22 @@ export interface Availability {
   id: "default";
   weekly_defaults: { day: number; minutes: number }[]; // day 0 = Sunday
   busy_blocks: { start: string; end: string; label: string }[];
-  /** Study window, minutes after local midnight. Default 540 (9:00) to 1320 (22:00). */
+  /** Study window, minutes after local midnight. Default 480 (8:00) to 1320 (22:00). */
   window_start?: number;
   window_end?: number;
   /** Daily maximum M in hours. Default 6; at least 5 so Intense stays possible. */
   max_hours?: number;
+}
+/** A study block the planner wrote to Google Calendar. Free/busy removes these from busy time; the issue that writes events fills the store. */
+export interface OwnBlock {
+  eventId: string;
+  course: string;
+  /** Local date, YYYY-MM-DD. */
+  date: string;
+  /** ISO instants. */
+  start: string;
+  end: string;
+  hoursAction: number;
 }
 export interface FrozenPrediction {
   item_id: string;
@@ -94,6 +105,7 @@ export interface Schema {
   coverage_override: CoverageOverride;
   timer_meta: TimerMeta;
   settings: Settings;
+  own_block: OwnBlock;
 }
 export type StoreName = keyof Schema;
 
@@ -110,6 +122,7 @@ const KEY_PATHS: { [K in StoreName]: string } = {
   coverage_override: "item_id",
   timer_meta: "id",
   settings: "id",
+  own_block: "eventId",
 };
 
 /**
@@ -142,6 +155,9 @@ export const MIGRATIONS: ((db: IDBDatabase, tx: IDBTransaction) => void)[] = [
   },
   (db) => {
     if (!db.objectStoreNames.contains("settings")) db.createObjectStore("settings", { keyPath: "id" });
+  },
+  (db) => {
+    if (!db.objectStoreNames.contains("own_block")) db.createObjectStore("own_block", { keyPath: "eventId" });
   },
 ];
 export const SCHEMA_VERSION = MIGRATIONS.length;
@@ -192,4 +208,5 @@ export const stores = (db: IDBDatabase) => ({
   coverage_override: store(db, "coverage_override"),
   timer_meta: store(db, "timer_meta"),
   settings: store(db, "settings"),
+  own_block: store(db, "own_block"),
 });

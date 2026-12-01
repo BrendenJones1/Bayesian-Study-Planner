@@ -1,11 +1,10 @@
 import { useEffect, useState } from "react";
 import type { LambdaPreset } from "../model/constants";
 import type { Cpts } from "../priors/cpts";
-import type { Availability, Settings } from "../storage/db";
+import type { Availability, OwnBlock, Settings } from "../storage/db";
 import type { Loaded } from "./open";
 import { Tonight } from "./Tonight";
-import { tomorrowHours, type Hours as CalendarHours } from "../calendar/freebusy";
-import { availableHours } from "../planner/availability";
+import { dayBudget, type Hours as CalendarHours } from "../calendar/freebusy";
 import type { CourseCache, Submission } from "../canvas/load";
 import { Courses } from "./Courses";
 import { confirmDueAt } from "../canvas/undated";
@@ -36,7 +35,10 @@ export function App({
   onExport,
   connect,
   calendarFetch,
+  ownBlocks = [],
 }: {
+  /** Study blocks the planner wrote to Google Calendar; free/busy removes them from busy time. */
+  ownBlocks?: OwnBlock[];
   /** Starts Google sign-in and returns a token. Omit to hide the Connect button. */
   connect?: () => Promise<string>;
   calendarFetch?: typeof fetch;
@@ -83,11 +85,10 @@ export function App({
   const [cal, setCal] = useState<CalendarHours | undefined>();
   const connectCal = async () => {
     const now = new Date();
-    const manual = availableHours(availability, now);
     try {
-      setCal(await tomorrowHours(await connect!(), availability, now, manual, calendarFetch));
+      setCal(await dayBudget(await connect!(), availability, "today", now, ownBlocks, calendarFetch));
     } catch {
-      setCal({ hours: manual, note: "Could not sign in to Google Calendar; using your manual availability tonight." });
+      setCal({ ...(await dayBudget(null, availability, "today", now)), note: "Could not sign in to Google Calendar; using your manual hours." });
     }
   };
   const courses = visibleCourses(allCourses, prefs, new Date());
@@ -110,7 +111,8 @@ export function App({
         onToggle={(id, t) => savePrefs({ ...prefs, ticked: { ...prefs.ticked, [id]: t } })}
       />
       <Tonight
-        calendarHours={cal && !cal.note ? cal.hours : undefined}
+        calendarHours={cal?.hours}
+        hoursSource={cal?.source}
         courses={courses}
         submissions={submissions}
         sessions={sessions}

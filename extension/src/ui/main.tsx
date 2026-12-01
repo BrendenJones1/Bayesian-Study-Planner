@@ -38,6 +38,7 @@ void openDb().then(async (db) => {
       initialSessions={await sessions.getAll()}
       putSession={putSession}
       removeSession={sessions.delete}
+      ownBlocks={await stores(db).own_block.getAll()}
       connect={() => connectCalendar()}
       onExport={async () => downloadJson(await exportData(db))}
     />,
