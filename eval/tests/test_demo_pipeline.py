@@ -302,7 +302,7 @@ def test_live_mode_asks_only_freebusy_and_events_scopes_and_touches_only_its_sta
     monkeypatch.setenv("BSP_GOOGLE_CLIENT_SECRETS", str(tmp_path / "client.json"))
     monkeypatch.setenv("BSP_GOOGLE_CALENDAR_ID", CALENDAR)
 
-    code, out, _ = run(capsys, "--persona", "typical", "--live", "--out", str(tmp_path))
+    code, out, _ = run(capsys, "--persona", "typical", "--live", "--date", "2026-12-07", "--out", str(tmp_path))
     assert code == 0 and "LIVE" in out
     names = [n for n, _ in service.log]
     assert names[0] == "freebusy.query" and names.count("freebusy.query") == 1
@@ -318,7 +318,7 @@ def test_live_mode_asks_only_freebusy_and_events_scopes_and_touches_only_its_sta
 
     # Re-running the unchanged plan sends the freeBusy query and nothing else: no duplicates.
     service.log.clear()
-    run(capsys, "--persona", "typical", "--live", "--out", str(tmp_path))
+    run(capsys, "--persona", "typical", "--live", "--date", "2026-12-07", "--out", str(tmp_path))
     assert [n for n, _ in service.log] == ["freebusy.query"]
 
     # An id that is not in the state file is refused before anything is sent.
