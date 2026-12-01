@@ -1,0 +1,392 @@
+"""Issue #193: the Python demo pipeline, one test per acceptance criterion (named after it).
+
+Everything runs on the published priors/tables/cpts-v3.json with pgmpy, offline: the network is
+blocked, no Google library is imported and no credential exists.
+"""
+
+import datetime as dt
+import json
+import os
+import re
+import socket
+import subprocess
+import sys
+import types
+from dataclasses import replace
+from pathlib import Path
+
+import pytest
+from bsp_eval.decision import ACTIONS, compare
+from bsp_eval.demo import __main__ as demo
+from bsp_eval.demo import google_client, pipeline
+from bsp_eval.demo.calendar import FREEBUSY_URL
+from bsp_eval.network_v3 import build_grade_network, load_cpts, query_final
+from bsp_eval.personas import PERSONAS, SCENARIOS, Course
+from bsp_priors.hand_built_v3 import p_at_least
+from pgmpy.inference import VariableElimination
+
+ROOT = Path(__file__).parents[2]
+CPTS = load_cpts(pipeline.CPTS_PATH)
+CALENDAR = "demo-test-calendar@group.calendar.google.com"
+EVENTS_URL = "https://www.googleapis.com/calendar/v3/calendars/"
+ROW = re.compile(r"^(.+?)\s+(\d)\s+(\d\.\d{4})\s+(\d\.\d{4})\s+(-?\d\.\d{4})(  <- chosen)?$")
+
+
+@pytest.fixture(autouse=True)
+def offline(monkeypatch):
+    """No network and no credentials in any test."""
+    def refuse(*args, **kwargs):
+        raise AssertionError("the demo tried to open a network connection")
+    monkeypatch.setattr(socket.socket, "connect", refuse)
+    monkeypatch.setattr(socket, "create_connection", refuse)
+    monkeypatch.delenv("BSP_GOOGLE_CLIENT_SECRETS", raising=False)
+    monkeypatch.delenv("BSP_GOOGLE_CALENDAR_ID", raising=False)
+
+
+def iso(hour: float, day: str = "2026-12-07") -> str:
+    """A local time in the demo's timezone, whatever offset the installed tz database gives it."""
+    return pipeline.at(dt.date.fromisoformat(day), hour).isoformat()
+
+
+def run(capsys, *args: str) -> tuple[int, str, str]:
+    code = demo.main(list(args))
+    out = capsys.readouterr()
+    return code, out.out, out.err
+
+
+def eu_rows(out: str) -> dict[str, list[tuple]]:
+    """Course -> its EU table rows (hours, P, E[stress], EU, chosen) from the printed table."""
+    rows: dict[str, list[tuple]] = {}
+    for line in out.splitlines():
+        if m := ROW.match(line):
+            rows.setdefault(m[1].strip(), []).append((int(m[2]), float(m[3]), float(m[4]), float(m[5]), bool(m[6])))
+    return rows
+
+
+def dp_plan(out: str) -> dict[str, int]:
+    line = next(x for x in out.splitlines() if x.startswith("DP plan:"))
+    return {c: int(h) for c, h in re.findall(r"([A-Z]{4} \d{3}) = (\d) h", line)}
+
+
+def printed_requests(out: str) -> list[tuple[str, str]]:
+    """(method, url) of every printed API request, in order."""
+    return re.findall(r"^(POST|PATCH|DELETE) (https://\S+)$", out, flags=re.MULTILINE)
+
+
+@pytest.mark.parametrize("persona", sorted(PERSONAS))
+def test_demo_runs_with_no_credentials_and_no_network_in_dry_run_by_default_and_exits_0(persona, capsys, tmp_path):
+    code, out, _ = run(capsys, "--persona", persona, "--out", str(tmp_path))
+    assert code == 0
+    assert "DRY RUN" in out and "LIVE" not in out
+    assert not [m for m in sys.modules if m.startswith(("googleapiclient", "google_auth_oauthlib"))]
+    # The real command line, in a fresh interpreter with no BSP_GOOGLE_* variables.
+    env = {k: v for k, v in os.environ.items() if not k.startswith("BSP_GOOGLE")}
+    proc = subprocess.run([sys.executable, "-m", "bsp_eval.demo", "--persona", persona, "--out", str(tmp_path)],
+                          check=False, capture_output=True, text=True, env=env, timeout=300)
+    assert proc.returncode == 0, proc.stderr
+    assert proc.stdout == out
+
+
+@pytest.mark.parametrize("persona", sorted(PERSONAS))
+def test_prints_the_eu_table_with_all_six_actions_for_every_course_from_pgmpy_ve_on_cpts_v3(
+        persona, capsys, tmp_path, monkeypatch):
+    calls = []
+    real = VariableElimination.query
+    monkeypatch.setattr(VariableElimination, "query", lambda self, *a, **k: calls.append(a[0]) or real(self, *a, **k))
+    _, out, _ = run(capsys, "--persona", persona, "--out", str(tmp_path))
+    rows = eu_rows(out)
+    courses = pipeline.planned_courses(PERSONAS[persona])
+    assert list(rows) == [c.code for c in courses]
+    assert {"final_pct"} <= {v for q in calls for v in q} and {"stress_next"} <= {v for q in calls for v in q}
+    lam = 0.4  # every persona is Balanced
+    for c in courses:
+        assert [r[0] for r in rows[c.code]] == list(ACTIONS)
+        model = build_grade_network(CPTS, c.K, c.w, None, c.code)  # rebuilt independently from cpts-v3.json
+        ev = pipeline.grade_evidence(c, CPTS)
+        for hours, p, s, eu, _ in rows[c.code]:
+            assert p == pytest.approx(p_at_least(query_final(model, ev, hours), c.target * 100), abs=5e-5)
+            assert eu == pytest.approx(p - lam * s, abs=2e-4)
+    assert "P(final>=t)" in out and "E[stress next]" in out and "EU" in out
+
+
+@pytest.mark.parametrize("persona", sorted(PERSONAS))
+def test_prints_the_dp_plan_the_greedy_plan_and_the_eu_difference(persona, capsys, tmp_path):
+    _, out, _ = run(capsys, "--persona", persona, "--out", str(tmp_path))
+    p = PERSONAS[persona]
+    H, _, src = pipeline.budget(pipeline.DEFAULT_DATE, pipeline.persona_busy(p, pipeline.DEFAULT_DATE) or None,
+                                p.hours, [])
+    day = pipeline.decide(p, CPTS, pipeline.DEFAULT_DATE, H, p.lam, src)
+    want = compare(day.p, day.s, day.lam, H, fixed=[b is not None for b in day.bounds])
+    assert dp_plan(out) == dict(zip(day.codes, want.dp.hours))
+    greedy = next(x for x in out.splitlines() if x.startswith("Greedy plan:"))
+    assert greedy.startswith("Greedy plan: " + ", ".join(f"{c} = {h} h" for c, h in zip(day.codes, want.greedy.hours)))
+    assert f"EU difference (DP - greedy): {want.greedy_loss:.4f}" in out
+    chosen = {c: next(r[0] for r in rs if r[4]) for c, rs in eu_rows(out).items()}
+    assert chosen == dp_plan(out)
+
+
+def test_dry_run_prints_one_freebusy_query_then_inserts_patches_and_deletes_and_writes_the_ics(
+        capsys, tmp_path, monkeypatch):
+    # An earlier run left one block of the first course at 21:00 (to be moved) and one of a course no
+    # longer planned (to be deleted); the other courses' blocks are new.
+    typical = PERSONAS["typical"]
+    first = pipeline.planned_courses(typical)[0].code
+    variant = replace(typical, stored=((first, 21, 22, 1), ("CPSC 100", 12, 13, 1)))
+    monkeypatch.setitem(demo.PERSONAS, "typical", variant)
+    monkeypatch.setenv("BSP_GOOGLE_CALENDAR_ID", CALENDAR)  # a dry run may name the test calendar; it sends nothing
+    code, out, _ = run(capsys, "--persona", "typical", "--hours", "6", "--out", str(tmp_path))
+    assert code == 0
+    reqs = printed_requests(out)
+    assert reqs[0] == ("POST", FREEBUSY_URL)
+    assert sum(url == FREEBUSY_URL for _, url in reqs) == 1
+    events = reqs[1:]
+    assert all(url.startswith(EVENTS_URL + "demo-test-calendar%40group.calendar.google.com/events") for _, url in events)
+    assert {m for m, _ in events} == {"POST", "PATCH", "DELETE"}
+    assert [m for m, _ in events if m == "DELETE"] == ["DELETE"] and events[-1][0] == "DELETE"
+    assert events[-1][1].endswith("/demo-event-2")  # the CPSC 100 block, addressed by its stored id
+    bodies = [json.loads(b) for b in re.findall(r"^(\{\n.*?\n\})$", out, flags=re.MULTILINE | re.DOTALL)]
+    assert bodies[0]["items"] == [{"id": "primary"}, {"id": CALENDAR}]
+    assert all(set(b) == {"summary", "start", "end", "transparency"} for b in bodies[1:])
+    ics = (tmp_path / "bsp-typical-2026-12-07.ics").read_text()
+    assert ics.count("BEGIN:VEVENT") == len(bodies) - 1 and f"Wrote {tmp_path}" in out
+
+
+def test_budget_h_comes_from_hours_without_free_busy_data_and_from_busy_intervals_with_busy(capsys, tmp_path):
+    _, out, _ = run(capsys, "--persona", "struggling", "--hours", "3", "--out", str(tmp_path))
+    assert "Hours budget H = 3 h, from manual hours" in out
+    assert sum(dp_plan(out).values()) <= 3
+    busy = [{"start": iso(8), "end": iso(20)}]  # free 20:00-22:00
+    _, out, _ = run(capsys, "--persona", "struggling", "--hours", "6", "--busy", json.dumps(busy), "--out", str(tmp_path))
+    assert "Hours budget H = 2 h, from free/busy" in out
+    assert sum(dp_plan(out).values()) <= 2
+    path = tmp_path / "busy.json"  # a freeBusy reply saved to a file works too
+    path.write_text(json.dumps({"calendars": {"primary": {"busy": busy}}}))
+    _, out, _ = run(capsys, "--persona", "struggling", "--busy", str(path), "--out", str(tmp_path))
+    assert "Hours budget H = 2 h, from free/busy" in out
+
+
+@pytest.mark.parametrize("env", [
+    {},
+    {"BSP_GOOGLE_CLIENT_SECRETS": "/x/client.json"},
+    {"BSP_GOOGLE_CALENDAR_ID": CALENDAR},
+    {"BSP_GOOGLE_CLIENT_SECRETS": "/x/client.json", "BSP_GOOGLE_CALENDAR_ID": "primary"},
+    {"BSP_GOOGLE_CLIENT_SECRETS": "/x/client.json", "BSP_GOOGLE_CALENDAR_ID": " Primary "},
+])
+def test_live_refuses_unless_both_env_vars_are_set_and_refuses_calendar_id_primary(env, capsys, monkeypatch):
+    for k, v in env.items():
+        monkeypatch.setenv(k, v)
+    monkeypatch.setattr(google_client, "build_service", lambda *a: pytest.fail("must refuse before any Google call"))
+    code, out, err = run(capsys, "--persona", "typical", "--live")
+    assert code == 2 and err.startswith("error: ") and out == ""
+    with pytest.raises(google_client.LiveConfigError):
+        google_client.live_config(env)
+
+
+class FakeEvents:
+    def __init__(self, log: list, gone: set[str]):
+        self.log, self.gone, self.n = log, gone, 0
+
+    def _call(self, name: str, **kw):
+        self.log.append((name, kw))
+        if kw.get("eventId") in self.gone:
+            err = Exception("not found")
+            err.resp = types.SimpleNamespace(status=404)
+            return types.SimpleNamespace(execute=lambda: (_ for _ in ()).throw(err))
+        self.n += 1
+        return types.SimpleNamespace(execute=lambda: {"id": f"new-{self.n}"})
+
+    def insert(self, **kw):
+        return self._call("events.insert", **kw)
+
+    def patch(self, **kw):
+        return self._call("events.patch", **kw)
+
+    def delete(self, **kw):
+        return self._call("events.delete", **kw)
+
+    def list(self, **kw):
+        self.log.append(("events.list", kw))
+        raise AssertionError("events.list must never be called")
+
+    def get(self, **kw):
+        self.log.append(("events.get", kw))
+        raise AssertionError("events.get must never be called")
+
+
+class FakeService:
+    """Stands in for googleapiclient's Calendar v3 Resource; records every call."""
+
+    def __init__(self, busy: list, gone: set[str] = frozenset()):
+        self.log: list = []
+        self._events = FakeEvents(self.log, set(gone))
+        self.busy = busy
+
+    def freebusy(self):
+        def query(body):
+            self.log.append(("freebusy.query", {"body": body}))
+            return types.SimpleNamespace(execute=lambda: {"calendars": {i["id"]: {"busy": self.busy}
+                                                                       for i in body["items"]}})
+        return types.SimpleNamespace(query=query)
+
+    def events(self):
+        return self._events
+
+
+def fake_google_modules(monkeypatch, seen: dict):
+    """Fake google-auth / oauthlib / api-client modules that record the scopes asked for."""
+    class Creds:
+        valid, expired, refresh_token = True, False, None
+
+        def to_json(self):
+            return "{}"
+
+    class Flow:
+        @staticmethod
+        def from_client_secrets_file(path, scopes):
+            seen["flow"] = list(scopes)
+            return types.SimpleNamespace(run_local_server=lambda port: Creds())
+
+    mods = {
+        "google": types.ModuleType("google"),
+        "google.auth": types.ModuleType("google.auth"),
+        "google.auth.transport": types.ModuleType("google.auth.transport"),
+        "google.auth.transport.requests": types.SimpleNamespace(Request=object),
+        "google.oauth2": types.ModuleType("google.oauth2"),
+        "google.oauth2.credentials": types.SimpleNamespace(Credentials=types.SimpleNamespace(
+            from_authorized_user_file=lambda f, scopes: seen.setdefault("token", list(scopes)) and Creds())),
+        "google_auth_oauthlib": types.ModuleType("google_auth_oauthlib"),
+        "google_auth_oauthlib.flow": types.SimpleNamespace(InstalledAppFlow=Flow),
+        "googleapiclient": types.ModuleType("googleapiclient"),
+        "googleapiclient.discovery": types.SimpleNamespace(
+            build=lambda *a, **k: seen.setdefault("build", (a, sorted(k))) and "service"),
+    }
+    for name, mod in mods.items():
+        monkeypatch.setitem(sys.modules, name, mod)
+
+
+def test_live_mode_asks_only_freebusy_and_events_scopes_and_touches_only_its_state_file_ids_never_list_or_get(
+        capsys, tmp_path, monkeypatch):
+    scopes = ["https://www.googleapis.com/auth/calendar.freebusy", "https://www.googleapis.com/auth/calendar.events"]
+    assert list(google_client.SCOPES) == scopes
+    seen: dict = {}
+    fake_google_modules(monkeypatch, seen)
+    assert google_client.build_service("/x/client.json", tmp_path / "token.json") == "service"
+    assert seen["flow"] == scopes  # first run: the consent screen asks for these two scopes only
+    google_client.build_service("/x/client.json", tmp_path / "token.json")
+    assert seen["token"] == scopes  # later runs: the cached token is loaded with the same two
+
+    # The planner's own state: one block on the planned day (at a time the new plan moves), one that
+    # Google no longer knows, and one on another day that must be left alone.
+    state_path = tmp_path / "demo-state.json"
+    first = pipeline.planned_courses(PERSONAS["typical"])[0].code
+    stored = [
+        {"event_id": "own-1", "course": first, "date": "2026-12-07", "start": iso(21), "end": iso(22),
+         "hours_action": 1},
+        {"event_id": "own-gone", "course": "CPSC 100", "date": "2026-12-07", "start": iso(12), "end": iso(13),
+         "hours_action": 1},
+        {"event_id": "own-other-day", "course": first, "date": "2026-12-08", "start": iso(8, "2026-12-08"),
+         "end": iso(9, "2026-12-08"), "hours_action": 1},
+    ]
+    state_path.write_text(json.dumps(stored))
+    service = FakeService(busy=[{"start": iso(9), "end": iso(18)}],
+                          gone={"own-gone"})
+    monkeypatch.setattr(google_client, "STATE_PATH", state_path)
+    monkeypatch.setattr(google_client, "build_service", lambda secrets: service)
+    monkeypatch.setenv("BSP_GOOGLE_CLIENT_SECRETS", str(tmp_path / "client.json"))
+    monkeypatch.setenv("BSP_GOOGLE_CALENDAR_ID", CALENDAR)
+
+    code, out, _ = run(capsys, "--persona", "typical", "--live", "--out", str(tmp_path))
+    assert code == 0 and "LIVE" in out
+    names = [n for n, _ in service.log]
+    assert names[0] == "freebusy.query" and names.count("freebusy.query") == 1
+    assert not {"events.list", "events.get"} & set(names)
+    assert set(names) <= {"freebusy.query", "events.insert", "events.patch", "events.delete"}
+    touched = [kw["eventId"] for n, kw in service.log if n in ("events.patch", "events.delete")]
+    assert touched and set(touched) <= {"own-1", "own-gone"}
+    assert all(kw["calendarId"] == CALENDAR for n, kw in service.log if n.startswith("events."))
+    after = json.loads(state_path.read_text())
+    ids = {r["event_id"] for r in after}
+    assert "own-gone" not in ids and "own-other-day" in ids and "own-1" in ids
+    assert all(i.startswith(("own-", "new-")) for i in ids)
+
+    # Re-running the unchanged plan sends the freeBusy query and nothing else: no duplicates.
+    service.log.clear()
+    run(capsys, "--persona", "typical", "--live", "--out", str(tmp_path))
+    assert [n for n, _ in service.log] == ["freebusy.query"]
+
+    # An id that is not in the state file is refused before anything is sent.
+    bad = [{"method": "DELETE", "url": "x", "body": None, "record": {"event_id": "someone-elses"}}]
+    with pytest.raises(ValueError, match="state file"):
+        google_client.execute(service, CALENDAR, bad, after)
+    assert [n for n, _ in service.log] == ["freebusy.query"]
+
+
+def plans_under_balanced(capsys, tmp_path) -> dict[str, dict[str, int]]:
+    return {name: dp_plan(run(capsys, "--persona", name, "--lambda", "balanced", "--out", str(tmp_path))[1])
+            for name in PERSONAS}
+
+
+def test_three_personas_give_at_least_two_different_plans_under_balanced_and_struggling_differs_from_advanced(
+        capsys, tmp_path):
+    plans = plans_under_balanced(capsys, tmp_path)
+    assert len({tuple(sorted(p.items())) for p in plans.values()}) >= 2
+    s, a = plans["struggling"], plans["advanced"]
+    assert s != a
+    assert sum(s.values()) != sum(a.values())  # not only different courses: a different amount of study
+
+
+def test_a_persona_with_at_least_three_courses_gets_different_hours_for_at_least_two_of_them(capsys, tmp_path):
+    plans = plans_under_balanced(capsys, tmp_path)
+    three = [n for n, p in PERSONAS.items() if len(pipeline.planned_courses(p)) >= 3]
+    assert three
+    assert any(len(set(plans[n].values())) >= 2 for n in three)
+
+
+def test_rest_day_scenario_prints_only_deletes(capsys, tmp_path):
+    code, out, _ = run(capsys, "--scenario", "rest-day", "--out", str(tmp_path))
+    assert code == 0
+    assert set(dp_plan(out).values()) == {0}
+    reqs = printed_requests(out)
+    assert reqs[0] == ("POST", FREEBUSY_URL)  # the query that sets H, sent before every plan
+    events = reqs[1:]
+    assert events and {m for m, _ in events} == {"DELETE"}
+    assert sorted(u.rsplit("/", 1)[1] for _, u in events) == ["demo-event-1", "demo-event-2"]
+    assert "Rest day" in out and not list(tmp_path.glob("*.ics"))
+
+
+def test_bounds_first_a_course_settled_by_bounds_is_never_queried_and_gets_0_hours(monkeypatch):
+    queried = []
+    real = pipeline.build_grade_network
+    monkeypatch.setattr(pipeline, "build_grade_network",
+                        lambda cpts, K, w, cov=None, course=None: queried.append(course) or real(cpts, K, w, cov, course))
+    typical = PERSONAS["typical"]
+    locked = Course("ECON 101", exam_in_days=4, K=3, w=0.3, target=0.5, coursework_score=0.8, graded_weight=0.7,
+                    mastery=("med",) * 3, difficulty=(None,) * 3, study_so_far="low")
+    day = pipeline.decide(replace(typical, courses=(*typical.courses, locked)), CPTS, pipeline.DEFAULT_DATE, 6,
+                          "grades", "manual")
+    assert "ECON 101" not in queried and len(queried) == len(typical.courses)
+    assert day.plan["ECON 101"] == 0 and day.p[day.codes.index("ECON 101")] == (1.0,) * 6
+    day = pipeline.decide(SCENARIOS["rest-day"], CPTS, pipeline.DEFAULT_DATE, 6, "grades", "manual")
+    assert queried == [c.code for c in pipeline.planned_courses(typical)] and set(day.plan.values()) == {0}
+
+
+@pytest.mark.parametrize("hours", ["0", "1", "6"])
+def test_no_path_test_or_default_reduces_the_action_set_below_six_values(hours, capsys, tmp_path):
+    assert ACTIONS == (0, 1, 2, 3, 4, 5)
+    for args in [*(("--persona", n) for n in PERSONAS), *(("--scenario", n) for n in SCENARIOS)]:
+        _, out, _ = run(capsys, *args, "--hours", hours, "--out", str(tmp_path))
+        rows = eu_rows(out)
+        assert rows and all([r[0] for r in rs] == list(ACTIONS) for rs in rows.values())
+    for p in [*PERSONAS.values(), *SCENARIOS.values()]:
+        day = pipeline.decide(p, CPTS, pipeline.DEFAULT_DATE, int(hours), p.lam, "manual")
+        assert all(len(row) == 6 for row in day.p) and len(day.s) >= 6
+
+
+def test_eval_readme_documents_the_commands_the_environment_variables_and_the_dry_run_output():
+    text = (ROOT / "eval" / "README.md").read_text()
+    for needle in ["python -m bsp_eval.demo --persona", "--persona struggling|typical|advanced", "--scenario rest-day",
+                   "--hours", "--busy", "--out", "--date", "--lambda", "--live", 'pip install -e "eval[calendar]"',
+                   "BSP_GOOGLE_CLIENT_SECRETS", "BSP_GOOGLE_CALENDAR_ID", "primary", "~/.config/bsp/token.json",
+                   "~/.config/bsp/demo-state.json", "calendar.freebusy", "calendar.events",
+                   "DRY RUN", "P(final>=t)", "DP plan:", "Greedy plan:", "EU difference", FREEBUSY_URL]:
+        assert needle in text, needle
