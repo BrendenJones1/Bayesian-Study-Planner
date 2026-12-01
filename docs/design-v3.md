@@ -98,7 +98,7 @@ flowchart TD
   classDef detQuery fill:#e6e6e6,stroke:#cf222e,stroke-width:4px,color:#111111
 ```
 
-Legend: blue = learned from data (#5, #6, #10, #16, #18); purple = linking table (#11); yellow = hand-built (#4, #7, #17); grey = deterministic (#8, #9, #12); unshaded = observed root with a prior; thick red border = query variable (Final %, Stress next).
+Legend: blue = learned from data (#5, #6, #10, #16, #18); purple = linking table (#11); yellow = hand-built (#4, #7, #17); grey = deterministic (#8, #9, #12); unshaded = root with a prior (#3, #13, #14 and #15 are always observed; #1 and #2 may be unobserved); thick red border = query variable (Final %, Stress next).
 
 Two Bayesian networks and a decision layer outside them.
 
