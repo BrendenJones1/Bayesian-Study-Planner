@@ -492,6 +492,19 @@ def test_live_without_date_plans_today_and_says_the_date_before_sending_any_requ
     assert f"planned day: {pipeline.DEFAULT_DATE}" in out and "2026-12-02" not in out
 
 
+def test_readme_states_that_the_three_lambda_presets_give_the_same_plan_for_all_personas_and_it_is_true(
+        capsys, tmp_path):
+    for name in PERSONAS:
+        plans = [dp_plan(run(capsys, "--persona", name, "--lambda", lam, "--out", str(tmp_path))[1])
+                 for lam in ("grades", "balanced", "wellbeing")]
+        assert plans[0] == plans[1] == plans[2], name
+    day = pipeline.decide(SCENARIOS["rest-day"], CPTS, pipeline.DEFAULT_DATE, 6, "balanced", "manual")
+    assert all(b is not None for b in day.bounds) and set(day.plan.values()) == {0}  # bounds, not the EU
+    text = " ".join((ROOT / "eval" / "README.md").read_text().split())
+    assert "the three lambda presets give the same plan for all three personas" in text
+    assert "rest-day scenario comes from the bounds" in text
+
+
 @pytest.mark.parametrize("account, calendar, refused", [
     (None, "primary", True),
     ("student@gmail.com", "student@gmail.com", True),

@@ -161,6 +161,12 @@ Plans under Balanced on the default day: struggling MATH 100 = 0 h, CHEM 121 = 3
 MATH 200 = 2 h, COSC 111 = 2 h, MATH 221 = 1 h; advanced MATH 101 = 1 h, ECON 101 = 1 h; rest-day scenario 0 h
 everywhere (both courses settled by bounds), which prints the freeBusy query and two deletes.
 
+**Plainly:** with the current tables, the three lambda presets give the same plan for all three personas, so
+`--lambda` changes the EU numbers but not the chosen hours of any demo persona. Lambda changes the plan only on days
+where an extra hour of study raises E[stress next] by much more than it raises P(final ≥ t). And the rest-day scenario
+comes from the bounds (the targets are settled by arithmetic on the coursework scores, before any inference), not from
+the expected utility trading grades against stress.
+
 What drives these plans, with the learned tables: the whole 0 → 5 h gain in P(final ≥ t) is a few points per
 course, and E[stress next] rises little with hours (it is flat when tomorrow's load is already high), so the plan
 mostly follows where P stops rising (sooner for higher study so far: the advanced student's P is flat after 1 h)
