@@ -70,7 +70,11 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     # Busy intervals: the live freeBusy reply; else --busy; else none if --hours is given; else the persona's.
     if a.live:
-        busy = google_client.query_busy(service, freebusy)
+        try:
+            busy = google_client.query_busy(service, freebusy)
+        except google_client.FreeBusyError as e:
+            print(f"error: {e}", file=sys.stderr)
+            return 2
     elif a.busy:
         busy = parse_busy(a.busy)
     else:

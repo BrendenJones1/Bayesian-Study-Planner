@@ -216,16 +216,18 @@ class FakeEvents:
 class FakeService:
     """Stands in for googleapiclient's Calendar v3 Resource; records every call."""
 
-    def __init__(self, busy: list, gone: set[str] = frozenset()):
+    def __init__(self, busy: list, gone: set[str] = frozenset(), errors: dict[str, list] | None = None):
         self.log: list = []
         self._events = FakeEvents(self.log, set(gone))
         self.busy = busy
+        self.errors = errors or {}  # calendar id -> the `errors` Google returns for it
 
     def freebusy(self):
         def query(body):
             self.log.append(("freebusy.query", {"body": body}))
-            return types.SimpleNamespace(execute=lambda: {"calendars": {i["id"]: {"busy": self.busy}
-                                                                       for i in body["items"]}})
+            return types.SimpleNamespace(execute=lambda: {"calendars": {
+                i["id"]: {"errors": self.errors[i["id"]], "busy": []} if i["id"] in self.errors
+                else {"busy": self.busy} for i in body["items"]}})
         return types.SimpleNamespace(query=query)
 
     def events(self):
@@ -415,3 +417,16 @@ def test_the_oauth_token_file_is_created_with_mode_0600_from_the_start(monkeypat
     assert (tmp_path / "cfg").stat().st_mode & 0o777 == 0o700
     assert [(Path(p).name, m) for p, m in created] == [("token.json", 0o600), ("demo-state.json", 0o600),
                                                        ("token.json", 0o600)]
+
+
+def test_a_per_calendar_error_in_the_freebusy_reply_stops_the_run_with_a_clear_message(capsys, tmp_path, monkeypatch):
+    service = FakeService(busy=[], errors={CALENDAR: [{"domain": "global", "reason": "notFound"}]})
+    monkeypatch.setattr(google_client, "STATE_PATH", tmp_path / "demo-state.json")
+    monkeypatch.setattr(google_client, "build_service", lambda secrets, **kw: service)
+    monkeypatch.setenv("BSP_GOOGLE_CLIENT_SECRETS", str(tmp_path / "client.json"))
+    monkeypatch.setenv("BSP_GOOGLE_CALENDAR_ID", CALENDAR)
+    code, out, err = run(capsys, "--persona", "typical", "--live", "--hours", "4", "--out", str(tmp_path))
+    assert code == 2 and "Hours budget" not in out
+    assert err.startswith("error: ") and CALENDAR in err and "notFound" in err
+    assert [n for n, _ in service.log] == ["freebusy.query"]  # no event was written, no manual-hours fallback
+    assert not (tmp_path / "demo-state.json").exists()

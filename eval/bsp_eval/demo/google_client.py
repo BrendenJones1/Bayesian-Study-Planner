@@ -33,6 +33,10 @@ class LiveConfigError(ValueError):
     """The environment does not allow a live run."""
 
 
+class FreeBusyError(RuntimeError):
+    """Google answered the free/busy query but could not read one of the calendars asked."""
+
+
 def live_config(env: Mapping[str, str] = os.environ) -> tuple[str, str]:
     """(client secrets path, calendar id) from BSP_GOOGLE_CLIENT_SECRETS and BSP_GOOGLE_CALENDAR_ID.
 
@@ -95,8 +99,17 @@ def save_state(records: Sequence[Mapping[str, Any]], path: Path = STATE_PATH) ->
 
 
 def query_busy(service: Any, request: Mapping[str, Any]) -> list[dict[str, str]]:
-    """Send the freeBusy query; return the busy intervals of every calendar asked, merged."""
+    """Send the freeBusy query; return the busy intervals of every calendar asked, merged.
+
+    Raises FreeBusyError naming the calendar when the reply carries `errors` for it (a mistyped id,
+    or a calendar the account cannot read): that is not "free all day".
+    """
     reply = service.freebusy().query(body=request["body"]).execute()
+    for cal_id, cal in reply.get("calendars", {}).items():
+        if cal.get("errors"):
+            reasons = ", ".join(str(e.get("reason", e)) for e in cal["errors"])
+            raise FreeBusyError(f"Google could not read calendar {cal_id!r} ({reasons}); check the calendar id "
+                                "and that this account can see it. Nothing was sent")
     return [b for cal in reply.get("calendars", {}).values() for b in cal.get("busy", [])]
 
 
