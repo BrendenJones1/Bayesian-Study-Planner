@@ -61,7 +61,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         except google_client.LiveConfigError as e:
             print(f"error: {e}", file=sys.stderr)
             return 2
-        state = google_client.load_state()
+        state = google_client.load_state(google_client.STATE_PATH)
         stored = [r for r in state if r["date"] == a.date.isoformat()]
     else:
         calendar_id = os.environ.get("BSP_GOOGLE_CALENDAR_ID") or DRY_RUN_CALENDAR
