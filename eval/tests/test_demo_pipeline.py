@@ -373,7 +373,10 @@ def test_bounds_first_a_course_settled_by_bounds_is_never_queried_and_gets_0_hou
                           "grades", "manual")
     assert "ECON 101" not in queried and len(queried) == len(typical.courses)
     assert day.plan["ECON 101"] == 0 and day.p[day.codes.index("ECON 101")] == (1.0,) * 6
-    day = pipeline.decide(SCENARIOS["rest-day"], CPTS, pipeline.DEFAULT_DATE, 6, "grades", "manual")
+    reason = day.bounds[day.codes.index("ECON 101")].reason  # the printed report says why, not just 0 h
+    printed = pipeline.report(day)
+    assert reason and "bounds first" in printed and f"no network query: {reason}" in printed
+    day =pipeline.decide(SCENARIOS["rest-day"], CPTS, pipeline.DEFAULT_DATE, 6, "grades", "manual")
     assert queried == [c.code for c in pipeline.planned_courses(typical)] and set(day.plan.values()) == {0}
 
 
