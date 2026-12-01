@@ -1,4 +1,4 @@
-"""Linking table #11, P(Exam % bin | Exam standing decile), from UBC Grades.
+"""Linking table #11, P(Exam % bin | Exam standing decile), and Course difficulty labels (#1 evidence).
 
 Research basis: equipercentile linking (Kolen & Brennan, Test Equating, Scaling, and Linking). A class
 standing learned in OULAD (a decile, 1 = lowest) is matched to the percent bin that the same rank earns in
@@ -12,6 +12,7 @@ rank on the exam maps to the grade at the same rank of the final-grade distribut
 Input: the committed priors/tables/ubc_grade_bins.csv (course, year, bin, students, avg).
 CLI: python -m bsp_priors.linking_v3 --bins priors/tables/ubc_grade_bins.csv
          --out priors/tables/v3/ubc_linking_counts.csv
+         --difficulty-out priors/tables/v3/ubc_course_difficulty.csv
 """
 
 import argparse
@@ -30,6 +31,7 @@ ALPHA = 1.0  # Laplace, invariant 5a
 # 11 pseudo-counts per decile, smoothing is then at most 11/41 of each row (design-v3, #11 Linking).
 LINKING_MIN_STUDENTS = 300
 POOLED = "pooled"  # course value of the all-courses default block
+DIFFICULTY_STATES = ["hard", "med", "easy"]  # thirds of (course avg - department avg), lowest first
 
 
 def _as_counts(bin_counts: Sequence[float] | Mapping[str, float]) -> np.ndarray:
@@ -109,11 +111,37 @@ def build_linking_counts(bins_csv: Path, years: int = 5, min_students: int = LIN
     return pd.concat(blocks, ignore_index=True)
 
 
+def course_difficulty_labels(bins_df: pd.DataFrame, years: int = 5) -> pd.DataFrame:
+    """Course difficulty (#1 evidence) per course: columns course, course_difficulty.
+
+    A course's student-weighted average grade over the last `years` years, minus its department's
+    (subject code: the letters before the number) student-weighted average over the same years, is
+    ranked across all courses and cut into thirds by rank (ties broken by course code): lowest third
+    `hard`, middle `med`, highest `easy`. Relative difficulty within the same school, never raw scores
+    across datasets (CLAUDE.md 5c).
+    """
+    bins = _last_years(bins_df, years)
+    cy = bins.groupby(["course", "year"]).agg(students=("students", "sum"), avg=("avg", "first")).reset_index()
+    cy["dept"] = cy["course"].str.extract(r"^([A-Za-z]+)", expand=False)
+    cy["points"] = cy["avg"] * cy["students"]
+    course = cy.groupby("course").agg(dept=("dept", "first"), points=("points", "sum"), students=("students", "sum"))
+    dept = course.groupby("dept")[["points", "students"]].sum()
+    gap = course["points"] / course["students"] - (dept["points"] / dept["students"]).reindex(course["dept"]).to_numpy()
+    ranked = gap.rename("gap").reset_index().sort_values(["gap", "course"], kind="stable").reset_index(drop=True)
+    third = np.arange(len(ranked)) * 3 // len(ranked)
+    ranked["course_difficulty"] = [DIFFICULTY_STATES[t] for t in third]
+    return ranked.sort_values("course")[["course", "course_difficulty"]].reset_index(drop=True)
+
+
 if __name__ == "__main__":
-    ap = argparse.ArgumentParser(description="UBC Grades linking counts (#11)")
+    ap = argparse.ArgumentParser(description="UBC Grades linking counts (#11) and course difficulty labels (#1)")
     ap.add_argument("--bins", type=Path, required=True)
     ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--difficulty-out", type=Path)
     ap.add_argument("--years", type=int, default=5)
     a = ap.parse_args()
     a.out.parent.mkdir(parents=True, exist_ok=True)
     build_linking_counts(a.bins, a.years).to_csv(a.out, index=False, float_format="%.10g", lineterminator="\n")
+    if a.difficulty_out:
+        a.difficulty_out.parent.mkdir(parents=True, exist_ok=True)
+        course_difficulty_labels(_read_bins(a.bins), a.years).to_csv(a.difficulty_out, index=False, lineterminator="\n")

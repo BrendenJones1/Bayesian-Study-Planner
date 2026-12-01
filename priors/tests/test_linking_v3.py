@@ -92,8 +92,9 @@ def test_criterion_4_last_five_years_pooled_courses_below_300_fall_back_and_buil
 
 def test_criterion_5_cli_writes_one_row_per_course_decile_and_bin(tmp_path):
     out = tmp_path / "v3" / "ubc_linking_counts.csv"
-    subprocess.run([sys.executable, "-m", "bsp_priors.linking_v3", "--bins", str(BINS_CSV), "--out", str(out)],
-                   check=True, capture_output=True)
+    diff = tmp_path / "v3" / "ubc_course_difficulty.csv"
+    subprocess.run([sys.executable, "-m", "bsp_priors.linking_v3", "--bins", str(BINS_CSV), "--out", str(out),
+                    "--difficulty-out", str(diff)], check=True, capture_output=True)
     df = pd.read_csv(out, dtype={"course": str, "bin": str})
     assert list(df.columns) == ["course", "decile", "bin", "count"]
     assert not df.duplicated(["course", "decile", "bin"]).any()
@@ -120,6 +121,33 @@ def test_criterion_6_course_with_all_students_in_one_bin_gives_valid_table_with_
         np.testing.assert_allclose(p.sum(axis=1), np.ones(10))
     p = lk.linking_table([0] * 11)  # no students at all: uniform
     np.testing.assert_allclose(p, np.full((10, 11), 1 / 11))
+
+
+def test_criterion_7_course_difficulty_labels_are_thirds_of_course_minus_department_average():
+    # Three departments; gap = course avg - its department's student-weighted avg.
+    rows = [
+        # AAA dept avg = (60*100 + 80*100)/200 = 70 -> AAA 100: -10, AAA 200: +10
+        ("AAA 100", 2024, {"60-63": 100}, 60.0),
+        ("AAA 200", 2024, {"80-84": 100}, 80.0),
+        # BBB: 2023 avg 70 (100 students) and 2024 avg 76 (300) -> BBB 100 weighted avg 74.5;
+        # BBB 200 avg 80.5 (100) -> dept (74.5*400 + 80.5*100)/500 = 75.7 -> gaps -1.2, +4.8
+        ("BBB 100", 2023, {"68-71": 100}, 70.0),
+        ("BBB 100", 2024, {"76-79": 300}, 76.0),
+        ("BBB 200", 2024, {"80-84": 100}, 80.5),
+        # CC: CC 101 avg 65 (50), CC 102 avg 75 (50) -> dept 70 -> gaps -5, +5
+        ("CC 101", 2024, {"64-67": 50}, 65.0),
+        ("CC 102", 2024, {"72-75": 50}, 75.0),
+    ]
+    labels = lk.course_difficulty_labels(_bins_frame(rows))
+    assert list(labels.columns) == ["course", "course_difficulty"]
+    got = dict(zip(labels["course"], labels["course_difficulty"], strict=True))
+    # ranked gaps: AAA 100 -10, CC 101 -5 | BBB 100 -1.2, BBB 200 +4.8 | CC 102 +5, AAA 200 +10
+    assert got == {"AAA 100": "hard", "CC 101": "hard", "BBB 100": "med", "BBB 200": "med",
+                   "CC 102": "easy", "AAA 200": "easy"}
+    committed = Path(__file__).resolve().parents[1] / "tables" / "v3" / "ubc_course_difficulty.csv"
+    committed_labels = pd.read_csv(committed, dtype=str)
+    pd.testing.assert_frame_equal(committed_labels, lk.course_difficulty_labels(
+        pd.read_csv(BINS_CSV, dtype={"course": str, "bin": str})))
 
 
 @pytest.mark.parametrize("bad", [[1] * 10, [1] * 12])
