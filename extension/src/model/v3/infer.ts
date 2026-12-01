@@ -28,7 +28,7 @@ import { DAYS_LEFT, DECILES, DIFFICULTY3, HOURS, LEVELS3, PCT_BINS, STRESS_WEIGH
 import { finalPctTable, halfUpLevel, loadTomorrowTable, pAtLeast, preparationTable } from "./tables";
 
 type Nested = number | Nested[];
-type State = string | number;
+export type State = string | number;
 
 /** One table of cpts-v3.json: values nest the parents in order, then the node's own state. */
 export interface CptTable {
@@ -58,18 +58,16 @@ export interface GradeQuery {
 }
 
 const ROW_TOL = 1e-9;
-const validated = new WeakMap<object, number[]>();
 
 /**
  * A table's values as a flat row-major array, after checking its parents, states and shape and that every row is
- * a distribution. Throws on any mismatch; the result is cached per values array.
+ * a distribution. Throws on any mismatch. Nothing is cached: a table edited in place is read afresh on the next
+ * query, so an answer can never come from stale numbers (the largest table has 270 entries, so this is cheap).
  */
-function read(name: string, table: CptTable | undefined, parents: [string, readonly State[]][], states: readonly State[], values?: Nested): number[] {
+export function readTable(name: string, table: CptTable | undefined, parents: [string, readonly State[]][], states: readonly State[], values?: Nested): number[] {
   if (!table) throw new Error(`cpts-v3.json has no table "${name}"`);
   const v = values ?? table.values;
   if (!Array.isArray(v)) throw new Error(`Table "${name}" has no values`);
-  const cached = validated.get(v);
-  if (cached) return cached;
   const same = (a: readonly State[] | undefined, b: readonly State[]) => !!a && a.length === b.length && a.every((x, i) => x === b[i]);
   if (!same(table.parents ?? [], parents.map(([p]) => p))) throw new Error(`Table "${name}" has unexpected parents`);
   for (const [p, s] of parents) if (!same(table.parent_states?.[p], s)) throw new Error(`Table "${name}" has unexpected states for parent ${p}`);
@@ -92,7 +90,6 @@ function read(name: string, table: CptTable | undefined, parents: [string, reado
     for (let k = 0; k < n; k++) sum += flat[r + k];
     if (Math.abs(sum - 1) > ROW_TOL) throw new Error(`Table "${name}" has a row that does not sum to 1`);
   }
-  validated.set(v, flat);
   return flat;
 }
 
@@ -124,14 +121,16 @@ export function queryFinal(cpts: CptsV3, query: GradeQuery, hours: number): numb
   const cw = stateIndex("coursework_pct", PCT_BINS, evidence.coursework_pct);
 
   const t = cpts.tables;
-  const pC = read("course_difficulty", t.course_difficulty, [], DIFFICULTY3);
-  const pS = read("study_so_far", t.study_so_far, [], LEVELS3);
-  const pD = read("module_difficulty", t.module_difficulty, [["course_difficulty", DIFFICULTY3]], DIFFICULTY3);
-  const pM = read("mastery", t.mastery, [["study_so_far", LEVELS3], ["module_difficulty", DIFFICULTY3]], LEVELS3);
-  const pX = read("exam_standing", t.exam_standing, [["overall_mastery", LEVELS3], ["preparation", LEVELS3], ["exam_difficulty", DIFFICULTY3]], DECILES);
-  const entry = course ? t.exam_pct?.by_course?.[course] : undefined;
+  const pC = readTable("course_difficulty", t.course_difficulty, [], DIFFICULTY3);
+  const pS = readTable("study_so_far", t.study_so_far, [], LEVELS3);
+  const pD = readTable("module_difficulty", t.module_difficulty, [["course_difficulty", DIFFICULTY3]], DIFFICULTY3);
+  const pM = readTable("mastery", t.mastery, [["study_so_far", LEVELS3], ["module_difficulty", DIFFICULTY3]], LEVELS3);
+  const pX = readTable("exam_standing", t.exam_standing, [["overall_mastery", LEVELS3], ["preparation", LEVELS3], ["exam_difficulty", DIFFICULTY3]], DECILES);
+  // Own keys only: a course code such as "constructor" must not reach Object.prototype.
+  const byCourse = t.exam_pct?.by_course;
+  const entry = course && byCourse && Object.hasOwn(byCourse, course) ? byCourse[course] : undefined;
   const linking = typeof entry === "object" && !Array.isArray(entry) ? entry.values : entry;
-  const pE = read("exam_pct", t.exam_pct, [["exam_standing", DECILES]], PCT_BINS, linking);
+  const pE = readTable("exam_pct", t.exam_pct, [["exam_standing", DECILES]], PCT_BINS, linking);
   const prep = preparationTable();
 
   // Module i's factor over (D_i, M_i), restricted to its evidence: 1 where allowed, 0 elsewhere.
@@ -221,8 +220,8 @@ export function queryStress(cpts: CptsV3, evidence: Readonly<Record<string, stri
   const tap = "stress_now" in evidence ? stateIndex("stress_now", LEVELS3, evidence.stress_now) : -1;
 
   const t = cpts.tables;
-  const pNow = read("stress_now", t.stress_now, [["load_now", LEVELS3]], LEVELS3);
-  const pNext = read("stress_next", t.stress_next, [["stress_now", LEVELS3], ["load_tomorrow", LEVELS3]], LEVELS3);
+  const pNow = readTable("stress_now", t.stress_now, [["load_now", LEVELS3]], LEVELS3);
+  const pNext = readTable("stress_next", t.stress_next, [["stress_now", LEVELS3], ["load_tomorrow", LEVELS3]], LEVELS3);
   const tomorrow = loadTomorrowTable()[base][h][days];
   const out = [0, 0, 0];
   for (let s = 0; s < 3; s++) {

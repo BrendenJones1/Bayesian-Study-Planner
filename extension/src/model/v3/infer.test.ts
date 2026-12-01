@@ -164,3 +164,21 @@ describe("queries reject bad input", () => {
     expect(() => queryStress(cpts, { days_left: "le2", load_now: "low" }, 0)).toThrow(/base_load_tomorrow/);
   });
 });
+
+describe("hardening from the #237 review: no stale cache and an own-key by_course lookup", () => {
+  const q = grade.find((v) => v.course !== null)!;
+
+  it("a table edited in place is read afresh on the next query (no per-array cache)", () => {
+    const live = copy(cpts);
+    const before = queryFinal(live, q, 2);
+    (live.tables.study_so_far.values as number[]).splice(0, 3, 0.8, 0.1, 0.1); // same array object, new numbers
+    expect(queryFinal(live, q, 2)).toEqual(queryFinal(copy(live), q, 2));
+    expect(queryFinal(live, q, 2)).not.toEqual(before);
+  });
+
+  it("a course code that names an Object.prototype property uses the pooled linking table", () => {
+    const pooled = queryFinal(cpts, { ...q, course: null }, 3);
+    for (const course of ["constructor", "toString", "__proto__", "hasOwnProperty"])
+      expect(queryFinal(cpts, { ...q, course }, 3)).toEqual(pooled);
+  });
+});
