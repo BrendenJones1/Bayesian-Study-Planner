@@ -114,9 +114,9 @@ def _grade_order(model: DiscreteBayesianNetwork, evidence: dict) -> list[str]:
 
     The deterministic #8 and #9 each join all K modules, so the order sets the cost: eliminating
     M_1..M_K first, then D_1..D_K, keeps every intermediate factor at K + 4 variables or fewer
-    (Study so far, Course difficulty, Exam difficulty, Overall mastery and the D_i), whereas
-    pgmpy's MinFill heuristic took about 4 s per K = 6 query set and longer at K = 8. The order
-    changes the cost only, never the answer.
+    (Study so far, Course difficulty, Exam difficulty, Overall mastery and the D_i): about 0.04 s
+    per K = 8 query. pgmpy's MinFill heuristic took 4 s for the six hours values at K = 6 and did
+    not finish K = 8 in several minutes. The order changes the cost only, never the answer.
     """
     nodes = set(model.nodes()) - set(evidence) - {"final_pct"}
     plate = [n for p in ("mastery_", "module_difficulty_") for n in sorted(nodes) if n.startswith(p)]
