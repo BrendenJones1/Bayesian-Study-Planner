@@ -10,6 +10,7 @@
 #
 # The action set is A = {0, 1, 2, 3, 4, 5} hours per course per day everywhere in this plan.
 # Stories are in priority order. Week 13 = spec-critical (video Dec 5), Week 14 = report and polish.
+# Cross-story forward dependencies are allowed: stories are priority order, depends_on is build order.
 #
 # Run:  python create_issues.py --repo OWNER/REPO --plan issues-v3.yaml --dry-run
 
@@ -63,13 +64,13 @@ stories:
           docs/data-licences.md allows for OULAD).
         criteria:
           - "`python -m bsp_priors.oulad_v3 --raw <dir> --out priors/tables/v3` writes oulad_module_difficulty.csv, oulad_mastery.csv and oulad_exam_standing.csv with the columns named in design-v3 (Learning the tables)"
-          - "Module difficulty (#5): one row per scored non-exam assessment; module_difficulty is easy / med / hard from the assessment's class mean against its presentation's mean with the +/-5 point cut; course_difficulty is the presentation's third among all presentations"
+          - "Module difficulty (#5): one row per scored non-exam assessment; module_difficulty is easy / med / hard from the assessment's class mean against the mean class mean of its presentation's scored non-exam assessments of the same type (TMA with TMA, CMA with CMA), with the +/-5 point cut; course_difficulty is the presentation's third among all presentations"
           - "Mastery (#6): one row per student and assessment; mastery is the third of the student's score rank within that assessment of that presentation; study_so_far is the third, within the presentation, of the student's VLE activity dated strictly before the assessment date"
           - "Exam standing (#10): one row per student and exam; exam_standing is the decile (1 to 10) of the exam score rank within the module presentation; overall_mastery and exam_difficulty are the round-half-up mean level of that student's mastery and of the module difficulties over assessments dated before the exam; preparation is the third, within the presentation, of VLE activity in the pre-exam window"
           - "No leakage: a test with an event dated on or after the assessment shows it changes no parent column (invariant 5b)"
           - "Ranks are within the module presentation: a test with two presentations of different score scales gives the same thirds and deciles in each (invariant 5c)"
           - "Withdrawn students appear in no CSV (invariant 5h)"
-          - "Each CSV has a split column (train / test) assigned by student, so no student is in both (invariant 5b); a test checks this"
+          - "Each student-level CSV (mastery, exam standing, exam-standing proxy) has a split column (train / test) assigned by student, so no student is in both (invariant 5b); a test checks this. oulad_module_difficulty.csv has no split column because its rows are classes, not students"
           - "No raw score, click count or student id is written to any CSV; a test checks the column set"
           - "Raw OULAD is read with '?' as missing; a missing exam date is the presentation's last day; a test covers both"
           - "Pending-question support: oulad_mastery.csv also has mastery_course (the third of the score's rank among all assessment scores of the module presentation), and the builder also writes oulad_exam_standing_proxy.csv (every assessment as an exam proxy: its own module difficulty as exam_difficulty, the decile of its score among all assessment scores of the presentation); the default tables do not use either"
@@ -116,6 +117,24 @@ stories:
           - "`python -m bsp_priors.linking_v3 --bins priors/tables/ubc_grade_bins.csv --out priors/tables/v3/ubc_linking_counts.csv` writes one row per course (and the pooled default), decile and bin with the count"
           - "A course with all students in one bin still produces a valid table with no zero entry"
 
+      - title: "Hand-built and deterministic table generators with one constants module (#4, #7, #8, #9, #12, #17)"
+        labels: ["type:task", "area:model", "area:priors", "priority:p1", "pm-active"]
+        design_section: "Learning the tables"
+        context: |
+          New modules priors/bsp_priors/constants_v3.py and priors/bsp_priors/hand_built_v3.py. Formulas and constant values
+          are in design-v3 (Learning the tables, Decision layer). Pure functions returning nested lists or numpy arrays with
+          the state order of design-v3. Docstrings cite the basis of each rule.
+        criteria:
+          - "constants_v3.py holds every assumed number (theta, cram factors, preparation base, gain, diminishing factor and spacing multipliers, lambda presets, daily cap, default W, stress weights), each with a comment naming its sensitivity check (invariant 5f)"
+          - "`study_hours_prior()` has six states 0, 1, 2, 3, 4, 5 with probability 1/6 each"
+          - "`preparation_table()` has shape (3 study so far, 6 hours, 3 days left, 3 levels), rows sum to 1, and matches the design-v3 formula on three hand-computed cells"
+          - "Preparation is monotone: expected level never falls when study so far rises or when hours rise, the gain per extra hour never grows, and for the same hours it is higher with more days left"
+          - "`load_tomorrow_table()` has shape (3 base load, 6 hours, 3 days left, 3 levels): up one level with chance min(1, theta * hours * cram), high stays high, 0 hours changes nothing"
+          - "`exam_difficulty_table(K)` and `overall_mastery_table(K, weights=None)` return the 3^K-row deterministic tables for K = 3 to 8 using round-half-up (floor(mean + 0.5)); a test pins K = 4 with mean 0.5 and 1.5"
+          - "`overall_mastery_table` with coverage weights uses the weighted mean; equal weights reproduce the unweighted table"
+          - "`final_pct_table(w)` returns P(final bin | coursework bin, exam bin) for the 11 UBC bins with each bin's mass spread uniformly; columns sum to 1; w = 0 returns the coursework bin and w = 1 the exam bin"
+          - "`p_at_least(dist, t)` spreads the bin containing t uniformly: a test with t = 50, 72 and 90"
+
       - title: "Learn every v3 table by Laplace counting, publish cpts-v3.json and report data points per parameter"
         labels: ["type:task", "area:priors", "priority:p1", "pm-active"]
         depends_on:
@@ -129,7 +148,7 @@ stories:
           priors/bsp_priors/counts_report.py writing docs/v3-data-counts.md.
         criteria:
           - "`python -m bsp_priors.publish_v3 --out priors/tables/cpts-v3.json` writes every table named in the design-v3 schema with parents, parent_states, states, values, kind, source and explanation"
-          - "Learned tables #5, #6, #10, #16, #18 are (N(x,u) + 1) / (N(u) + |X|) from the train rows of their CSV; a test recomputes one cell of each by hand"
+          - "Learned tables #5, #6, #10, #16, #18 are (N(x,u) + 1) / (N(u) + |X|) from the train rows of their CSV (all rows for #5, whose rows are classes); a test recomputes one cell of each by hand"
           - "Exam standing (#10) is counted on (overall_mastery, preparation) and the same smoothed columns are used for every exam_difficulty level, because the real exams have one difficulty level (overview-v3: coarsen a table that falls short); the table's explanation says so and a test checks the three slices are equal"
           - "`--variant course_relative` (not the default, never committed as cpts-v3.json) instead uses mastery_course and oulad_exam_standing_proxy.csv with all 27 parent rows counted, and writes to the given --out; a test builds both variants from synthetic CSVs"
           - "No learned or linking table has a zero entry and every row sums to 1 within 1e-9 (invariant 5a)"
@@ -147,24 +166,6 @@ stories:
     story: "As the author of the report, I want the grade and stress networks built in pgmpy for any K from 3 to 8 and queried with VariableElimination so that the inference task and both query variables are demonstrated with a built-in algorithm."
     design_section: "Grade network"
     tasks:
-      - title: "Hand-built and deterministic table generators with one constants module (#4, #7, #8, #9, #12, #17)"
-        labels: ["type:task", "area:model", "area:priors", "priority:p1", "pm-active"]
-        design_section: "Learning the tables"
-        context: |
-          New modules priors/bsp_priors/constants_v3.py and priors/bsp_priors/hand_built_v3.py. Formulas and constant values
-          are in design-v3 (Learning the tables, Decision layer). Pure functions returning nested lists or numpy arrays with
-          the state order of design-v3. Docstrings cite the basis of each rule.
-        criteria:
-          - "constants_v3.py holds every assumed number (theta, cram factors, preparation gain, diminishing factor and spacing multipliers, lambda presets, daily cap, default W, stress weights), each with a comment naming its sensitivity check (invariant 5f)"
-          - "`study_hours_prior()` has six states 0, 1, 2, 3, 4, 5 with probability 1/6 each"
-          - "`preparation_table()` has shape (3 study so far, 6 hours, 3 days left, 3 levels), rows sum to 1, and matches the design-v3 formula on three hand-computed cells"
-          - "Preparation is monotone: expected level never falls when study so far rises or when hours rise, the gain per extra hour never grows, and for the same hours it is higher with more days left"
-          - "`load_tomorrow_table()` has shape (3 base load, 6 hours, 3 days left, 3 levels): up one level with chance min(1, theta * hours * cram), high stays high, 0 hours changes nothing"
-          - "`exam_difficulty_table(K)` and `overall_mastery_table(K, weights=None)` return the 3^K-row deterministic tables for K = 3 to 8 using round-half-up (floor(mean + 0.5)); a test pins K = 4 with mean 0.5 and 1.5"
-          - "`overall_mastery_table` with coverage weights uses the weighted mean; equal weights reproduce the unweighted table"
-          - "`final_pct_table(w)` returns P(final bin | coursework bin, exam bin) for the 11 UBC bins with each bin's mass spread uniformly; columns sum to 1; w = 0 returns the coursework bin and w = 1 the exam bin"
-          - "`p_at_least(dist, t)` spreads the bin containing t uniformly: a test with t = 50, 72 and 90"
-
       - title: "pgmpy v3 networks: variable K, parameter tying, VariableElimination for Final % and Stress next"
         labels: ["type:task", "area:model", "area:eval", "priority:p1", "pm-active"]
         depends_on:
@@ -182,7 +183,7 @@ stories:
           - "`query_final(model, evidence, hours)` uses pgmpy VariableElimination and returns the 11-bin Final % distribution for each of the six hours values; `p_final_at_least(model, evidence, hours, t)` returns P(final >= t)"
           - "`expected_stress_next(model, evidence, hours)` uses VariableElimination and returns E[stress next] with weights 0 / 0.5 / 1; total hours above 5 are evaluated at 5 and Days left is the nearest exam, as design-v3 (Inference) states"
           - "Backward then forward: with Study so far unobserved, observing two modules' mastery as high raises P(Study so far = high) and P(mastery of an ungraded module = high) above their priors"
-          - "With Course difficulty observed, evidence on one module's difficulty changes no other module's difficulty distribution"
+          - "With Course difficulty observed and no mastery observed, evidence on one module's difficulty changes no other module's difficulty distribution; with two masteries observed it can (the test shows both)"
           - "Stress evidence (Load now, Base load tomorrow, Stress now) never changes P(final >= t) (invariant 5e)"
           - "More study hours never lowers P(final >= t) for the synthetic tables, all else equal"
           - "A K = 8 grade query for all six hours values finishes in under 60 seconds on CI"
@@ -361,17 +362,22 @@ stories:
 
       - title: "Study so far evidence order: override, then timer, then inferred, with UI"
         labels: ["type:task", "area:extension", "area:model", "priority:p1", "claude-ready"]
+        depends_on:
+          - "Learn every v3 table by Laplace counting, publish cpts-v3.json and report data points per parameter"
         context: "Pure function in extension/src/model/ plus a small control in the popup. The timer keeps the spacing definition sum of min(1, minutes/30). Invariant 5j."
         criteria:
           - "`studySoFarEvidence(course, now)` returns the manual override when one is set and no timer session for that course started after it"
           - "A timer session for that course after the override ends the override; clearing it ends it too"
-          - "With no active override and at least one timer session, the level comes from the timer: the spacing count, sum over days of min(1, minutes / 30), mapped to low / med / high with the cut points in cpts-v3.json (the rule is implemented here; it is not in the code today)"
+          - "With no active override and at least one timer session, the level comes from the timer: the spacing count, sum over days of min(1, minutes / 30), over the days since the course's last exam (or the course start), divided by the weeks elapsed (at least one); at most 2 per week is low, at most 4 is med, more is high, with the cut points read from cpts-v3.json (cut_points.study_spacing_days_per_week). The rule is implemented here; it is not in the code today. Pending question Q7 in #218"
           - "With neither, Study so far is left unobserved and the function says the network infers it from graded modules"
           - "The popup shows the level in use and its source (set by you, from the timer, inferred), lets the student set low / med / high and clear it"
           - "Copy says 'students like you', never 'you will' (rule 6)"
 
       - title: "Stress tap sets Stress now as evidence"
         labels: ["type:task", "area:extension", "area:model", "priority:p1", "claude-ready"]
+        depends_on:
+          - "TypeScript v3 inference: exact port that reproduces pgmpy on every v3 vector"
+          - "Decision layer in TypeScript: EU table, exact DP and greedy comparison, held to Python by fixtures"
         context: "A tap is direct evidence on node #16 (the simple version; the noisy self-report node is an open instructor question)."
         criteria:
           - "The popup offers low / med / high for today's stress; the tap is stored locally with its date"
@@ -382,6 +388,8 @@ stories:
 
       - title: "Load windows: exams counted as deadlines in [today, today + W - 1], the same window shifted for base load tomorrow"
         labels: ["type:task", "area:extension", "area:model", "priority:p1", "claude-ready"]
+        depends_on:
+          - "Learn every v3 table by Laplace counting, publish cpts-v3.json and report data points per parameter"
         context: "extension/src/model/stress.ts today counts deadlines in a fixed window; W and the cut points come from cpts-v3.json."
         criteria:
           - "Load now counts Canvas deadlines dated in [today, today + W - 1], unweighted, with cut points 0 / 1 / 2+"
