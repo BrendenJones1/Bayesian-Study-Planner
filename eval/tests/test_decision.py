@@ -204,6 +204,21 @@ def test_criterion_5_sums_that_differ_only_by_float_rounding_are_ties():
     assert brute_force([row, row, row], FLAT_S, 0.4, 1) == (1, 0, 0)
 
 
+def test_criterion_5_utilities_within_1e_9_are_ties_and_larger_gaps_are_not():
+    assert TIE_TOL == 1e-9  # the design's value, and the parity tolerance between pgmpy and TypeScript
+
+    def first_hour_gains(gain):
+        return [0.5, 0.5 + gain, 0.5 + gain, 0.5 + gain, 0.5 + gain, 0.5 + gain]
+
+    # fewer total hours: an hour worth 5e-10 is a tie with resting; one worth 5e-9 is taken
+    for solve in (solve_dp, solve_greedy):
+        assert solve([first_hour_gains(5e-10)], FLAT_S, 0.4, 5).hours == (0,)
+        assert solve([first_hour_gains(5e-9)], FLAT_S, 0.4, 5).hours == (1,)
+        # the earlier course: the later course being 5e-10 better does not win it the hour; 5e-9 does
+        assert solve([first_hour_gains(0.2), first_hour_gains(0.2 + 5e-10)], FLAT_S, 0.4, 1).hours == (1, 0)
+        assert solve([first_hour_gains(0.2), first_hour_gains(0.2 + 5e-9)], FLAT_S, 0.4, 1).hours == (0, 1)
+
+
 def test_criterion_5_tie_rule_matches_brute_force_on_200_tie_heavy_instances():
     rng = random.Random(5)
     tied = 0
@@ -305,7 +320,7 @@ def test_criterion_8_greedy_is_never_used_to_choose_the_plan():
         p, s, lam, H = random_instance(rng, i)
         both = compare(p, s, lam, H)
         assert both.dp.hours == brute_force(p, s, lam, H)  # the plan is the exact one whatever greedy found
-        assert both.greedy_loss >= -1e-12
+        assert both.greedy_loss >= -len(p) * TIE_TOL
         worse += both.greedy_loss > 1e-9
     assert worse > 0  # greedy does lose on some of these, and the plan did not follow it
 

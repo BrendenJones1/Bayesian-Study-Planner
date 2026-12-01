@@ -26,10 +26,12 @@ Research basis for the solvers:
   is never used to choose the plan (invariant 5k).
 
 Tie rule, shared by both solvers and by the TypeScript port. Two EUs are tied when they differ
-by at most ``TIE_TOL``, so sums that are equal on paper but differ in the last floating-point
-bit are still ties. Among tied plans the one with fewer total hours wins. Among tied plans with
-the same total, the hours go to the earlier course: the plan that is lexicographically largest
-when read in course order wins, e.g. (1, 0) beats (0, 1) and (2, 0, 0) beats (1, 1, 0).
+by at most ``TIE_TOL`` = 1e-9. That is the tolerance to which pgmpy and the TypeScript port
+must agree on p and s, so the two pipelines break a tie the same way, and sums that are equal
+on paper but differ in the last floating-point bit are still ties. Among tied plans the one
+with fewer total hours wins. Among tied plans with the same total, the hours go to the earlier
+course: the plan that is lexicographically largest when read in course order wins, e.g. (1, 0)
+beats (0, 1) and (2, 0, 0) beats (1, 1, 0).
 
 Stress never changes P(grade) (invariant 5e): ``s`` only enters through ``lam * s[h]``.
 """
@@ -39,7 +41,7 @@ from operator import index
 from typing import NamedTuple
 
 ACTIONS = (0, 1, 2, 3, 4, 5)  # hours per course per day; all six are first-class (invariant 5i)
-TIE_TOL = 1e-12  # EUs this close are a tie; far above float rounding, far below any real difference
+TIE_TOL = 1e-9  # EUs this close are a tie: the tolerance to which pgmpy and the TypeScript port must agree
 
 
 class EuRow(NamedTuple):
