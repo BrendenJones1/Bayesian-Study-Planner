@@ -71,10 +71,13 @@ DAYS_TEXT = {"le2": "2 days or fewer", "d3_7": "3 to 7 days", "gt7": "more than 
 
 # Facts about the three deterministic nodes, which are not in the JSON (design-v3, Grade network).
 DETERMINISTIC_NODES = {
-    "exam_difficulty": {"states": DIFFICULTY3, "parents": "D₁ … D_K, one #5 Module difficulty per module"},
-    "overall_mastery": {"states": LEVELS3, "parents": "M₁ … M_K, one #6 Mastery per module"},
+    "exam_difficulty": {"states": DIFFICULTY3, "parents": "D₁ … D_K, one #5 Module difficulty per module",
+                        "depends": "K, the number of modules on the exam"},
+    "overall_mastery": {"states": LEVELS3, "parents": "M₁ … M_K, one #6 Mastery per module",
+                        "depends": "K, the number of modules on the exam, and the coverage weights"},
     "final_pct": {"states": PCT_BINS, "parents": "#13 Coursework %, #11 Exam %, and the constant w (the exam's "
-                                                 "share of the final grade)"},
+                                                 "share of the final grade)",
+                 "depends": "w, the exam's share of the final grade"},
 }
 
 # For each counted table: CSV in priors/tables/v3/, what one data point is, and what the columns mean
@@ -83,18 +86,21 @@ LEARNING: dict[str, dict] = {
     "course_difficulty": {
         "csv": "oulad_module_difficulty.csv",
         "unit": "one OULAD module presentation (22 of them)",
+        "counted": "all 22 presentations (a row is a class, so there is no train/test split)",
         "columns": [("`course_difficulty`: the presentation's mean class mean over its non-exam assessments, "
                     "ranked into thirds across the 22 presentations; the lowest-scoring third is `hard`.")],
     },
     "study_so_far": {
         "csv": "oulad_mastery.csv",
-        "unit": "one non-withdrawn student's score on one non-exam assessment (train rows)",
+        "unit": "one non-withdrawn student's score on one non-exam assessment",
+        "counted": "the rows of the train students of the 80/20 split by student",
         "columns": [("`study_so_far`: the third, within the presentation, of the student's total VLE clicks "
                     "dated strictly before the assessment; a student with no clicks counts as zero.")],
     },
     "module_difficulty": {
         "csv": "oulad_module_difficulty.csv",
         "unit": "one scored non-exam assessment (TMA or CMA) of one presentation; a row is a class, not a student",
+        "counted": "all rows (every scored non-exam assessment; a row is a class, so there is no train/test split)",
         "columns": [
             ("`module_difficulty` (child): the assessment's class mean minus the mean of the class means of the "
             "presentation's scored non-exam assessments of the same type. More than 5 points above is `easy`, "
@@ -105,6 +111,7 @@ LEARNING: dict[str, dict] = {
     "mastery": {
         "csv": "oulad_mastery.csv",
         "unit": "one non-withdrawn student's score on one scored non-exam assessment",
+        "counted": "the rows of the train students of the 80/20 split by student",
         "columns": [
             "`mastery` (child): the third of the score's rank within that assessment of that presentation.",
             ("`study_so_far` (parent): the third, within the presentation, of the student's total VLE clicks "
@@ -114,6 +121,7 @@ LEARNING: dict[str, dict] = {
     "exam_standing": {
         "csv": "oulad_exam_standing.csv",
         "unit": "one non-withdrawn student's final-exam score (6 presentations have exam scores)",
+        "counted": "the rows of the train students of the 80/20 split by student",
         "columns": [
             "`exam_standing` (child): the decile, 1 to 10, of the exam score's rank within the presentation.",
             ("`overall_mastery` (parent): the mean of the student's `mastery` levels over the non-exam "
@@ -126,6 +134,8 @@ LEARNING: dict[str, dict] = {
     "exam_pct": {
         "csv": "ubc_linking_counts.csv",
         "unit": "one student's final grade in one UBCO course",
+        "counted": ("all UBCO students of the course over 2021 to 2025, summed over the years (aggregate counts, "
+                    "so there is no train/test split)"),
         "columns": [
             ("`course`: a course code, or `pooled` for all courses together. `decile`, `bin`, `count`: the "
             "number n(decile, bin) of students."),
@@ -136,6 +146,7 @@ LEARNING: dict[str, dict] = {
     "stress_now": {
         "csv": "studentlife_stress_now_counts.csv",
         "unit": "one stress response of one student",
+        "counted": "the responses of the train students of the 80/20 split by student",
         "columns": [
             ("One row per (`load_now`, `stress_now`) with the train `count`. Row-level StudentLife data may not "
             "be committed, so the CSV holds counts."),
@@ -147,6 +158,7 @@ LEARNING: dict[str, dict] = {
     "stress_next": {
         "csv": "studentlife_stress_next_counts.csv",
         "unit": "one pair of consecutive response days of one student (two students are never paired)",
+        "counted": "the pairs of the train students of the 80/20 split by student",
         "columns": [
             "One row per (`stress_now`, `load_tomorrow`, `stress_next`) with the train `count`.",
             ("Responses are reduced to the last one per student per day. `stress_now` is the earlier day's "
@@ -185,6 +197,17 @@ ASSUMED: dict[str, tuple[str, str, str]] = {
                                  "2021 to 2025 (30 per decile); otherwise it uses the pooled table."),
                              "100 and 1,000 students"),
 }
+# Assumed numbers that shape no probability table: they enter the decision layer (design-v3, Decision layer).
+OUTSIDE = ("STRESS_WEIGHTS", "LAMBDA_PRESETS", "DAILY_CAP_HOURS")
+ASSUMED.update({
+    "STRESS_WEIGHTS": ("", ("Weights on Stress next = low / med / high in E[Stress next], the cost side of the "
+                            "utility."), "0 / 0.25 / 1 and 0 / 0.75 / 1; whether any chosen action changes"),
+    "LAMBDA_PRESETS": ("λ", ("Weight on E[Stress next] in the utility, as the student's setting (Grades first, "
+                             "Balanced, Well-being first). A preference, never fitted."),
+                       "all three presets; the λ at which each persona's plan changes"),
+    "DAILY_CAP_HOURS": ("", ("Daily cap on the total planned study hours: the hours budget is H = min(free time, "
+                             "cap). A setting with a default."), "4 and 8 hours; whether any chosen action changes"),
+})
 USES = {  # table key -> assumed numbers that shape it
     "module_difficulty": ["MODULE_DIFFICULTY_POINTS"], "mastery": ["MASTERY_RANK_SCOPE"],
     "preparation": ["PREP_BASE", "PREP_GAIN", "PREP_DIMINISH", "PREP_SPACING"],
@@ -390,7 +413,7 @@ def counted_section(key: str, t: dict, cpts: dict, courses: int) -> str:
             "learned prior on a root, counted and smoothed but not one of the five variables of interest")
     out = _facts(key, t["states"], _parents_text(t), kind, t["source"], info["csv"])
     out += ["", "**What the parameters mean.** " + t["explanation"], "",
-            f"**One data point** is {info['unit']}. **CSV columns:**", ""]
+            f"**One data point** is {info['unit']}. **Counted over** {info['counted']}. **CSV columns:**", ""]
     out += [f"- {c}" for c in info["columns"]]
     out += ["", _smoothing(t)]
     if key == "exam_pct":
@@ -559,8 +582,8 @@ def deterministic_section(key: str, cpts: dict) -> str:
                 (f"**Excerpt: w = {W_EXCERPT}, three coursework bins by three exam bins.** Each row is P(Final % "
                 "bin | Coursework % bin, Exam % bin) and sums to 1."), "",
                 md_table(["Coursework %", "Exam %", *[f"P({b})" for b in PCT_BINS]], rows)]
-    out += ["", ("The full table is generated by code, in Python and in the extension, from K, the coverage weights "
-                "and w. It is exempt from the no-zeros rule that holds "
+    out += ["", (f"The full table is generated by code, in Python and in the extension, from {meta['depends']}. "
+                "It is exempt from the no-zeros rule that holds "
                 "for learned and linking tables, and it is not stored in `cpts-v3.json`.")]
     return "\n".join(out)
 
@@ -603,7 +626,8 @@ def _intro(cpts: dict) -> str:
         "",
         ("**The two query variables** are Final % (#12), asked as P(Final % >= t | evidence, hours = a) for a grade "
         "target t, and Stress next (#18), asked as E[Stress next | evidence, hours = a] with weights "
-        f"{' / '.join(f'{x:g}' for x in sw)} on low / med / high. For one course the expected utility of "
+        f"{' / '.join(f'{x:g}' for x in sw)} on low / med / high (sensitivity check: {ASSUMED['STRESS_WEIGHTS'][2]}). "
+        "For one course the expected utility of "
         "an action a is P(Final % >= t) - lambda * E[Stress next], with lambda the student's setting."),
         "",
         ("**The variables of interest for learning** are the five tables learned from data by counting with "
@@ -613,7 +637,9 @@ def _intro(cpts: dict) -> str:
         "priors counted from the OULAD CSVs."),
         "",
         ("**Data sources** (`docs/data-licences.md`): OULAD, the Open University Learning Analytics Dataset "
-        "(22 module presentations, student scores and daily activity; a UK distance-learning university); "
+        "(22 module presentations of a UK distance-learning university: scores on tutor-marked assessments "
+        "(TMA) and computer-marked assessments (CMA), and the daily clicks of each student in the university's "
+        "virtual learning environment (VLE)); "
         "StudentLife (48 Dartmouth students, stress self-reports and deadlines for one term); UBC Grades (PAIR), "
         "final-grade distributions of UBCO sections in 11 percent bins, 2021 to 2025. Only within-class ranks "
         "and relative difficulty transfer from OULAD to UBC; raw scores never cross datasets."),
@@ -622,9 +648,13 @@ def _intro(cpts: dict) -> str:
         "`priors/tables/v3/`, smoothed with add-one (Laplace) smoothing, P(x | u) = (N(x, u) + 1) / "
         "(N(u) + |X|), where N(x, u) counts the rows with child state x and parent combination u and |X| is the "
         "number of child states. No learned or linking table has a zero entry. Withdrawn students are excluded, "
-        "ranks are taken within one module presentation or course offering, a student-level parent uses only "
-        "data dated before the row's assessment, and the counts are of the train students of an 80/20 split by "
-        "student. A free parameter is one probability that can vary: parent combinations x (child states - 1). "
+        "ranks are taken within one OULAD module presentation, and a student-level parent uses only data "
+        "dated before the row's assessment. What is counted differs by table, and each section says which: #1 and #5 "
+        "count all rows, because a row is a class and not a student; #2, #6, #10, #16 and #18 count the train "
+        "students, meaning the 80% of students (chosen at random with a fixed seed) whose rows are counted, with "
+        "the other 20%, the test students, kept for held-out evaluation, so the split is by student and never by "
+        "row; #11 counts all UBCO students of a course over 2021 to 2025, from aggregate counts with no split. "
+        "A free parameter is one probability that can vary: parent combinations x (child states - 1). "
         f"The counts report requires at least {MIN_PER_PARAMETER} data points per free parameter."),
         "",
         ("**How to read the tables.** States are listed in index order. Each row is one parent combination and "
@@ -634,6 +664,19 @@ def _intro(cpts: dict) -> str:
         "interval ([0, 50), [50, 55), and so on; the last is closed at 100)."),
         "",
         md_table(["#", "Node", "Table kind", "Parents (node numbers)"], rows),
+    ])
+
+
+def outside_section(cpts: dict) -> str:
+    """The assumed numbers that shape no probability table."""
+    return "\n".join([
+        "## Assumed numbers used outside the tables",
+        "",
+        ("These numbers appear in no probability table. They enter the decision layer, which turns the two "
+         "queries into an expected utility and picks the hours. Each is a setting or a stated assumption, never "
+         "fitted, with a sensitivity check."),
+        "",
+        constants_table(OUTSIDE, cpts["constants"]),
     ])
 
 
@@ -654,6 +697,7 @@ def render(cpts: dict) -> str:
             parts.append(prior_section(key, t))
         else:
             parts.append(hand_built_section(key, t, cpts))
+    parts.append(outside_section(cpts))
     return re.sub(r"\n{3,}", "\n\n", "\n\n".join(parts)).rstrip("\n") + "\n"
 
 
