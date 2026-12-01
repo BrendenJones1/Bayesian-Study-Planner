@@ -291,3 +291,14 @@ def _assert_same(a, b, where="") -> None:
         assert math.isclose(a, b, rel_tol=1e-12, abs_tol=1e-15), where
     else:
         assert a == b, where
+
+
+def test_issue_238_no_table_explanation_calls_a_node_the_action(committed_build):
+    for name, t in committed_build["tables"].items():
+        text = t["explanation"].lower()
+        assert "the action" not in text and "an action" not in text, name
+        if name != "study_hours":  # the one explanation that mentions the decision layer
+            assert "decision" not in text and "utility" not in text, name
+    hours = committed_build["tables"]["study_hours"]["explanation"]
+    assert "root random variable with a uniform prior" in hours
+    assert "outside the network" in hours and "0 to 5 hours in turn" in hours
