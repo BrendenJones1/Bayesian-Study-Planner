@@ -217,3 +217,10 @@ marks settle both targets by bounds on day 4) or `all`. Per week it writes `week
 requests, EU tables), `week-<name>.ics` and, for `all`, `summary.md`. All data is simulated and seeded; the outputs
 carry no timestamps, and `eval/tests/test_simulate_v3.py` regenerates the committed seed-0 files and compares them.
 `bsp_eval/simulate.py` documents what is revealed and how.
+
+# Sensitivity sweeps
+
+`python -m bsp_eval.sensitivity_v3 --out eval/results/sensitivity_v3.md` varies every assumed number of
+`bsp_priors/constants_v3.py` one at a time over the range in docs/design-v3.md (Decision layer), plus a joint lambda x theta
+table, for the three personas, the far-below student and the mixed day, and reports whether the chosen hours change. It
+reports; it never changes a constant or a table. `eval/tests/test_sensitivity_v3.py` regenerates the file and compares.
