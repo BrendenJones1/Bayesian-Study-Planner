@@ -33,20 +33,49 @@ class LiveConfigError(ValueError):
     """The environment does not allow a live run."""
 
 
+class FreeBusyError(RuntimeError):
+    """Google answered the free/busy query but could not read one of the calendars asked."""
+
+
+def refuse_primary(calendar_id: str, account_email: str | None) -> None:
+    """Refuse the account's primary calendar: the literal 'primary', or an id equal to its email address.
+
+    Honest limit: Google gives no way to ask for the account's email without another scope or call,
+    and the credentials do not carry it, so the only source is BSP_GOOGLE_ACCOUNT_EMAIL. Without it,
+    an id that is the account's email address is not caught.
+    """
+    cid = calendar_id.strip().lower()
+    if cid == "primary" or (account_email and cid == account_email.strip().lower()):
+        raise LiveConfigError(f"BSP_GOOGLE_CALENDAR_ID is {calendar_id.strip()!r}, the account's primary calendar; "
+                              "--live writes only to a dedicated test calendar, so give that calendar's id")
+
+
 def live_config(env: Mapping[str, str] = os.environ) -> tuple[str, str]:
     """(client secrets path, calendar id) from BSP_GOOGLE_CLIENT_SECRETS and BSP_GOOGLE_CALENDAR_ID.
 
-    Refuses when either is missing, and refuses the calendar id 'primary': the demo writes only to a
-    dedicated test calendar.
+    Refuses when either is missing, and refuses the primary calendar (see refuse_primary): the demo
+    writes only to a dedicated test calendar. The optional BSP_GOOGLE_ACCOUNT_EMAIL names the
+    account's email address so that an id equal to it is refused too.
     """
     secrets, calendar = env.get("BSP_GOOGLE_CLIENT_SECRETS"), env.get("BSP_GOOGLE_CALENDAR_ID")
     missing = [n for n, v in (("BSP_GOOGLE_CLIENT_SECRETS", secrets), ("BSP_GOOGLE_CALENDAR_ID", calendar)) if not v]
     if missing:
         raise LiveConfigError(f"--live needs {' and '.join(missing)} set; nothing was sent")
-    if calendar.strip().lower() == "primary":
-        raise LiveConfigError("BSP_GOOGLE_CALENDAR_ID is 'primary'; --live writes only to a dedicated test "
-                              "calendar, so give that calendar's id")
+    refuse_primary(calendar, env.get("BSP_GOOGLE_ACCOUNT_EMAIL"))
     return secrets, calendar
+
+
+def _write_private(path: Path, text: str) -> None:
+    """Write `text` to `path` readable by the owner only, from the first byte.
+
+    The file is created with mode 0600 (never world-readable even briefly; an existing file is
+    narrowed to 0600 too) and a missing parent directory is created with mode 0700.
+    """
+    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        os.fchmod(f.fileno(), 0o600)
+        f.write(text)
 
 
 def build_service(secrets: str, token_path: Path = TOKEN_PATH) -> Any:
@@ -66,9 +95,7 @@ def build_service(secrets: str, token_path: Path = TOKEN_PATH) -> Any:
         creds.refresh(Request())
     if not creds or not creds.valid:
         creds = InstalledAppFlow.from_client_secrets_file(secrets, list(SCOPES)).run_local_server(port=0)
-    token_path.parent.mkdir(parents=True, exist_ok=True)
-    token_path.write_text(creds.to_json())
-    token_path.chmod(0o600)
+    _write_private(token_path, creds.to_json())
     return build("calendar", "v3", credentials=creds, cache_discovery=False)
 
 
@@ -80,14 +107,28 @@ def load_state(path: Path = STATE_PATH) -> list[dict[str, Any]]:
 
 
 def save_state(records: Sequence[Mapping[str, Any]], path: Path = STATE_PATH) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(list(records), indent=2))
+    _write_private(path, json.dumps(list(records), indent=2))
 
 
 def query_busy(service: Any, request: Mapping[str, Any]) -> list[dict[str, str]]:
-    """Send the freeBusy query; return the busy intervals of every calendar asked, merged."""
+    """Send the freeBusy query; return the busy intervals of every calendar asked, merged.
+
+    Raises FreeBusyError naming the calendar when the reply carries `errors` for it (a mistyped id,
+    or a calendar the account cannot read), or has no entry at all for a calendar asked: neither is
+    "free all day".
+    """
     reply = service.freebusy().query(body=request["body"]).execute()
-    return [b for cal in reply.get("calendars", {}).values() for b in cal.get("busy", [])]
+    calendars = reply.get("calendars", {})
+    for item in request["body"]["items"]:
+        if item["id"] not in calendars:
+            raise FreeBusyError(f"Google's free/busy reply has no entry for calendar {item['id']!r}; check the "
+                                "calendar id. Nothing was written")
+    for cal_id, cal in calendars.items():
+        if cal.get("errors"):
+            reasons = ", ".join(str(e.get("reason", e)) for e in cal["errors"])
+            raise FreeBusyError(f"Google could not read calendar {cal_id!r} ({reasons}); check the calendar id "
+                                "and that this account can see it. Nothing was written")
+    return [b for cal in calendars.values() for b in cal.get("busy", [])]
 
 
 def _gone(e: Exception) -> bool:

@@ -494,6 +494,7 @@ The graded path from "built-in inference algorithm" to "calendar API", on simula
 | `--live` | Send the requests to Google. Refuses to run unless both variables below are set |
 | `BSP_GOOGLE_CLIENT_SECRETS` | Path to the OAuth client JSON |
 | `BSP_GOOGLE_CALENDAR_ID` | The dedicated test calendar. `primary` is refused |
+| `BSP_GOOGLE_ACCOUNT_EMAIL` | Optional. The account's email address; a calendar id equal to it (the primary calendar's other name) is refused |
 
 **What it prints.** The EU table for every course and every action (hours, P(final ≥ t), E[stress next], EU, the chosen action marked); the DP plan as hours per course; the greedy plan and the EU difference; then each Google Calendar API request as method, URL and JSON body: one `freeBusy` query, then the inserts, patches and deletes.
 

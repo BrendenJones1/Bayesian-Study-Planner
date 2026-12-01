@@ -14,12 +14,13 @@ import sys
 import types
 from dataclasses import replace
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import pytest
 from bsp_eval.decision import ACTIONS, compare
 from bsp_eval.demo import __main__ as demo
 from bsp_eval.demo import google_client, pipeline
-from bsp_eval.demo.calendar import FREEBUSY_URL
+from bsp_eval.demo.calendar import DEFAULT_TZ, FREEBUSY_URL
 from bsp_eval.network_v3 import build_grade_network, load_cpts, query_final
 from bsp_eval.personas import PERSONAS, SCENARIOS, Course
 from bsp_priors.hand_built_v3 import p_at_least
@@ -41,6 +42,8 @@ def offline(monkeypatch):
     monkeypatch.setattr(socket, "create_connection", refuse)
     monkeypatch.delenv("BSP_GOOGLE_CLIENT_SECRETS", raising=False)
     monkeypatch.delenv("BSP_GOOGLE_CALENDAR_ID", raising=False)
+    # The clock: long before every planned day, so today's-window logic never depends on the test's real time.
+    monkeypatch.setattr(demo, "_now", lambda: dt.datetime(2020, 1, 1, 6, 30, tzinfo=ZoneInfo(DEFAULT_TZ)))
 
 
 def iso(hour: float, day: str = "2026-12-07") -> str:
@@ -216,16 +219,22 @@ class FakeEvents:
 class FakeService:
     """Stands in for googleapiclient's Calendar v3 Resource; records every call."""
 
-    def __init__(self, busy: list, gone: set[str] = frozenset()):
+    def __init__(self, busy: list, gone: set[str] = frozenset(), errors: dict[str, list] | None = None,
+                 fail: Exception | None = None):
         self.log: list = []
+        self.fail = fail  # raised by the freeBusy call itself, like a dropped connection
         self._events = FakeEvents(self.log, set(gone))
         self.busy = busy
+        self.errors = errors or {}  # calendar id -> the `errors` Google returns for it
 
     def freebusy(self):
         def query(body):
             self.log.append(("freebusy.query", {"body": body}))
-            return types.SimpleNamespace(execute=lambda: {"calendars": {i["id"]: {"busy": self.busy}
-                                                                       for i in body["items"]}})
+            if self.fail:
+                return types.SimpleNamespace(execute=lambda: (_ for _ in ()).throw(self.fail))
+            return types.SimpleNamespace(execute=lambda: {"calendars": {
+                i["id"]: {"errors": self.errors[i["id"]], "busy": []} if i["id"] in self.errors
+                else {"busy": self.busy} for i in body["items"]}})
         return types.SimpleNamespace(query=query)
 
     def events(self):
@@ -295,7 +304,7 @@ def test_live_mode_asks_only_freebusy_and_events_scopes_and_touches_only_its_sta
     monkeypatch.setenv("BSP_GOOGLE_CLIENT_SECRETS", str(tmp_path / "client.json"))
     monkeypatch.setenv("BSP_GOOGLE_CALENDAR_ID", CALENDAR)
 
-    code, out, _ = run(capsys, "--persona", "typical", "--live", "--out", str(tmp_path))
+    code, out, _ = run(capsys, "--persona", "typical", "--live", "--date", "2026-12-07", "--out", str(tmp_path))
     assert code == 0 and "LIVE" in out
     names = [n for n, _ in service.log]
     assert names[0] == "freebusy.query" and names.count("freebusy.query") == 1
@@ -311,7 +320,7 @@ def test_live_mode_asks_only_freebusy_and_events_scopes_and_touches_only_its_sta
 
     # Re-running the unchanged plan sends the freeBusy query and nothing else: no duplicates.
     service.log.clear()
-    run(capsys, "--persona", "typical", "--live", "--out", str(tmp_path))
+    run(capsys, "--persona", "typical", "--live", "--date", "2026-12-07", "--out", str(tmp_path))
     assert [n for n, _ in service.log] == ["freebusy.query"]
 
     # An id that is not in the state file is refused before anything is sent.
@@ -366,6 +375,9 @@ def test_bounds_first_a_course_settled_by_bounds_is_never_queried_and_gets_0_hou
                           "grades", "manual")
     assert "ECON 101" not in queried and len(queried) == len(typical.courses)
     assert day.plan["ECON 101"] == 0 and day.p[day.codes.index("ECON 101")] == (1.0,) * 6
+    reason = day.bounds[day.codes.index("ECON 101")].reason  # the printed report says why, not just 0 h
+    printed = pipeline.report(day)
+    assert reason and "bounds first" in printed and f"no network query: {reason}" in printed
     day = pipeline.decide(SCENARIOS["rest-day"], CPTS, pipeline.DEFAULT_DATE, 6, "grades", "manual")
     assert queried == [c.code for c in pipeline.planned_courses(typical)] and set(day.plan.values()) == {0}
 
@@ -386,7 +398,198 @@ def test_eval_readme_documents_the_commands_the_environment_variables_and_the_dr
     text = (ROOT / "eval" / "README.md").read_text()
     for needle in ["python -m bsp_eval.demo --persona", "--persona struggling|typical|advanced", "--scenario rest-day",
                    "--hours", "--busy", "--out", "--date", "--lambda", "--live", 'pip install -e "eval[calendar]"',
-                   "BSP_GOOGLE_CLIENT_SECRETS", "BSP_GOOGLE_CALENDAR_ID", "primary", "~/.config/bsp/token.json",
+                   "BSP_GOOGLE_CLIENT_SECRETS", "BSP_GOOGLE_CALENDAR_ID", "BSP_GOOGLE_ACCOUNT_EMAIL", "primary", "~/.config/bsp/token.json",
                    "~/.config/bsp/demo-state.json", "calendar.freebusy", "calendar.events",
                    "DRY RUN", "P(final>=t)", "DP plan:", "Greedy plan:", "EU difference", FREEBUSY_URL]:
         assert needle in text, needle
+
+
+# --- #236: hardening of live mode ---------------------------------------------------------------------
+
+
+def test_the_oauth_token_file_is_created_with_mode_0600_from_the_start(monkeypatch, tmp_path):
+    fake_google_modules(monkeypatch, {})
+    old_umask = os.umask(0)  # a permissive umask: only an explicit mode keeps the file private
+    created: list[tuple[str, int]] = []
+    real_open = os.open
+    monkeypatch.setattr(os, "open", lambda path, flags, mode=0o777, **kw: created.append((str(path), mode))
+                        or real_open(path, flags, mode, **kw))
+    try:
+        token = tmp_path / "cfg" / "token.json"  # the directory does not exist yet
+        google_client.build_service("/x/client.json", token)
+        state = tmp_path / "cfg" / "demo-state.json"
+        google_client.save_state([{"event_id": "e1"}], state)
+        token.chmod(0o644)  # a loose file left by an older run is narrowed on the next write
+        google_client.build_service("/x/client.json", token)
+    finally:
+        os.umask(old_umask)
+    assert (token.stat().st_mode & 0o777, state.stat().st_mode & 0o777) == (0o600, 0o600)
+    assert (tmp_path / "cfg").stat().st_mode & 0o777 == 0o700
+    assert [(Path(p).name, m) for p, m in created] == [("token.json", 0o600), ("demo-state.json", 0o600),
+                                                       ("token.json", 0o600)]
+
+
+def test_a_per_calendar_error_in_the_freebusy_reply_stops_the_run_with_a_clear_message(capsys, tmp_path, monkeypatch):
+    service = FakeService(busy=[], errors={CALENDAR: [{"domain": "global", "reason": "notFound"}]})
+    monkeypatch.setattr(google_client, "STATE_PATH", tmp_path / "demo-state.json")
+    monkeypatch.setattr(google_client, "build_service", lambda secrets: service)
+    monkeypatch.setenv("BSP_GOOGLE_CLIENT_SECRETS", str(tmp_path / "client.json"))
+    monkeypatch.setenv("BSP_GOOGLE_CALENDAR_ID", CALENDAR)
+    code, out, err = run(capsys, "--persona", "typical", "--live", "--hours", "4", "--out", str(tmp_path))
+    assert code == 2 and "Hours budget" not in out
+    assert err.startswith("error: ") and CALENDAR in err and "notFound" in err and "Nothing was written" in err
+    assert [n for n, _ in service.log] == ["freebusy.query"]  # no event was written, no manual-hours fallback
+    assert not (tmp_path / "demo-state.json").exists()
+
+
+def test_a_failed_live_freebusy_call_falls_back_to_manual_hours_and_says_so_and_without_hours_stops(
+        capsys, tmp_path, monkeypatch):
+    service = FakeService(busy=[], fail=ConnectionError("network is down"))
+    monkeypatch.setattr(google_client, "STATE_PATH", tmp_path / "demo-state.json")
+    monkeypatch.setattr(google_client, "build_service", lambda secrets: service)
+    monkeypatch.setenv("BSP_GOOGLE_CLIENT_SECRETS", str(tmp_path / "client.json"))
+    monkeypatch.setenv("BSP_GOOGLE_CALENDAR_ID", CALENDAR)
+
+    code, out, err = run(capsys, "--persona", "typical", "--live", "--hours", "3", "--out", str(tmp_path))
+    assert code == 0
+    assert "Hours budget H = 3 h, from manual hours (3 h" in out  # the source that set the budget
+    assert "warning:" in err and "ConnectionError" in err and "--hours 3" in err
+    names = [n for n, _ in service.log]
+    assert names[0] == "freebusy.query" and "events.insert" in names  # the plan was still written
+    assert not {"events.list", "events.get"} & set(names)
+
+    service.log.clear()
+    code, out, err = run(capsys, "--persona", "typical", "--live", "--out", str(tmp_path))
+    assert code == 2 and err.startswith("error: ") and "--hours" in err and "Nothing was written" in err and "Hours budget" not in out
+    assert [n for n, _ in service.log] == ["freebusy.query"]  # nothing was written
+
+
+def test_live_without_date_plans_today_and_says_the_date_before_sending_any_request_and_dry_run_keeps_the_fixed_day(
+        capsys, tmp_path, monkeypatch):
+    today = dt.date(2026, 12, 2)
+    monkeypatch.setattr(demo, "_today", lambda: today)
+    service = FakeService(busy=[])
+    said_before_build: list[str] = []
+
+    def build(secrets):  # runs before the first request: what was printed by now
+        said_before_build.append(capsys.readouterr().out)
+        return service
+
+    monkeypatch.setattr(google_client, "STATE_PATH", tmp_path / "demo-state.json")
+    monkeypatch.setattr(google_client, "build_service", build)
+    monkeypatch.setenv("BSP_GOOGLE_CLIENT_SECRETS", str(tmp_path / "client.json"))
+    monkeypatch.setenv("BSP_GOOGLE_CALENDAR_ID", CALENDAR)
+    code, out, _ = run(capsys, "--persona", "typical", "--live", "--out", str(tmp_path))
+    assert code == 0 and service.log[0][0] == "freebusy.query"
+    assert "2026-12-02" in said_before_build[0] and "today" in said_before_build[0]
+    assert f"planned day: {today}" in out and service.log[0][1]["body"]["timeMin"].startswith("2026-12-02")
+
+    service.log.clear()  # an explicit --date wins and is said to come from --date
+    said_before_build.clear()
+    run(capsys, "--persona", "typical", "--live", "--date", "2026-12-09", "--out", str(tmp_path))
+    assert "2026-12-09" in said_before_build[0] and "--date" in said_before_build[0]
+    assert service.log[0][1]["body"]["timeMin"].startswith("2026-12-09")
+
+    _, out, _ = run(capsys, "--persona", "typical", "--out", str(tmp_path))  # dry-run: still the fixed day
+    assert f"planned day: {pipeline.DEFAULT_DATE}" in out and "2026-12-02" not in out
+
+
+def test_readme_states_that_the_three_lambda_presets_give_the_same_plan_for_all_personas_and_it_is_true(
+        capsys, tmp_path):
+    for name in PERSONAS:
+        plans = [dp_plan(run(capsys, "--persona", name, "--lambda", lam, "--out", str(tmp_path))[1])
+                 for lam in ("grades", "balanced", "wellbeing")]
+        assert plans[0] == plans[1] == plans[2], name
+    day = pipeline.decide(SCENARIOS["rest-day"], CPTS, pipeline.DEFAULT_DATE, 6, "balanced", "manual")
+    assert all(b is not None for b in day.bounds) and set(day.plan.values()) == {0}  # bounds, not the EU
+    text = " ".join((ROOT / "eval" / "README.md").read_text().split())
+    assert "the three lambda presets give the same plan for all three personas" in text
+    assert "rest-day scenario comes from the bounds" in text
+
+
+def test_a_calendar_missing_from_the_freebusy_reply_stops_the_run_instead_of_reading_as_free_all_day(
+        capsys, tmp_path, monkeypatch):
+    service = FakeService(busy=[])
+    reply_for = service.freebusy
+
+    def freebusy():  # Google's reply leaves out the test calendar
+        q = reply_for().query
+        return types.SimpleNamespace(query=lambda body: types.SimpleNamespace(execute=lambda: {
+            "calendars": {k: v for k, v in q(body).execute()["calendars"].items() if k != CALENDAR}}))
+
+    service.freebusy = freebusy
+    monkeypatch.setattr(google_client, "STATE_PATH", tmp_path / "demo-state.json")
+    monkeypatch.setattr(google_client, "build_service", lambda secrets: service)
+    monkeypatch.setenv("BSP_GOOGLE_CLIENT_SECRETS", str(tmp_path / "client.json"))
+    monkeypatch.setenv("BSP_GOOGLE_CALENDAR_ID", CALENDAR)
+    code, out, err = run(capsys, "--persona", "typical", "--live", "--hours", "4", "--out", str(tmp_path))
+    assert code == 2 and "Hours budget" not in out
+    assert CALENDAR in err and "no entry" in err and "Nothing was written" in err
+    assert [n for n, _ in service.log] == ["freebusy.query"] and not (tmp_path / "demo-state.json").exists()
+
+
+def test_live_for_today_starts_the_window_at_the_next_whole_hour_and_stops_when_no_whole_hour_is_left(
+        capsys, tmp_path, monkeypatch):
+    def clock(hour: int, minute: int):
+        monkeypatch.setattr(demo, "_now", lambda: dt.datetime(2026, 12, 2, hour, minute, tzinfo=ZoneInfo(DEFAULT_TZ)))
+
+    service = FakeService(busy=[])
+    builds: list[int] = []
+    monkeypatch.setattr(demo, "_today", lambda: dt.date(2026, 12, 2))
+    monkeypatch.setattr(google_client, "STATE_PATH", tmp_path / "demo-state.json")
+    monkeypatch.setattr(google_client, "build_service", lambda secrets: builds.append(1) or service)
+    monkeypatch.setenv("BSP_GOOGLE_CLIENT_SECRETS", str(tmp_path / "client.json"))
+    monkeypatch.setenv("BSP_GOOGLE_CALENDAR_ID", CALENDAR)
+
+    def starts() -> list[str]:  # the start of every event the run wrote
+        return [kw["body"]["start"]["dateTime"] for n, kw in service.log if n == "events.insert"]
+
+    clock(14, 20)  # 14:20 rounds up to 15:00: nothing may start before then
+    code, out, _ = run(capsys, "--persona", "typical", "--live", "--hours", "4", "--out", str(tmp_path))
+    assert code == 0 and "window starts at 15:00" in out
+    assert service.log[0][1]["body"]["timeMin"].startswith("2026-12-02T15:00")
+    assert starts() and min(starts()) >= "2026-12-02T15:00"
+
+    service.log.clear()
+    clock(15, 0)  # exactly on the hour: not rounded up further
+    run(capsys, "--persona", "typical", "--live", "--out", str(tmp_path))
+    assert service.log[0][1]["body"]["timeMin"].startswith("2026-12-02T15:00")
+
+    service.log.clear()
+    clock(6, 5)  # before the window opens: the usual 08:00 start
+    run(capsys, "--persona", "typical", "--live", "--out", str(tmp_path))
+    assert service.log[0][1]["body"]["timeMin"].startswith("2026-12-02T08:00")
+
+    service.log.clear()  # an explicit date other than today is unchanged, whatever the clock says
+    clock(14, 20)
+    run(capsys, "--persona", "typical", "--live", "--date", "2026-12-09", "--out", str(tmp_path))
+    assert service.log[0][1]["body"]["timeMin"].startswith("2026-12-09T08:00")
+
+    service.log.clear()
+    builds.clear()
+    clock(21, 10)  # rounds up to 22:00: no whole hour is left before the window closes
+    code, out, err = run(capsys, "--persona", "typical", "--live", "--out", str(tmp_path))
+    assert code == 2 and "whole hour" in err and "Nothing was written" in err
+    assert service.log == [] and builds == []  # no sign-in, no request
+
+
+@pytest.mark.parametrize("account, calendar, refused", [
+    (None, "primary", True),
+    ("student@gmail.com", "student@gmail.com", True),
+    ("Student@Gmail.com", " student@gmail.COM ", True),
+    ("student@gmail.com", CALENDAR, False),
+    ("student@gmail.com", "other@gmail.com", False),
+    (None, "student@gmail.com", False),  # not caught: without the variable the account's address is unknown
+])
+def test_live_refuses_the_primary_calendar_under_either_name_when_the_account_email_is_known(
+        account, calendar, refused, capsys, monkeypatch):
+    monkeypatch.setenv("BSP_GOOGLE_CLIENT_SECRETS", "/x/client.json")
+    monkeypatch.setenv("BSP_GOOGLE_CALENDAR_ID", calendar)
+    if account:
+        monkeypatch.setenv("BSP_GOOGLE_ACCOUNT_EMAIL", account)
+    monkeypatch.setattr(google_client, "build_service", lambda *a: pytest.fail("reached Google"))
+    if refused:
+        code, out, err = run(capsys, "--persona", "typical", "--live")
+        assert code == 2 and "primary calendar" in err and out == ""
+    else:
+        assert google_client.live_config(os.environ) == ("/x/client.json", calendar)

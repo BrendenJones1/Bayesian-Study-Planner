@@ -37,11 +37,18 @@ python -m bsp_eval.demo --persona typical --live                 # send the requ
 | `--hours N` | Manual hours budget, used when there is no free/busy data. H = min(N, daily cap of 6) |
 | `--busy <json>` | Busy intervals to compute H from instead of a live free/busy query: a list of `{"start", "end"}` ISO 8601 datetimes with an offset, or a saved `freeBusy` reply, inline or as a file path. H = min(whole free hours in 1 h+ blocks inside 08:00–22:00, 6) |
 | `--out DIR` | Where the `.ics` is written (default: the current directory), as `bsp-<persona>-<date>.ics`. A rest day writes no file |
-| `--date YYYY-MM-DD` | The planned day (default 2026-12-07, fixed so the output is reproducible); exams are counted from it |
+| `--date YYYY-MM-DD` | The planned day (default 2026-12-07, fixed so the dry-run output is reproducible; with `--live` and no `--date`, today's local date, printed before any request is sent); exams are counted from it |
 | `--lambda grades\|balanced\|wellbeing` | Override the persona's λ preset (0.1 / 0.4 / 1.0) |
 | `--live` | Send the requests to Google instead of printing them only |
 
-Budget order: `--live` uses the live free/busy reply; otherwise `--busy`, then `--hours`, then the persona's own
+Budget order: `--live` uses the live free/busy reply. If that call fails (network, auth), it falls back to `--hours`
+and says so on stderr (the report line "Hours budget H = ... from ..." names the source); with no `--hours` it stops
+with exit code 2 before writing anything. A free/busy reply that reports an error for a calendar (a mistyped id)
+always stops the run, as does a calendar missing from the reply: it is a mistake to fix, not an outage to work around.
+When `--live` plans today's date (no `--date`, or `--date` equal to today), the study window starts at the later of
+08:00 and the current time in America/Vancouver rounded up to the next whole hour, so no block starts in the past; if
+less than one whole hour is left before 22:00 the run stops with exit code 2 before signing in or sending anything.
+Dry-run and any other date use the full 08:00-22:00 window. Otherwise `--busy`, then `--hours`, then the persona's own
 busy intervals (the typical persona has 09:00–18:00 busy), then the persona's manual hours.
 
 ## Live mode
@@ -57,11 +64,18 @@ python -m bsp_eval.demo --persona typical --live --date 2026-12-07
 | --- | --- |
 | `BSP_GOOGLE_CLIENT_SECRETS` | Path to the OAuth client JSON (Desktop app) from Google Cloud Console. Keep it outside the repo |
 | `BSP_GOOGLE_CALENDAR_ID` | The dedicated test calendar the blocks are written to. `primary` is refused |
+| `BSP_GOOGLE_ACCOUNT_EMAIL` | Optional. The email address of the Google account you authorise. A calendar id equal to it (compared ignoring case and spaces) is refused as the primary calendar |
 
-`--live` refuses to run (exit code 2, nothing sent) unless both variables are set, and refuses the calendar id
-`primary`. It asks for exactly two scopes, `https://www.googleapis.com/auth/calendar.freebusy` and
+`--live` refuses to run (exit code 2, nothing sent) unless both required variables are set, and refuses the calendar id
+`primary`. The primary calendar also answers to the account's email address, and the demo cannot look that address up
+without another scope or an extra API call (the credentials do not carry it), so `BSP_GOOGLE_ACCOUNT_EMAIL` is the only
+way it learns the address. Caught: `primary` in any case or with surrounding whitespace, and an id equal to
+`BSP_GOOGLE_ACCOUNT_EMAIL` when that is set. Not caught: the account's own address as the calendar id when the variable
+is unset, spelling variants of the address (such as dots in a Gmail address), and any other person's primary
+calendar; a dedicated test calendar id ends in `@group.calendar.google.com`, so use that. It asks for exactly two scopes, `https://www.googleapis.com/auth/calendar.freebusy` and
 `https://www.googleapis.com/auth/calendar.events`. The first run opens the browser for consent; the token is cached
-at `~/.config/bsp/token.json`. The ids of the events the demo creates are kept in `~/.config/bsp/demo-state.json`,
+at `~/.config/bsp/token.json`, created with mode 0600 (the directory with 0700) so it is never readable by others, even
+briefly; the state file is written the same way (macOS and Linux only; Windows has no `os.fchmod`). The ids of the events the demo creates are kept in `~/.config/bsp/demo-state.json`,
 outside the repo, and only those ids are ever patched or deleted. The demo never calls `events.list` or
 `events.get`, so it cannot read or touch anything it did not write. The free/busy query covers `primary` and the
 test calendar and returns busy times only, never titles. Event titles carry the course code and hours only.
@@ -150,6 +164,12 @@ calendar id is `BSP_GOOGLE_CALENDAR_ID` when set, else `test-calendar`.
 Plans under Balanced on the default day: struggling MATH 100 = 0 h, CHEM 121 = 3 h, ECON 101 = 3 h; typical
 MATH 200 = 2 h, COSC 111 = 2 h, MATH 221 = 1 h; advanced MATH 101 = 1 h, ECON 101 = 1 h; rest-day scenario 0 h
 everywhere (both courses settled by bounds), which prints the freeBusy query and two deletes.
+
+**Plainly:** with the current tables, the three lambda presets give the same plan for all three personas, so
+`--lambda` changes the EU numbers but not the chosen hours of any demo persona. Lambda changes the plan only on days
+where an extra hour of study raises E[stress next] by much more than it raises P(final ≥ t). And the rest-day scenario
+comes from the bounds (the targets are settled by arithmetic on the coursework scores, before any inference), not from
+the expected utility trading grades against stress.
 
 What drives these plans, with the learned tables: the whole 0 → 5 h gain in P(final ≥ t) is a few points per
 course, and E[stress next] rises little with hours (it is flat when tomorrow's load is already high), so the plan

@@ -33,6 +33,7 @@ from bsp_eval.decision import (
 )
 from bsp_eval.demo.calendar import (
     DEFAULT_TZ,
+    WINDOW_START,
     budget_hours,
     free_blocks,
     study_window,
@@ -188,14 +189,15 @@ def parse_busy(text: str) -> list[dict[str, str]]:
 
 
 def budget(date: dt.date, busy: Sequence[Any] | None, hours: int, stored: Sequence[dict],
-           cap: int = DAILY_CAP_HOURS, tz: str = DEFAULT_TZ) -> tuple[int, list, str]:
+           cap: int = DAILY_CAP_HOURS, tz: str = DEFAULT_TZ, start: dt.time = WINDOW_START) -> tuple[int, list, str]:
     """H, the free blocks to place the plan in, and where H came from.
 
     With busy intervals, H = min(whole free hours in the study window after removing the planner's
     own stored blocks, cap). Without them, H = min(manual hours, cap) and the blocks are placed
-    from the start of the study window (design-v3, Calendar).
+    from the start of the study window (design-v3, Calendar). `start` moves the window start (for
+    today, to the next whole hour).
     """
-    window = study_window(date, tz)
+    window = study_window(date, tz, start)
     if busy is None:
         if hours < 0:
             raise ValueError(f"manual hours must be >= 0, got {hours}")
