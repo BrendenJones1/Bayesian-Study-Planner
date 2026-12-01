@@ -59,7 +59,7 @@ STATES = {
 }
 
 
-def half_up_mean(total, n):
+def half_up_mean(total: int | pd.Series, n: int | pd.Series) -> int | pd.Series:
     """Mean of whole-number levels (their sum `total` over `n` of them), rounded half up: floor((2*total + n) / 2n).
 
     Integer arithmetic, the same rule as the deterministic nodes #8 and #9 (design-v3, Deterministic
