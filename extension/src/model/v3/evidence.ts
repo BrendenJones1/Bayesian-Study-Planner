@@ -1,0 +1,200 @@
+/**
+ * Canvas data -> evidence for the v3 networks (docs/design-v3.md, Inputs and evidence; Inference: evidence sets and
+ * bounds first). Pure; mirrors grade_evidence and stress_evidence in eval/bsp_eval/demo/pipeline.py. Reuses the v2
+ * helpers unchanged: coverage, courseStanding and bound, interpolatePercentile (through meanPercentile) and level,
+ * conceptDifficulty, deadlineCount and loadState, localDay.
+ *
+ * No leakage (5b): a grade is used only when its item is dated strictly before `now` (and, when Canvas gives a
+ * submission time, submitted before `now`); undated items are never evidence. A target already locked in or out of
+ * reach is settled before any query (5g). Study so far comes from the caller; its evidence order is #198 (5j).
+ */
+import { coverage } from "../../canvas/coverage";
+import type { CourseCache, Item, Submission } from "../../canvas/load";
+import type { CoverageOverride } from "../../storage/db";
+import { bound, courseStanding, type Bound } from "../bounds";
+import { localDay } from "../encode";
+import { conceptDifficulty, level, meanPercentile, type Graded } from "../evidence";
+import { deadlineCount, loadState } from "../stress";
+import { LEVELS3, PCT_BINS, PCT_EDGES } from "./constants";
+import { daysLeft, wholeDaysBetween } from "./daysLeft";
+import { checkExamModules } from "./examModules";
+import type { GradeQuery } from "./infer";
+import type { CptsV3File } from "./loadCpts";
+
+export type Level3 = (typeof LEVELS3)[number];
+type Cpts = Pick<CptsV3File, "courses" | "cut_points">;
+
+const DAY = 86_400_000;
+const pct = (x: number) => `${Math.round(x * 100)}%`;
+
+/**
+ * The UBC Grades key for a Canvas course code: "MATH_O 100 001 2026W1" or "MATH 100" -> "MATH 100". The UBC Grades
+ * file holds UBC Okanagan courses only, so a Vancouver code ("MATH_V 100 ...") is not looked up: null.
+ */
+export function courseKey(code: string): string | null {
+  const m = /^([A-Z]{3,4})(_[A-Z])?\s+(\d{3})\b/.exec(code.trim());
+  return m && (!m[2] || m[2] === "_O") ? `${m[1]} ${m[3]}` : null;
+}
+
+/** The UBC percent bin holding a score given as a fraction (0.62 -> "60-63"); pct_bin in pipeline.py. */
+export function pctBin(score: number): (typeof PCT_BINS)[number] {
+  const p = Math.min(score, 1) * 100;
+  return PCT_BINS[PCT_EDGES.slice(1).findIndex((hi) => p < hi || hi === PCT_EDGES[PCT_EDGES.length - 1])];
+}
+
+/** The student's submissions with a score whose item is dated strictly before `now` (5b); the exam itself is left out. */
+function gradedBefore(course: CourseCache, submissions: readonly Submission[], examId: string, now: number): { subs: Submission[]; graded: Graded[] } {
+  const items = new Map(course.items.map((i) => [i.item_id, i]));
+  const subs: Submission[] = [];
+  const graded: Graded[] = [];
+  for (const s of submissions) {
+    const item = items.get(s.item_id);
+    const dated = item?.due_at ?? s.due_at;
+    if (!item || item.item_id === examId || s.score == null || !dated || !(Date.parse(dated) < now)) continue;
+    if (s.submitted_at && !(Date.parse(s.submitted_at) < now)) continue;
+    subs.push(s);
+    graded.push({ item, score: s.score });
+  }
+  return { subs, graded };
+}
+
+export interface GradeSettings {
+  /** Grade target t in percent (a UBC letter boundary, 50 to 90). */
+  target: number;
+  /** Study so far chosen by the caller (override, timer or null; the order is #198). null leaves it unobserved. */
+  studySoFar: Level3 | null;
+  /** The day being planned; Days left counts from it. Default: the day of `now`. */
+  planned?: Date | string;
+  /** The exam's share of the course grade in percent, typed by the student; wins over Canvas. */
+  manualWeight?: number | null;
+  /** The student's module choice for this exam (storage coverage_override); wins over coverage.ts. */
+  coverageOverride?: CoverageOverride;
+  /** Whole-number coverage weight per module id (a module without one counts 1). Omitted: equal weights. */
+  coverageWeights?: Readonly<Record<number, number>>;
+}
+
+export interface GradeEvidence {
+  /** null when bounds settled the target or the query cannot be built; `notes` says why. */
+  query: GradeQuery | null;
+  /** Set when the target is already locked in (P = 1) or out of reach (P = 0): no query is run (5g). */
+  bound: Bound | null;
+  /** Reasons and caveats for the student, in plain words. */
+  notes: string[];
+}
+
+/**
+ * The grade query for one course's exam (design-v3, Inference: evidence sets), or the bound that settles it first.
+ * - Bounds first: c and G from courseStanding on graded work dated before `now`, excluding the exam.
+ * - Days left from the planned day to the exam date (daysLeft); an exam on or before the planned day is not planned.
+ * - Modules: coverage.ts or the student's choice, then checkExamModules (at least 3, at most 8) for every exam,
+ *   whether found in Canvas or added by hand. K is the number kept.
+ * - Mastery M_i: the third (level) of the student's weighted mean class percentile (interpolatePercentile on the
+ *   Canvas five-number summary) on module i's graded items. Unobserved when the module has no graded item, or
+ *   when every graded item's class statistics are hidden (no percentile can be computed).
+ * - Difficulty D_i: conceptDifficulty (class mean vs course mean within item type, +-MODULE_DIFFICULTY_POINTS)
+ *   only when one of module i's graded items has a visible class mean; otherwise unobserved.
+ * - Course difficulty from cpts.courses by course code; GradeQuery.course picks the linking table, and the
+ *   inference falls back to the pooled one when the course has none.
+ * - Coursework %: the bin of c, the current grade on graded work excluding the exam. Nothing graded yet: no query.
+ * - w: the manual weight, else the exam item's Canvas weight (assignment-group split); unknown: no query.
+ */
+export function buildGradeQuery(
+  course: CourseCache,
+  submissions: readonly Submission[],
+  exam: Item,
+  now: Date | string,
+  cpts: Cpts,
+  settings: GradeSettings,
+): GradeEvidence {
+  const notes: string[] = [];
+  const none = (note: string): GradeEvidence => ({ query: null, bound: null, notes: [...notes, note] });
+  const { subs, graded } = gradedBefore(course, submissions, exam.item_id, new Date(now).getTime());
+  const { c, G } = courseStanding(course.items, subs);
+
+  const b = bound(c, G, settings.target / 100);
+  if (b) {
+    const why =
+      b.p === 1
+        ? `Target ${settings.target}% is already locked in: ${pct(c)} on the ${pct(G)} of the course graded so far keeps the final at or above it.`
+        : `Target ${settings.target}% is out of reach: ${pct(c)} on the ${pct(G)} graded so far, with full marks on the rest, gives at most ${pct(c * G + b.R)}.`;
+    return { query: null, bound: b, notes: [why] };
+  }
+
+  if (!exam.due_at) return none(`${exam.name} has no date yet; add one to plan for it.`);
+  const days = daysLeft(settings.planned ?? now, exam.due_at);
+  if (!days) return none(`${exam.name} is on or before the planned day, so it is not planned.`);
+
+  const check = checkExamModules(coverage(course, exam.item_id, settings.coverageOverride), course.modules);
+  if (!check.ok) return none(check.message);
+  if (check.message) notes.push(check.message);
+  const modules = check.modules;
+
+  const weight = settings.manualWeight ?? exam.weight;
+  if (weight == null || !(weight > 0) || weight > 100) return none(`The share of the course grade for ${exam.name} is unknown; enter it by hand.`);
+  if (G === 0) return none("No graded coursework dated before today, so there is no current grade to plan from.");
+
+  const evidence: Record<string, string> = { days_left: days, coursework_pct: pctBin(c) };
+  const key = courseKey(course.course_code);
+  if (key && Object.hasOwn(cpts.courses, key)) evidence.course_difficulty = cpts.courses[key].course_difficulty;
+  else notes.push(`${course.course_code} is not in the UBC Grades file: course difficulty is predicted and the pooled grade table is used.`);
+  if (settings.studySoFar) evidence.study_so_far = settings.studySoFar;
+
+  let hidden = 0;
+  modules.forEach((m, i) => {
+    const inModule = graded.filter((g) => g.item.module_ids.includes(m));
+    const mean = meanPercentile(inModule, []); // no historical fallback in v3: only Canvas class statistics
+    if (mean) evidence[`mastery_${i + 1}`] = level(mean.mean).toLowerCase();
+    else if (inModule.length) hidden++;
+    if (inModule.some((g) => g.item.class_stats?.mean != null && (g.item.points ?? 0) > 0))
+      evidence[`module_difficulty_${i + 1}`] = conceptDifficulty(inModule, graded).toLowerCase();
+  });
+  if (hidden) notes.push(`Class statistics are hidden for ${hidden} graded ${hidden === 1 ? "module" : "modules"} on this exam, so mastery there is predicted.`);
+
+  let cov: number[] | null = null;
+  if (settings.coverageWeights) {
+    const u = modules.map((m) => settings.coverageWeights![m] ?? 1);
+    if (u.every((x) => Number.isInteger(x) && x >= 0) && u.some((x) => x > 0)) cov = u;
+    else notes.push("Coverage weights must be whole numbers, not all 0; the modules are weighted equally.");
+  }
+
+  return { query: { K: modules.length, w: weight / 100, coverage: cov, course: key, evidence }, bound: null, notes };
+}
+
+/** A stress level the student tapped, with when. */
+export interface StressTap {
+  level: Level3;
+  at: string;
+}
+
+/**
+ * Evidence for the day's stress network (design-v3, Stress network; Inputs and evidence: load windows).
+ * - days_left: the nearest of the planned exams, counted from the planned day (default: the day of `now`).
+ * - load_now: dated Canvas items worth points in every course in [today, today + W - 1], today being the day of
+ *   `now` (deadlineCount); base_load_tomorrow: [tomorrow, tomorrow + W - 1]. W and the cut points from cpts.
+ * - stress_now: only a tap dated today and not after `now`.
+ * Returns null when no exam is after the planned day (nothing to plan).
+ */
+export function buildStressEvidence(
+  courses: readonly CourseCache[],
+  examDates: readonly (Date | string)[],
+  now: Date | string,
+  cpts: Pick<CptsV3File, "cut_points">,
+  tap: StressTap | null,
+  planned: Date | string = now,
+): Record<string, string> | null {
+  const ahead = examDates.filter((d) => daysLeft(planned, d) !== null);
+  if (!ahead.length) return null;
+  const nearest = ahead.reduce((a, d) => (wholeDaysBetween(planned, d) < wholeDaysBetween(planned, a) ? d : a));
+  const { load_deadlines_window_days: W, load: cuts } = cpts.cut_points;
+  const t = new Date(now);
+  const today = localDay(t.toISOString());
+  const tomorrow = new Date(Date.parse(today) + DAY).toISOString().slice(0, 10);
+  const items = courses.flatMap((c) => c.items);
+  const ev: Record<string, string> = {
+    days_left: daysLeft(planned, nearest)!,
+    load_now: loadState(deadlineCount(items, today, undefined, W), cuts).toLowerCase(),
+    base_load_tomorrow: loadState(deadlineCount(items, tomorrow, undefined, W), cuts).toLowerCase(),
+  };
+  if (tap && localDay(tap.at) === today && Date.parse(tap.at) <= t.getTime()) ev.stress_now = tap.level;
+  return ev;
+}
