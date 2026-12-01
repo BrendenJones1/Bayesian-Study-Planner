@@ -176,3 +176,16 @@ course, and E[stress next] rises little with hours (it is flat when tomorrow's l
 mostly follows where P stops rising (sooner for higher study so far: the advanced student's P is flat after 1 h)
 and which course an hour buys the most for. The struggling student's MATH 100, furthest below its target, gains
 less from its first hours than the other two courses gain from their third, and gets 0 h while the other two courses get 3 h each.
+
+# Seven-day simulation
+
+`python -m bsp_eval.simulate --persona all --out eval/results/sim_v3 [--seed 0]` simulates the seven days before a
+persona's first exam (docs/design-v3.md, "Evaluation and demonstration"). Each night it plans tomorrow with the
+demo pipeline from the events dated before that night; on a day with new morning evidence (a grade, a tap, a new
+deadline) it plans the same day again on demand, and that plan is the one followed. The calendar requests of every
+run come from `sync_requests` against the planner's stored blocks, so a re-planned day shows PATCH and DELETE
+requests. `--persona` takes `struggling`, `typical`, `advanced`, `rest-week` (a scenario whose last coursework
+marks settle both targets by bounds on day 4) or `all`. Per week it writes `week-<name>.md` (day-by-day table,
+requests, EU tables), `week-<name>.ics` and, for `all`, `summary.md`. All data is simulated and seeded; the outputs
+carry no timestamps, and `eval/tests/test_simulate_v3.py` regenerates the committed seed-0 files and compares them.
+`bsp_eval/simulate.py` documents what is revealed and how.
