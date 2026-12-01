@@ -211,9 +211,6 @@ export async function loadCanvas(client: Client, stores: Stores): Promise<string
       });
     }
 
-    // Exam dates from calendar events: Canvas assignment dates win; events date undated exams or add new ones.
-    items = applyExamEvents(items, events ?? [], groups);
-
     // Group weight is split across its items (by points when all have points, else equally);
     // with no weighted groups, use share of total points.
     const group_weights: Record<number, number> = {};
@@ -231,6 +228,8 @@ export async function loadCanvas(client: Client, stores: Stores): Promise<string
         w.type === "exam" || w.type === "midterm" || (MAJOR_PROJECT.test(w.group_name ?? "") && (w.weight ?? 0) > MAJOR_SHARE);
       return w;
     });
+    // Exam dates from calendar events, after the weight split so an event never changes a weight (canvas/examEvents.ts).
+    items = applyExamEvents(items, events ?? []);
 
     // A correction by the student wins over Canvas until cleared. Canvas still has no date for some
     // items; those keep the one the student confirmed.

@@ -8,6 +8,7 @@ import { loadCanvas, type CourseCache, type Item } from "./load";
 import { clearCorrection, correctDate } from "./examDates";
 import { submitExam } from "./submitExam";
 import { openDb, stores } from "../storage/db";
+import { isExamTitle } from "./examEvents";
 
 const BASE = "https://canvas.ubc.ca/api/v1";
 const EVENTS = "/calendar_events?context_codes[]=course_1&all_events=true&per_page=100";
@@ -69,11 +70,41 @@ describe("Exam dates from Canvas", () => {
     const by = (name: string) => c.items.find((i) => i.name === name)!;
     expect(by("Midterm 1")).toMatchObject({ due_at: "2026-10-10T17:00:00Z" });
     expect(by("Midterm 2")).toMatchObject({ due_at: "2026-11-05T18:00:00Z", from_event: true, study_candidate: true });
-    expect(by("Final Exam")).toMatchObject({ item_id: "event:2", type: "exam", due_at: "2026-12-12T18:00:00Z", group_name: "Final exam", study_candidate: true, weight: 50 });
+    expect(by("Final Exam")).toMatchObject({ item_id: "event:2", type: "exam", due_at: "2026-12-12T18:00:00Z", group_id: null, group_name: null, study_candidate: true, weight: null, from_event: true });
     expect(c.items.map((i) => i.name)).not.toContain("Midterm review session");
     expect(c.items.map((i) => i.name)).not.toContain("Guest lecture");
     // the group weight still sums: Midterms 30 across Midterm 1 and 2
     expect(by("Midterm 1").weight! + by("Midterm 2").weight!).toBeCloseTo(30);
+  });
+
+  it("an event worded differently from its dated exam assignment changes no weight and lists the exam once", async () => {
+    const A = "/courses/1/assignments?include[]=submission&include[]=score_statistics&per_page=100";
+    const groups = [{ id: 6, name: "Midterm", group_weight: 30 }, { id: 7, name: "Final exam", group_weight: 50 }];
+    const assignments = [
+      { id: 101, name: "Midterm 1", due_at: "2026-10-10T12:00:00Z", assignment_group_id: 6, points_possible: 100 },
+      { id: 102, name: "Final Exam", due_at: "2026-12-10T12:00:00Z", assignment_group_id: 7, points_possible: 100 },
+    ];
+    const withGroups = (events: unknown[]) => ({ ...fixtures(events), [A]: assignments, "/courses/1/assignment_groups?per_page=100": groups });
+    const weights = (c: CourseCache) => c.items.filter((i) => i.item_id.startsWith("assignment:")).map((i) => [i.name, i.weight]);
+    const plain = (await load(withGroups([]))).course;
+    expect(weights(plain)).toEqual([["Midterm 1", 30], ["Final Exam", 50]]);
+    const events = [
+      { id: 1, title: "Midterm 1 (in class)", start_at: "2026-10-10T12:15:00Z" },
+      { id: 2, title: "Final Examination", start_at: "2026-12-10T12:15:00Z" },
+    ];
+    const c = (await load(withGroups(events))).course;
+    expect(weights(c)).toEqual([["Midterm 1", 30], ["Final Exam", 50]]);
+    expect(c.items.filter((i) => i.study_candidate).map((i) => i.name)).toEqual(["Midterm 1", "Final Exam"]);
+    expect(c.items.some((i) => i.from_event)).toBe(false);
+  });
+
+  it("an event-only exam on a day with no assignment is listed once with weight null and moves no other weight", async () => {
+    const fx = { ...fixtures([{ id: 7, title: "Final Examination", start_at: "2026-12-12T18:00:00Z" }, { id: 8, title: "Final Examination", start_at: "2026-12-12T18:00:00Z" }]) };
+    const plain = (await load({ ...fx, [EVENTS]: [] })).course;
+    const c = (await load(fx)).course;
+    expect(c.items.filter((i) => i.from_event)).toEqual([expect.objectContaining({ item_id: "event:7", weight: null, group_id: null, study_candidate: true })]);
+    const w = (x: CourseCache) => x.items.filter((i) => !i.from_event).map((i) => [i.item_id, i.weight]);
+    expect(w(c)).toEqual(w(plain));
   });
 
   it("the student can correct the date of an exam found in Canvas; the correction wins until they clear it", async () => {
@@ -159,4 +190,14 @@ describe("Canvas stays read-only", () => {
       expect(bad.test(readFileSync(new URL(f, dir), "utf8")), f).toBe(false);
     }
   });
+});
+
+describe("Exam titles in calendar events", () => {
+  const accepted = ["Midterm 1", "Final Exam", "MATH 100 Final Examination", "Test 1", "Final Exam Session A"];
+  const rejected = [
+    "Midterm review session", "Quiz 3", "Exam viewing", "Final project presentation", "Finalize group",
+    "Examples class", "Exam 1 Solutions Posted", "Exam Accommodations",
+  ];
+  it.each(accepted)("accepts %s", (t) => expect(isExamTitle(t)).toBe(true));
+  it.each(rejected)("rejects %s", (t) => expect(isExamTitle(t)).toBe(false));
 });
