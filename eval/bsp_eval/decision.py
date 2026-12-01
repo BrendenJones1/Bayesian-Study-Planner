@@ -78,13 +78,17 @@ def _check(p: Sequence[Sequence[float]], s: Sequence[float], top: int) -> None:
         raise ValueError(f"s must give E[stress next] for total hours 0..{top}; got {len(s)} values")
 
 
-def _budget(p: Sequence[Sequence[float]], s: Sequence[float], H: int) -> int:
-    """The largest total the plan can use, min(H, 5n), after checking the inputs reach it."""
+def _budget(p: Sequence[Sequence[float]], s: Sequence[float], H: int,
+            fixed: Sequence[bool] | None) -> tuple[int, Sequence[bool]]:
+    """The largest total the plan can use, min(H, 5 * courses not fixed), and fixed with its default filled in."""
     if index(H) < 0:  # index() also rejects a fractional H: the caller floors free time to whole hours
         raise ValueError(f"H must be a whole number of hours >= 0; got {H}")
-    top = min(index(H), ACTIONS[-1] * len(p))
+    fixed = [False] * len(p) if fixed is None else fixed
+    if len(fixed) != len(p):
+        raise ValueError(f"fixed needs one flag per course; got {len(fixed)} for {len(p)} courses")
+    top = min(index(H), ACTIONS[-1] * sum(not f for f in fixed))
     _check(p, s, top)
-    return top
+    return top, fixed
 
 
 def plan_eu(p: Sequence[Sequence[float]], s: Sequence[float], lam: float, hours: Sequence[int]) -> float:
@@ -114,23 +118,29 @@ def _lead(cands: list[_Cell]) -> _Cell | None:
     return max((c for c in cands if c[0] >= high - TIE_TOL), key=lambda c: c[1])  # lexicographically largest
 
 
-def solve_dp(p: Sequence[Sequence[float]], s: Sequence[float], lam: float, H: int) -> Plan:
+def solve_dp(p: Sequence[Sequence[float]], s: Sequence[float], lam: float, H: int, *,
+             fixed: Sequence[bool] | None = None) -> Plan:
     """The plan maximising sum_c p[c][h_c] - lam * s[sum h_c] subject to sum h_c <= H. Exact.
 
     Dynamic programme over courses and total hours (Bellman 1957): after each course,
     best[h] holds the largest grade sum the courses so far can reach with exactly h hours and
     the allocation that reaches it. Then EU*(h) = G(h) - lam * s[h] and the best h <= H is
-    taken. O(n * H * 6) states and transitions. p may be non-monotone. s must cover total
-    hours 0..min(H, 5n). Ties follow the module's tie rule: fewer total hours, then the
-    earlier course. Because ties use TIE_TOL, the EU returned is within n * TIE_TOL of the
-    maximum.
+    taken. O(n * H * 6) states and transitions. p may be non-monotone. Ties follow the
+    module's tie rule: fewer total hours, then the earlier course. Because ties use TIE_TOL,
+    the EU returned is within n * TIE_TOL of the maximum.
+
+    ``fixed`` has one flag per course; a fixed course takes 0 h whatever p and s say. Pass
+    ``fixed=[b is not None for b in apply_bounds(courses)]`` so that a course whose target is
+    locked in or out of reach never receives hours (invariant 5g), even where more hours would
+    lower lam * s. s must cover total hours 0..min(H, 5 * courses not fixed).
     """
-    top = _budget(p, s, H)
+    top, fixed = _budget(p, s, H, fixed)
     best: list[_Cell | None] = [(0.0, ())] + [None] * top  # None: no allocation uses exactly h hours
-    for row in p:
+    for row, held in zip(p, fixed):
         nxt: list[_Cell | None] = []
         for h in range(top + 1):  # this course takes a hours, the courses before it the other h - a
-            cands = [(prev[0] + row[a], (*prev[1], a)) for a in ACTIONS if a <= h and (prev := best[h - a])]
+            acts = ACTIONS[:1] if held else ACTIONS
+            cands = [(prev[0] + row[a], (*prev[1], a)) for a in acts if a <= h and (prev := best[h - a])]
             nxt.append(_lead(cands))
         best = nxt
     reach = [(cell[0] - lam * s[h], h, cell[1]) for h, cell in enumerate(best) if cell]
@@ -139,20 +149,22 @@ def solve_dp(p: Sequence[Sequence[float]], s: Sequence[float], lam: float, H: in
     return Plan(hours, total, plan_eu(p, s, lam, hours))
 
 
-def solve_greedy(p: Sequence[Sequence[float]], s: Sequence[float], lam: float, H: int) -> Plan:
+def solve_greedy(p: Sequence[Sequence[float]], s: Sequence[float], lam: float, H: int, *,
+                 fixed: Sequence[bool] | None = None) -> Plan:
     """Marginal allocation (Fox 1966). A comparison only: never used to choose the plan (5k).
 
     Starts from 0 h everywhere and adds one hour at a time to the course whose next hour has
     the largest marginal EU gain, p[c][h_c + 1] - p[c][h_c] - lam * (s[total + 1] - s[total]),
     the earlier course on a tie. It stops when the budget is spent or no single hour raises EU
     by more than TIE_TOL. Fox shows this is optimal when every course's gains per hour diminish;
-    a threshold-shaped p breaks that, which is why the plan comes from solve_dp.
+    a threshold-shaped p breaks that, which is why the plan comes from solve_dp. A course
+    flagged in ``fixed`` is skipped and stays at 0 h, as in solve_dp.
     """
-    top = _budget(p, s, H)
+    top, fixed = _budget(p, s, H, fixed)
     hours = [0] * len(p)
-    for total in range(top):  # total < 5n, so at least one course still has an hour to take
+    for total in range(top):  # total < 5 * courses not fixed, so one of them still has an hour to take
         cost = lam * (s[total + 1] - s[total])
-        gains = {c: row[h + 1] - row[h] - cost for c, (row, h) in enumerate(zip(p, hours)) if h < ACTIONS[-1]}
+        gains = {c: p[c][h + 1] - p[c][h] - cost for c, h in enumerate(hours) if h < ACTIONS[-1] and not fixed[c]}
         high = max(gains.values())
         if high <= TIE_TOL:
             break
@@ -160,9 +172,13 @@ def solve_greedy(p: Sequence[Sequence[float]], s: Sequence[float], lam: float, H
     return Plan(tuple(hours), sum(hours), plan_eu(p, s, lam, hours))
 
 
-def compare(p: Sequence[Sequence[float]], s: Sequence[float], lam: float, H: int) -> Comparison:
-    """The DP plan, the greedy plan and the EU greedy loses. The plan to act on is always .dp."""
-    dp, greedy = solve_dp(p, s, lam, H), solve_greedy(p, s, lam, H)
+def compare(p: Sequence[Sequence[float]], s: Sequence[float], lam: float, H: int, *,
+            fixed: Sequence[bool] | None = None) -> Comparison:
+    """The DP plan, the greedy plan and the EU greedy loses. The plan to act on is always .dp.
+
+    ``fixed`` is passed to both solvers: those courses stay at 0 h in both plans.
+    """
+    dp, greedy = solve_dp(p, s, lam, H, fixed=fixed), solve_greedy(p, s, lam, H, fixed=fixed)
     return Comparison(dp, greedy, dp.eu - greedy.eu)
 
 
@@ -193,8 +209,10 @@ def apply_bounds(courses: Sequence[Mapping[str, float]]) -> list[Bound | None]:
     entry per course: a Bound, or None when the target lies inside the range and the grade
     network has to be asked.
 
-    A bounded course's row is flat, so no hour spent on it raises the grade sum and the tie rule
-    gives it 0 hours. That holds whenever lam * s does not fall as total hours rise.
+    A bounded course gets 0 hours: pass ``fixed=[b is not None for b in apply_bounds(courses)]``
+    to solve_dp, solve_greedy or compare. Its flat row alone is not enough, because the learned
+    stress table need not rise with hours, and where lam * s falls an hour that buys no grade
+    would still raise EU. The EU table still shows all six rows for it (invariant 5i).
     """
     return [_bound(c["coursework"], c["exam_weight"], c["target"]) for c in courses]
 

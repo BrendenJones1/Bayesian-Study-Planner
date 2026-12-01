@@ -31,9 +31,14 @@ def eu(p, s, lam, hours):
     return sum(row[h] for row, h in zip(p, hours)) - lam * s[sum(hours)]
 
 
-def brute_force(p, s, lam, H):
-    """Best of all 6^n plans within H: highest EU, then fewer total hours, then the earlier course."""
-    plans = [h for h in itertools.product(ACTIONS, repeat=len(p)) if sum(h) <= H]
+def brute_force(p, s, lam, H, fixed=None):
+    """Best of all 6^n plans within H: highest EU, then fewer total hours, then the earlier course.
+
+    A fixed course may only take 0 h.
+    """
+    fixed = fixed or [False] * len(p)
+    plans = [h for h in itertools.product(ACTIONS, repeat=len(p))
+             if sum(h) <= H and not any(a and held for a, held in zip(h, fixed))]
     value = {h: eu(p, s, lam, h) for h in plans}
     tied = [h for h in plans if value[h] >= max(value.values()) - TIE_TOL]
     fewest = min(map(sum, tied))
@@ -355,16 +360,54 @@ def test_criterion_9_a_bounded_course_gets_zero_hours():
     rng = random.Random(9)
     courses = [OPEN, LOCKED, OPEN, UNREACHABLE]
     bounds = apply_bounds(courses)
+    fixed = [b is not None for b in bounds]
+    assert fixed == [False, True, False, True]
     for i in range(100):
-        # the open courses' rows stand in for the grade network; every hour helps them
-        p = [list(b.p) if b else sorted(rng.random() for _ in ACTIONS) for b in bounds]
-        s = sorted(rng.random() for _ in range(21))  # stress does not fall as hours rise
-        both = compare(p, s, LAMBDAS[i % 3], i % 13)
+        # the open courses' rows stand in for the grade network; stress is free to rise or fall with hours
+        p = [list(b.p) if b else [rng.random() for _ in ACTIONS] for b in bounds]
+        s = [rng.random() for _ in range(11)]
+        both = compare(p, s, LAMBDAS[i % 3], i % 13, fixed=fixed)
         for plan in (both.dp, both.greedy):
             assert plan.hours[1] == 0 and plan.hours[3] == 0
     # with stress out of the picture the open courses take everything and the bounded ones nothing
     p = [list(b.p) if b else [0.1 * h for h in ACTIONS] for b in bounds]
-    assert solve_dp(p, FLAT_S, 0.4, 20).hours == (5, 0, 5, 0)
+    assert solve_dp(p, FLAT_S, 0.4, 20, fixed=fixed).hours == (5, 0, 5, 0)
+    assert [len(rows) for rows in eu_table(p, FLAT_S, 0.4)] == [6, 6, 6, 6]  # the table keeps all six rows (5i)
+
+
+def test_criterion_9_a_bounded_course_gets_zero_hours_even_when_stress_falls_with_hours():
+    """The reviewer's counterexample on PR #223: hours 4 and 5 lower stress, so a flat row alone attracts hours."""
+    p = [[1, 1, 1, 1, 1, 1], [0.30, 0.40, 0.50, 0.60, 0.60, 0.60]]  # the first course is locked in
+    s = [0.5, 0.5, 0.5, 0.5, 0.4, 0.3, 0.3]
+    assert solve_dp(p, s, 1, 6).hours == (2, 3)  # without the flag the locked-in course is given 2 h
+    both = compare(p, s, 1, 6, fixed=[True, False])
+    assert both.dp.hours == (0, 5)
+    assert both.dp.eu == pytest.approx(1 + 0.60 - 0.3)
+    assert both.greedy.hours == (0, 5)
+    assert solve_dp(p, s, 1, 6, fixed=[True, False]) == both.dp
+    assert solve_greedy(p, s, 1, 6, fixed=[True, False]) == both.greedy
+
+
+def test_criterion_9_dp_with_fixed_courses_equals_brute_force_on_200_random_instances():
+    rng = random.Random(99)
+    masks = set()
+    for i in range(200):
+        p, _, lam, H = random_instance(rng, i)
+        fixed = [rng.random() < 0.4 for _ in p]
+        s = [rng.random() for _ in range(min(H, 5 * fixed.count(False)) + 1)]  # only the totals a plan can reach
+        plan, best = solve_dp(p, s, lam, H, fixed=fixed), brute_force(p, s, lam, H, fixed)
+        assert plan.hours == best, (i, p, s, lam, H, fixed)
+        assert plan.eu == pytest.approx(eu(p, s, lam, best), abs=1e-9)
+        assert all(a == 0 for a, held in zip(plan.hours, fixed) if held)
+        assert all(a == 0 for a, held in zip(solve_greedy(p, s, lam, H, fixed=fixed).hours, fixed) if held)
+        masks.add((any(fixed), all(fixed)))
+    assert masks == {(False, False), (True, False), (True, True)}  # none, some and all courses fixed
+
+
+def test_criterion_9_fixed_needs_one_flag_per_course():
+    for solve in (solve_dp, solve_greedy, compare):
+        with pytest.raises(ValueError, match="one flag per course"):
+            solve([[0.5] * 6, [0.5] * 6], FLAT_S, 0.4, 6, fixed=[True])
 
 
 # --- criterion 10: format_eu_table ---
