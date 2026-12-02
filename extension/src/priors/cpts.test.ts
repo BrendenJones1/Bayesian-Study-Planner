@@ -1,7 +1,8 @@
 import "fake-indexeddb/auto";
 import { describe, expect, it, vi } from "vitest";
+import bundledJson from "../../../priors/tables/cpts.json";
 import { openDb, stores } from "../storage/db";
-import { CPTS_URL, loadCpts } from "./cpts";
+import { CPTS_URL, loadCpts, type Cpts } from "./cpts";
 
 let n = 0;
 const fresh = () => openDb(`cpts-${n++}`);
@@ -43,5 +44,26 @@ describe("loadCpts", () => {
     const r = await loadCpts(await fresh(), { fetchFn: reply("{nope") });
     expect(r.cpts).toBeNull();
     expect(r.message).toBeTruthy();
+  });
+
+  // Moved from the popup tests (ui/tonight.test.tsx): the popup no longer loads these tables (issue #216).
+  const bundled = bundledJson as unknown as Cpts;
+  it("the published file wins when it loads and is not older than the bundled one", async () => {
+    const newer = { ...bundled, model_version: "2.9.0" };
+    const r = await loadCpts(await fresh(), { fetchFn: reply(newer), bundled });
+    expect(r.cpts?.model_version).toBe("2.9.0");
+  });
+
+  it("a published file at an older version loses to the newer bundled one", async () => {
+    const old = { ...bundled, model_version: "2.0.0" };
+    const r = await loadCpts(await fresh(), { fetchFn: reply(old), bundled });
+    expect(r.cpts?.model_version).toBe(bundled.model_version);
+    expect(bundled.model_version).not.toBe("2.0.0");
+  });
+
+  it("a failed fetch with nothing cached falls back to the bundled tables with a neutral note", async () => {
+    const r = await loadCpts(await fresh(), { fetchFn: reply("no", 404), bundled });
+    expect(r.cpts).toBe(bundled);
+    expect(r.note).toMatch(/Using built-in tables/);
   });
 });

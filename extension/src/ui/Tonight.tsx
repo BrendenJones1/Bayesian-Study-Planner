@@ -1,7 +1,6 @@
 import type { CourseCache, Submission } from "../canvas/load";
-import { localDay } from "../model/encode";
-import { TARGETS } from "../model/infer";
-import { LAMBDA_PRESETS } from "../model/v3/constants";
+import { localDay } from "../model/shared";
+import { LAMBDA_PRESETS, PCT_EDGES } from "../model/v3/constants";
 import { bundledCptsV3, type CptsV3File } from "../model/v3/loadCpts";
 import { availableHours } from "../planner/availability";
 import type { EuRow } from "../planner/dp";
@@ -11,6 +10,8 @@ import type { Availability } from "../storage/db";
 const PRESETS: Record<LambdaPreset, string> = { grades: "Grades first", balanced: "Balanced", wellbeing: "Wellbeing first" };
 const SOURCE = { "free/busy": "Google Calendar free/busy", manual: "your manual hours" } as const;
 const n4 = (x: number) => x.toFixed(4);
+/** The grade targets the picker offers (percent): the interior edges of the v3 grade bins, 50 to 90. */
+const TARGETS: readonly number[] = PCT_EDGES.slice(1, -1);
 
 let tables: CptsV3File | undefined;
 /** The bundled v3 tables, validated once (bundledCptsV3) on first use. */

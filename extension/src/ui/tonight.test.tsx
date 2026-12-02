@@ -1,11 +1,9 @@
 // @vitest-environment jsdom
 import "fake-indexeddb/auto";
-import bundledJson from "../../../priors/tables/cpts.json";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { loadOnOpen } from "./open";
-import { CPTS_URL, type Cpts } from "../priors/cpts";
 import { openDb, stores, type Availability } from "../storage/db";
 import type { CourseCache, Item, Submission } from "../canvas/load";
 import { LAMBDA_PRESETS } from "../model/v3/constants";
@@ -15,7 +13,6 @@ import { bundledCptsV3 } from "../model/v3/loadCpts";
 import { ACTIONS, solveDp } from "../planner/dp";
 import { course as fixture, PY_P_MATH100_T72 } from "../planner/planDay.fixture";
 
-const bundled = bundledJson as unknown as Cpts;
 const cptsV3 = bundledCptsV3();
 /** Local noon on Thursday Dec 3 2026: inside the 08:00 to 22:00 study window, and the fixture's dates (20:00Z) fall on the same local days in UTC and North America. */
 const NOON = new Date(2026, 11, 3, 12);
@@ -48,8 +45,8 @@ const phys = fixture(4, "PHYS_O 111 001 2026W1", "2026-12-12", [0.1, 0.1, 0.1, 0
 type Fx = { course: CourseCache; submissions: Submission[] };
 
 let n = 0;
-/** A fresh db seeded with courses and submissions; a fake Canvas that lists no courses (so the seeded ones stay) and a fake fetch for the v2 tables. */
-async function setup(courses: CourseCache[], cptsFetch: typeof fetch, opts: { availability?: Availability; preset?: "grades" | "wellbeing"; submissions?: Submission[] } = {}) {
+/** A fresh db seeded with courses and submissions; a fake Canvas that lists no courses (so the seeded ones stay). */
+async function setup(courses: CourseCache[], opts: { availability?: Availability; preset?: "grades" | "wellbeing"; submissions?: Submission[] } = {}) {
   const db = await openDb(`tonight-${n++}`);
   for (const c of courses) await stores(db).course_cache.put(c);
   for (const s of opts.submissions ?? []) await stores(db).submission_history.put(s);
@@ -61,14 +58,13 @@ async function setup(courses: CourseCache[], cptsFetch: typeof fetch, opts: { av
       availability={opts.availability ?? free}
       settings={{ id: "default", lambda_preset: opts.preset ?? "balanced" }}
       saveSettings={async (s) => void saved.push(s)}
-      load={(p) => loadOnOpen(db, { canvasFetch, fetchFn: cptsFetch, bundled }, p)}
+      load={(p) => loadOnOpen(db, { canvasFetch }, p)}
     />,
   );
   return { db, canvasFetch, saved };
 }
 const setupFx = (fx: Fx[], opts: { availability?: Availability; preset?: "grades" | "wellbeing" } = {}) =>
-  setup(fx.map((f) => f.course), down, { ...opts, submissions: fx.flatMap((f) => f.submissions) });
-const down = vi.fn(async () => { throw new Error("offline"); }) as unknown as typeof fetch;
+  setup(fx.map((f) => f.course), { ...opts, submissions: fx.flatMap((f) => f.submissions) });
 const exam5 = [course(1, "ANTH 100", [item("final", "exam", 5)])];
 const table = (code: string) => screen.getByRole("table", { name: `${code}: each action taken alone` });
 /** The six body rows of a course's table as [hours, P, E[stress next], EU, plan] text. */
@@ -256,9 +252,8 @@ describe("issue 206 criteria: the v3 EU table and today's plan", () => {
 });
 
 describe("popup: tonight's plan", () => {
-  it("opening the popup calls loadCanvas then loadCpts, shows progress and errors, and shows cached data while loading", async () => {
+  it("opening the popup calls loadCanvas only (no v2 tables file), shows progress, and shows cached data while loading", async () => {
     const order: string[] = [];
-    const cptsFetch = vi.fn(async () => { order.push("cpts"); throw new Error("offline"); }) as unknown as typeof fetch;
     const db = await openDb(`tonight-${n++}`);
     await stores(db).course_cache.put(exam5[0]);
     const canvasFetch = vi.fn(async () => { order.push("canvas"); return new Response("[]"); }) as unknown as typeof fetch;
@@ -266,26 +261,23 @@ describe("popup: tonight's plan", () => {
       <App
         save={async () => {}}
         initial={exam5}
-        initialCpts={bundled}
         availability={free}
-        load={(p) => loadOnOpen(db, { canvasFetch, fetchFn: cptsFetch, bundled }, p)}
+        load={(p) => loadOnOpen(db, { canvasFetch }, p)}
       />,
     );
     expect(screen.getByRole("status").textContent).toMatch(/Loading/); // progress
     expect(screen.getByRole("heading", { name: "ANTH 100" })).toBeTruthy(); // cached, while loading
-    // The bundled tables stand in, so this is a neutral note, not an error.
-    await waitFor(() => expect(screen.getByRole("note").textContent).toMatch(/Using built-in tables; will update when online/));
+    await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
     expect(screen.queryByRole("alert")).toBeNull();
-    expect(order).toEqual(["canvas", "cpts"]);
-    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.queryByText(/built-in tables/)).toBeNull(); // the v2 tables note is gone: v3 tables are bundled and validated once
+    expect(order).toEqual(["canvas"]);
   });
 
-  it("a Canvas error is shown and the tables still load", async () => {
+  it("a Canvas error is shown as an error message", async () => {
     const db = await openDb(`tonight-${n++}`);
     const canvasFetch = vi.fn(async () => new Response("no", { status: 403 })) as unknown as typeof fetch;
-    const r = await loadOnOpen(db, { canvasFetch, fetchFn: down, bundled });
+    const r = await loadOnOpen(db, { canvasFetch });
     expect(r.errors[0]).toMatch(/Canvas auth error 403/);
-    expect(r.cpts).toBe(bundled);
   });
 
   it("a course that cannot be loaded is named in the popup errors and the other courses still load", async () => {
@@ -295,35 +287,20 @@ describe("popup: tonight's plan", () => {
       if (url.includes("/courses/1/assignments")) return new Response("{}", { status: 404 });
       return new Response("[]");
     }) as unknown as typeof fetch;
-    const r = await loadOnOpen(db, { canvasFetch, fetchFn: down, bundled });
+    const r = await loadOnOpen(db, { canvasFetch });
     expect(r.errors).toEqual(["BAD 100: not loaded (Canvas request failed: 404)"]);
     expect(r.courses.map((c) => c.course_code)).toEqual(["OK 200"]);
   });
 
-  it("first install with the fetch failing still shows the plan: the v3 tables are bundled", async () => {
+  it("first install still shows the plan: the v3 tables are bundled, and no tables are fetched or noted", async () => {
     await setupFx([math], { availability: free });
     await screen.findByText(/^Plan for today/);
-    expect(screen.getByRole("note").textContent).toMatch(/Using built-in tables/);
+    expect(screen.queryByText(/built-in tables/)).toBeNull();
     expect(rowsOf(math.course.course_code)).toHaveLength(6);
   });
 
-  it("the published file wins when it loads and is not older", async () => {
-    const newer = { ...bundled, model_version: "2.9.0" };
-    const db = await openDb(`tonight-${n++}`);
-    const r = await loadOnOpen(db, { canvasFetch: vi.fn(async () => new Response("[]")) as unknown as typeof fetch, fetchFn: vi.fn(async (u: unknown) => (u === CPTS_URL ? new Response(JSON.stringify(newer)) : new Response("", { status: 404 }))) as unknown as typeof fetch, bundled });
-    expect(r.cpts?.model_version).toBe("2.9.0");
-  });
-
-  it("a published file at an older version loses to the newer bundled one", async () => {
-    const old = { ...bundled, model_version: "2.0.0" };
-    const db = await openDb(`tonight-${n++}`);
-    const r = await loadOnOpen(db, { canvasFetch: vi.fn(async () => new Response("[]")) as unknown as typeof fetch, fetchFn: vi.fn(async (u: unknown) => (u === CPTS_URL ? new Response(JSON.stringify(old)) : new Response("", { status: 404 }))) as unknown as typeof fetch, bundled });
-    expect(r.cpts?.model_version).toBe(bundled.model_version);
-    expect(bundled.model_version).not.toBe("2.0.0");
-  });
-
   it("a course the model cannot be asked about (fewer than 3 modules on the exam) shows the reason and no numbers", async () => {
-    await setup(exam5, down);
+    await setup(exam5);
     await screen.findByText("Not planned, so no table is shown:");
     expect(screen.getByText("Fewer than 3 modules are linked to this exam, and the planner needs at least 3.")).toBeTruthy();
     expect(screen.queryByText(/Choose at least/)).toBeNull(); // a Canvas exam: the popup offers no way to choose
@@ -333,14 +310,14 @@ describe("popup: tonight's plan", () => {
   });
 
   it("a course with no exam shows no card", async () => {
-    await setup([course(1, "ANTH 100", [item("hw", "assignment", 3)])], down);
+    await setup([course(1, "ANTH 100", [item("hw", "assignment", 3)])]);
     await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
     expect(screen.queryByText(/Plan for today/)).toBeNull();
     expect(screen.queryByText("Tonight")).toBeNull();
   });
 
   it("an exam more than 14 days away gets no card", async () => {
-    await setup([course(1, "ANTH 100", [item("final", "exam", 20)])], down);
+    await setup([course(1, "ANTH 100", [item("final", "exam", 20)])]);
     await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
     expect(screen.queryByText("Tonight")).toBeNull();
   });
@@ -390,7 +367,7 @@ describe("popup: tonight's plan", () => {
   });
 
   it("an unconfirmed exam shows no number and links to the date-confirmation view", async () => {
-    await setup([course(1, "ANTH 100", [item("final", "exam", null)])], down);
+    await setup([course(1, "ANTH 100", [item("final", "exam", null)])]);
     const link = await screen.findByRole("link", { name: /Confirm the exam date/ });
     expect(link.getAttribute("href")).toBe("#undated");
     expect(document.getElementById("undated")).toBeTruthy();

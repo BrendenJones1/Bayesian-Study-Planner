@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
-import type { LambdaPreset } from "../model/constants";
-import type { Cpts } from "../priors/cpts";
+import type { LambdaPreset } from "../planner/planDay";
 import type { Availability, OwnBlock, PlanRun, Settings } from "../storage/db";
 import type { Loaded } from "./open";
 import { Tonight } from "./Tonight";
@@ -54,16 +53,12 @@ export function App({
   connect?: () => Promise<string>;
   calendarFetch?: typeof fetch;
   onExport?: () => Promise<void>;
-  /** Runs on open: loadCanvas, then loadCpts. Cached data shows meanwhile. */
+  /** Runs on open: loadCanvas. Cached data shows meanwhile. */
   load?: (progress: (step: string) => void) => Promise<Loaded>;
-  /** v2 tables (cpts.json): still loaded on open and reported in the notes, but Tonight reads the bundled v3 tables; parking v2 is #216. */
-  initialCpts?: Cpts | null;
   availability?: Availability;
   settings?: Settings;
   saveSettings?: (s: Settings) => Promise<void>;
   putAvailability?: (a: Availability) => Promise<void>;
-  /** First timer use; not read by the v3 Tonight view until Study so far evidence (#198) uses the timer. */
-  firstUse?: string | null;
   initial?: CourseCache[];
   submissions?: Submission[];
   save: (c: CourseCache) => Promise<void>;
@@ -77,7 +72,6 @@ export function App({
   const [prefs, setPrefs] = useState(settings);
   const [step, setStep] = useState<string | null>(load ? "Loading…" : null);
   const [errors, setErrors] = useState<string[]>([]);
-  const [notes, setNotes] = useState<string[]>([]);
   useEffect(() => {
     if (!load) return;
     load(setStep)
@@ -85,7 +79,6 @@ export function App({
         setCourses(r.courses);
         setSubmissions(r.submissions);
         setErrors(r.errors);
-        setNotes(r.notes);
       }, (e) => setErrors([e instanceof Error ? e.message : String(e)]))
       .finally(() => setStep(null));
   }, [load]);
@@ -147,7 +140,6 @@ export function App({
       {failed && <p role="alert">Could not save the change.</p>}
       {step && <p role="status">{step}</p>}
       {errors.map((m) => <p role="alert" key={m}>{m}</p>)}
-      {notes.map((m) => <p role="note" key={m}>{m}</p>)}
       {connect && (!cal || signedOut) && <button onClick={connectCal}>Connect Google Calendar</button>}
       {cal?.note && <p role="note">{cal.note}</p>}
       <MyCourses

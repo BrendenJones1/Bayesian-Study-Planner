@@ -3,9 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import bundledJson from "../../../priors/tables/cpts.json";
 import type { CourseCache, Item } from "../canvas/load";
-import type { Cpts } from "../priors/cpts";
 import { App } from "../ui/App";
 import { busyIntervals, FREEBUSY_SCOPE } from "./freebusy";
 
@@ -45,7 +43,7 @@ describe("issue 61 criteria", () => {
     const courses: CourseCache[] = [
       { canvas_course_id: 1, course_code: "ANTH 100", term: null, instructor: null, events: null, syllabus: null, announcements: null, modules: [], items: [exam] },
     ];
-    render(<App connect={connect} calendarFetch={calendarFetch} save={async () => {}} initial={courses} initialCpts={bundledJson as unknown as Cpts} />);
+    render(<App connect={connect} calendarFetch={calendarFetch} save={async () => {}} initial={courses} />);
     fireEvent.click(screen.getByText("Connect Google Calendar"));
     expect(await screen.findByText("Hours available today: 0.0")).toBeTruthy();
     expect(screen.getByText("Source: Google Calendar free/busy")).toBeTruthy();

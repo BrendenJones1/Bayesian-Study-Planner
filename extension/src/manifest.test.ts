@@ -5,7 +5,8 @@ import manifest from "../public/manifest.json";
 import { EVENTS_HOST, EVENTS_SCOPE } from "./calendar/events";
 import { FREEBUSY_SCOPE, FREEBUSY_URL } from "./calendar/freebusy";
 import pkg from "../package.json";
-import bundledCpts from "../../priors/tables/cpts.json";
+import bundledCpts from "../../priors/tables/cpts-v3.json";
+import parkedCpts from "../../priors/tables/cpts.json";
 
 describe("criterion 1: extension is Vite + TS + React, MV3, host permission only canvas.ubc.ca", () => {
   it("is Manifest V3", () => expect(manifest.manifest_version).toBe(3));
@@ -50,7 +51,7 @@ describe("issue 60: MVP package", () => {
     expect(manifest.version).toBe(pkg.version);
   });
 
-  it("the built dist bundles the cpts.json tables", () => {
+  it("the built dist bundles the v3 tables (cpts-v3.json) and no longer the parked v2 cpts.json (issue 216)", () => {
     execSync("npx vite build", { stdio: "pipe" });
     const js = readdirSync("dist/assets")
       .filter((f) => f.endsWith(".js"))
@@ -59,6 +60,7 @@ describe("issue 60: MVP package", () => {
     // Minified JSON keeps its keys, so the model version string appears in the bundle.
     expect(js).toContain(JSON.stringify(bundledCpts.model_version));
     expect(js).toContain(bundledCpts.built_at);
+    expect(js).not.toContain(parkedCpts.built_at); // the v2 file is off the active path
   }, 120_000);
 
   it("permissions are exactly [idle, identity, alarms] and hosts exactly canvas.ubc.ca, Google freeBusy and the Google events endpoint", () => {
