@@ -5,6 +5,7 @@ import { DIFFICULTY_CUT } from "../evidence";
 import { HOURS, MODULE_DIFFICULTY_POINTS } from "./constants";
 import { buildGradeQuery, buildStressEvidence, courseKey, type GradeSettings, pctBin } from "./evidence";
 import { pFinalAtLeast, queryFinal } from "./infer";
+import { courseStanding } from "../shared";
 import { validateCptsV3 } from "./loadCpts";
 
 const root = new URL("../../../../", import.meta.url);
@@ -183,6 +184,20 @@ describe("coursework % is the 11-bin evidence from the Canvas current grade excl
     expect([0, 0.4999, 0.5, 0.62, 0.6399, 0.64, 0.8999, 0.9, 1, 1.2].map(pctBin)).toEqual([
       "<50", "<50", "50-54", "60-63", "60-63", "64-67", "85-89", "90-100", "90-100", "90-100",
     ]);
+  });
+
+  // issue #250: one table of edge cases, shared with test_demo_pipeline.py (pct_bin), so the two languages cannot drift
+  const edgeCases: { name: string; score: number; bin: string }[] = JSON.parse(readFileSync(new URL("shared/fixtures/pct-bin-edges.json", root), "utf8")).cases;
+  it.each(edgeCases)("issue 250: pctBin matches the shared edge table: $name", ({ score, bin }) => {
+    expect(pctBin(score)).toBe(bin);
+  });
+
+  it("issue 250: three items at 72% give the 72-75 bin though their weighted mean is 71.99999999999997", () => {
+    const three = [1, 2, 3].map((n) => item(`assignment:t${n}`, { weight: 20, group_id: null, due_at: at("2026-11-01"), module_ids: [] }));
+    const c = { ...course, items: [...three, FINAL] };
+    const subs = three.map((i) => sub(i.item_id, 0.72, "2026-11-01"));
+    expect(courseStanding(c.items, subs).c * 100).toBeLessThan(72); // the float error this guards against
+    expect(build({}, c, subs).query!.evidence.coursework_pct).toBe("72-75");
   });
 
   it("w is the exam's assignment-group weight (45%), and a manual entry wins", () => {

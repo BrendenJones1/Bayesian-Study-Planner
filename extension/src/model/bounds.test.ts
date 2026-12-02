@@ -54,6 +54,15 @@ describe("achievable-grade bounds", () => {
     expect(bound(0.72, 1, 0.76)).toMatchObject({ p: 0, reason: "out of reach" });
     expect(bound(0.76, 1, 0.76)).toMatchObject({ p: 1, reason: "already locked in" });
   });
+  // issue #250; the Python twin is in eval/tests/test_decision.py, with the same numbers
+  it("issue 250: a floor equal to the target on paper is locked in though the float product is below", () => {
+    expect(25 / 36 * 0.72).toBeLessThan(0.5); // 0.49999999999999994
+    expect(bound(25 / 36, 0.72, 0.5)).toMatchObject({ p: 1, reason: "already locked in" });
+  });
+  it("issue 250: a ceiling equal to the target on paper is not out of reach though the float sum is below", () => {
+    expect(0.5125 * 0.8 + (1 - 0.8)).toBeLessThan(0.61); // 0.6099999999999999
+    expect(bound(0.5125, 0.8, 0.61)).toBeNull();
+  });
   it("criterion 3: a hit returns its reason with the numbers used", () => {
     expect(bound(0.6, 0.5, 0.9)).toEqual({ p: 0, reason: "out of reach", c: 0.6, G: 0.5, R: 0.5, target: 0.9 });
   });
