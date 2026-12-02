@@ -218,6 +218,13 @@ requests, EU tables), `week-<name>.ics` and, for `all`, `summary.md`. All data i
 carry no timestamps, and `eval/tests/test_simulate_v3.py` regenerates the committed seed-0 files and compares them.
 `bsp_eval/simulate.py` documents what is revealed and how.
 
+# Greedy versus the DP
+
+`python -m bsp_eval.greedy_report --out eval/results/greedy_vs_dp.md` runs `decision.compare` over every simulated run
+(four weeks, seeds 0 to 2), the named scenarios and 2,000 seeded synthetic instances, and reports for each source how often
+greedy finds the DP's optimum and how much EU it loses, with the worst model-based case's EU table. Greedy never chooses a
+plan (invariant 5k). `eval/tests/test_greedy_report.py` regenerates the file and compares.
+
 # Sensitivity sweeps
 
 `python -m bsp_eval.sensitivity_v3 --out eval/results/sensitivity_v3.md` varies every assumed number of
