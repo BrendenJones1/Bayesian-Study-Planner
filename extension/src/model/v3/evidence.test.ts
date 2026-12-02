@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { ClassStats, CourseCache, Item, Submission } from "../../canvas/load";
 import { DIFFICULTY_CUT } from "../evidence";
 import { HOURS, MODULE_DIFFICULTY_POINTS } from "./constants";
-import { buildGradeQuery, buildStressEvidence, courseKey, courseScoreCdf, type GradeSettings, pctBin } from "./evidence";
+import { buildGradeQuery, buildStressEvidence, courseKey, courseScoreCdf, type GradeSettings, moduleScore, pctBin } from "./evidence";
 import { pFinalAtLeast, queryFinal } from "./infer";
 import { courseStanding } from "../shared";
 import { validateCptsV3 } from "./loadCpts";
@@ -71,7 +71,7 @@ const PY_EVIDENCE = {
   days_left: "d3_7", coursework_pct: "72-75", course_difficulty: "hard", study_so_far: "med",
   mastery_1: "high", mastery_3: "low", module_difficulty_1: "med", module_difficulty_3: "hard",
 };
-const PY_P = [0.3412788083628922, 0.370794104683955, 0.39020229203468015, 0.4037880231801877, 0.40714055649517605, 0.40714055649517605];
+const PY_P = [0.3305852627954794, 0.3587989659173977, 0.37756185907296125, 0.3906958842818557, 0.3939369507067036, 0.3939369507067036];
 
 describe("end to end: a Canvas course -> buildGradeQuery -> queryFinal agrees with the same student through pgmpy", () => {
   it("the evidence, K, w, coverage and course equal the Python persona's", () => {
@@ -179,6 +179,41 @@ describe("issue #270: the extension's mastery evidence ranks the module score ag
     const q = handBuild().query!;
     for (const [k, v] of Object.entries(q.evidence)) expect(typeof v, k).toBe("string");
     expect(JSON.stringify(q)).not.toMatch(/0\.(5|7|9)\b|0\.625|0\.875/);
+  });
+
+  // An item whose statistics would move module 202 (0.7) from med to high if it joined the course pool:
+  // (0, 1, 2, 3, 10) of 10 points puts 0.7 at 0.75 + 4 / 7 * 0.25 = 0.893, and (0.625 + 0.75 + 0.5 + 0.893) / 4 = 0.692.
+  const outlier = (type: Item["type"]) =>
+    item(`assignment:2${type === "exam" ? 5 : 6}`, { type, name: type, due_at: at("2026-10-20"), class_stats: stats(0, 1, 2, 3, 10, 3) });
+  const withItem = (extra: Item) =>
+    buildGradeQuery({ ...handCourse(), items: [...handItems(), extra] }, handSubs, HAND_EXAM, NOW, cpts, {
+      ...settings, coverageOverride: { item_id: HAND_EXAM.item_id, module_ids: [201, 202, 203], confirmed: true }, coverageWeights: undefined,
+    });
+
+  it("an earlier exam or a midterm is not in the course pool: its statistics leave every level unchanged", () => {
+    expect(withItem(outlier("exam")).query!.evidence.mastery_2).toBe("med");
+    expect(withItem(outlier("midterm")).query!.evidence.mastery_2).toBe("med");
+    // the same item as an assignment does join the pool, and moves 0.7 to 0.692 of the mixture: high
+    expect(withItem(outlier("assignment")).query!.evidence.mastery_2).toBe("high");
+  });
+
+  it("the module score weights its items by their share of the course grade, unknown weights left out, all unknown equal", () => {
+    const g = (score: number, weight: number | null) => ({ item: item("x", { weight }), score });
+    expect(moduleScore([g(0.9, 3), g(0.5, 1)])).toBeCloseTo(0.8, 12); // (3 * 0.9 + 1 * 0.5) / 4, not the plain 0.7
+    expect(moduleScore([g(0.9, 3), g(0.5, null)])).toBeCloseTo(0.9, 12);
+    expect(moduleScore([g(0.9, null), g(0.5, null)])).toBeCloseTo(0.7, 12);
+    expect(moduleScore([])).toBeNull();
+  });
+
+  it("buildGradeQuery ranks the weighted module score: weights 3 and 1 give a different third from an equal mean", () => {
+    // Module 202 also holds item 24 (score 0.2, weight 1, statistics as item 21); item 21 gets weight 3.
+    const items = handItems().map((i) => (i.item_id === "assignment:21" ? { ...i, weight: 3 } : i));
+    items.push(item("assignment:24", { due_at: at("2026-10-16"), module_ids: [202], weight: 1, class_stats: stats(2, 5, 6, 7, 8, 6) }));
+    const r = buildGradeQuery({ ...handCourse(), items }, [...handSubs, sub("assignment:24", 0.2, "2026-10-16")], HAND_EXAM, NOW, cpts, {
+      ...settings, coverageOverride: { item_id: HAND_EXAM.item_id, module_ids: [201, 202, 203], confirmed: true }, coverageWeights: undefined,
+    });
+    // weighted 0.575 -> (0.46875 + 0.4375 + 0.21875 + 0.4375) / 4 = 0.391, med; an equal mean 0.45 would give 0.198, low
+    expect(r.query!.evidence.mastery_2).toBe("med");
   });
 });
 
