@@ -214,14 +214,15 @@ def findings(d: dict[str, dict], r: dict[str, dict], sweeps: dict[str, dict], fa
                                                  for n in PERSONAS) for label, rows in variants) + "."]
     same = {label: [n for n in PERSONAS if len({tuple(rows[f"lambda-{n}-{p}"]["plan"].values()) for p in PRESETS}) == 1]
             for label, rows in variants}
-    out.append("Q21 (lambda): the three presets 0.1 / 0.4 / 1.0 give the same plan for "
+    presets = " / ".join(f"{x:g}" for x in LAMBDA_PRESETS.values())
+    out.append(f"Q21 (lambda): the three presets {presets} give the same plan for "
                + " and for ".join(f"{len(v)} of {len(PERSONAS)} personas under {label}" for label, v in same.items())
                + ". Smallest lambda in the sweep (0.1 to 50) at which a persona's plan changes, default tables: "
                + "; ".join(f"{n} {_lam(sweep_thresholds(s)[0])}" for n, s in sweeps["default"].items() if n in PERSONAS)
                + "; and at which it becomes a rest day: "
                + "; ".join(f"{n} {_lam(sweep_thresholds(s)[1])}" for n, s in sweeps["default"].items() if n in PERSONAS) + ".")
     out.append("Known behaviour (far below the target): the far-below student (target 70%, coursework 50%) at Well-being "
-               "first, lambda 1.0, "
+               f"first, lambda {LAMBDA_PRESETS['wellbeing']:g}, "
                + "; ".join(f"{label}: " + ("rests" if rows["far-below-wellbeing"]["total"] == 0 else f"is given {_plan(rows['far-below-wellbeing'])}")
                            + f" (Balanced: {_plan(rows['far-below-balanced'])}; Grades first: {_plan(rows['far-below-grades'])})"
                            for label, rows in variants)

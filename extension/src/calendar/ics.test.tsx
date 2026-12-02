@@ -177,6 +177,9 @@ async function setup(o: { connected?: boolean } = {}) {
   const world = new World([course(1, "MATH_O 100 001 2026W1", "2026-12-10"), course(2, "STAT_O 230 001 2026W1", "2026-12-08")]);
   await loadCanvasToDb(db, world.fetch);
   await stores(db).availability.put(availability);
+  // replanDay reads the stored preset. Grades first (lambda 1) is the only preset at which the fixture's MATH 100
+  // student gets study hours since the presets became 1 / 5 / 20 (#269), so the plan has blocks to download.
+  await stores(db).settings.put({ id: "default", lambda_preset: "grades" });
   const identity = {
     getAuthToken: vi.fn(async () => ({ token: "tok" })),
     removeCachedAuthToken: vi.fn(async () => {}),
@@ -191,7 +194,7 @@ async function setup(o: { connected?: boolean } = {}) {
       availability={availability}
       connect={async () => "tok"}
       calendarFetch={world.fetch}
-      settings={{ id: "default", lambda_preset: "balanced", calendar_connected: o.connected }}
+      settings={{ id: "default", lambda_preset: "grades", calendar_connected: o.connected }}
       silentConnect={() => silentToken(identity)}
       planToday={(token) => replanDay({ day: "today", now: new Date(), token, deps: { db, fetchFn: world.fetch } })}
     />,

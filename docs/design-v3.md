@@ -391,7 +391,7 @@ Everything here is outside the networks: plain arithmetic on the numbers the two
   EU(h) = \sum_{c=1}^{n} p_c(h_c) \; - \; \lambda \, S\Big(\sum_c h_c\Big), \qquad \sum_c h_c \le H
   ```
 
-  Each p_c and S lies in [0, 1]. λ is the student's setting (Grades first 0.1, Balanced 0.4, Well-being first 1.0), a preference, never fitted. For one course this is the overview's EU(a) = P(final ≥ t) − λ·E[stress next].
+  Each p_c and S lies in [0, 1]. λ is the student's setting (Grades first 1, Balanced 5, Well-being first 20), a preference, never fitted. The presets are large because StudentLife shows only a weak link between deadline load and stress: E[stress next] moves by at most 0.0134 over 0 to 5 h (`eval/results/sensitivity_v3.md`), so at a λ near 0.1 to 1 the stress term does not outweigh a grade gain for the three personas (it does for the far-below student, who rests from λ = 1; decided in #218, Q21; set in #269). For one course this is the overview's EU(a) = P(final ≥ t) − λ·E[stress next].
 - **The EU table** has six rows per course: the action a, p_c(a), S(a), and EU_c(a) = p_c(a) − λ·S(a), the utility of taking that action alone. It is what the popup and the demo print. The plan's EU uses the total hours.
 - **Hours already studied today.** An action is the course's total study hours for the day, so A = {0, 1, 2, 3, 4, 5} stays the set of totals. In Plan today, the planner's own stored blocks for a course that started before now count as done, d hours (the whole length of each block, a block in progress included, capped at 5). They are kept: the re-plan never moves, patches or deletes them. That course's options today are the totals d, …, 5; a course with nothing started keeps 0, …, 5. Both networks are evaluated at totals: p_c(a) for a total a, and S at the sum of the courses' totals. New blocks are written only for the extra hours, a − d, placed from now, and H budgets only the extra hours (the solve's budget on totals is H + Σ d). The EU table still shows all six totals. The nightly plan for tomorrow has no started blocks, so it is unchanged. `solveDp` takes the floors as an optional `lo` (default 0, so the Python fixtures are unaffected). If the study window has already closed, H is 0, Google is not asked, and the popup says the study window is closed instead of naming a source.
 - **Hours budget.** H = min(free time, daily cap), in whole hours. Free time comes from Google Calendar free/busy (Calendar). The cap defaults to 6 h and is a setting. Manual weekly hours (`availableHours` in `extension/src/planner/availability.ts`) are the fallback.
@@ -424,7 +424,7 @@ The plan is read back from the stored arg-max choices. Cost: 6n grade queries an
 | `PREP_DIMINISH` ρ | 0.7 | #7: each extra hour adds 70% of the last | 0.5, 0.9 |
 | `PREP_SPACING` m | 0.6 / 1.0 / 1.2 | #7: more benefit with more days left | All 1.0 |
 | `PREP_WINDOW_DAYS` | 14 days | #10: OULAD proxy for Preparation | 7, 28 |
-| `LAMBDA_PRESETS` | 0.1 / 0.4 / 1.0 | Utility | All three; the λ at which each persona's plan changes |
+| `LAMBDA_PRESETS` | 1 / 5 / 20 | Utility | All three; the λ at which each persona's plan changes (`eval/results/sensitivity_v3.md`, `eval/results/personas_v3.md`) |
 | `DAILY_CAP_HOURS` | 6 h | Hours budget | 4, 8 |
 | `LOAD_WINDOW_DAYS` W | 3 (default, not validated) | #14, #15, #16, #18 | 1, 2, 3, 5, 7 |
 | Load cut points | 0 / 1 / 2+ deadlines | #14, #15 | Exams as 2 deadlines; by grade weight |

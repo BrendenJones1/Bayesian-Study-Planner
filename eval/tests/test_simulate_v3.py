@@ -5,8 +5,11 @@ The weeks for seed 0 are built once and shared.
 """
 
 import datetime as dt
+import functools
 import re
+from dataclasses import replace
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 from bsp_eval import simulate as sim
@@ -15,11 +18,26 @@ from bsp_eval.demo.calendar import sync_requests
 from bsp_eval.demo.pipeline import CPTS_PATH, days_left_state
 from bsp_eval.network_v3 import load_cpts
 from bsp_eval.personas import PERSONAS
+from bsp_priors.constants_v3 import LAMBDA_PRESETS
 
 ROOT = Path(__file__).parents[2]
 COMMITTED = ROOT / "eval" / "results" / "sim_v3"
 CPTS = load_cpts(CPTS_PATH)
 NAMES = [*PERSONAS, sim.REST_WEEK.name]
+
+
+@functools.cache
+def rest_week_with_the_old_grades_first() -> list[sim.DayRecord]:
+    """The rest-week scenario with lambda 0.1 (the old Grades first), run here and never committed.
+
+    At every committed preset (1 / 5 / 20, #269) the rest-week student rests by expected utility before day 4
+    (Balanced from day 1, Grades first from day 3), so no block exists for the day-4 bounds to delete. Setting the
+    "grades" preset to 0.1 inside this test only (the dict is restored) gives blocks on days 1 to 3 and keeps the
+    calendar checks below meaningful. Nothing in `personas.py`, `simulate.py` or the constants module was changed.
+    """
+    marks = [sim.Event(sim.REST_WEEK_MARKS_DAY, "marks", c, value=v) for c, v in sim.REST_WEEK_MARKS.items()]
+    with patch.dict(LAMBDA_PRESETS, {"grades": 0.1}):
+        return sim.simulate(replace(sim.REST_WEEK, lam="grades"), seed=0, cpts=CPTS, extra_events=marks)
 
 
 @pytest.fixture(scope="module")
@@ -117,11 +135,21 @@ def test_each_days_calendar_requests_come_from_sync_requests_so_replanned_days_p
                 for r in stored}
         assert have == want and len(stored) == len(want), name
     assert "PATCH" in set().union(*kinds.values())  # a re-planned day moved an earlier block
-    assert "DELETE" in kinds[sim.REST_WEEK.name]
+    assert not kinds[sim.REST_WEEK.name]  # at Balanced (5) the rest-week student rests by EU from day 1: no requests
+    runs = [x for r in rest_week_with_the_old_grades_first() for x in (r.night, r.on_demand) if x]
+    assert "DELETE" in {q["method"] for x in runs for q in x.requests}  # with lambda 0.1 the bounds delete blocks
+
+
+def test_the_rest_week_scenario_rests_by_expected_utility_on_days_1_to_3_at_the_committed_balanced_preset(weeks):
+    """Recorded (#269): at lambda 5 the scenario no longer has blocks for the day-4 bounds to delete."""
+    week = weeks[sim.REST_WEEK.name]
+    assert [sum(r.plan.values()) for r in week] == [0] * 7
+    assert [sim.rest_source(r).split(",")[0] for r in week] == ["expected utility"] * 3 + ["bounds"] * 4
+    assert not any(x.requests for r in week for x in (r.night, r.on_demand) if x)
 
 
 def test_a_rest_day_inside_the_week_produces_only_deletes_of_the_blocks_stored_for_it(weeks):
-    week = weeks[sim.REST_WEEK.name]
+    week = rest_week_with_the_old_grades_first()
     day = week[sim.REST_WEEK_MARKS_DAY - 1]
     assert day.night.requests and {q["method"] for q in day.night.requests} == {"POST"}  # blocks existed for it
     assert sum(day.plan.values()) == 0 and day.on_demand is not None
