@@ -1,3 +1,4 @@
+// Parked (v2). Not on the active path since 2026-12-01; kept as history. See docs/design-v3.md, Out of scope and future work.
 /**
  * Exact inference for the network of docs/design-v2.md (Network, Prediction): plain enumeration over
  * every hidden variable, with no sampling or approximation. It mirrors eval/bsp_eval/network.py, which

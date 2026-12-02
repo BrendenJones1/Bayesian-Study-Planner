@@ -1,3 +1,4 @@
+# Parked (v2). Not on the active path since 2026-12-01; kept as history. See docs/design-v3.md, Out of scope and future work.
 """Write cpts.json for GitHub Pages: python -m bsp_priors.publish --out site/cpts.json.
 
 Design: docs/design-v2.md (Learning the CPTs, step 4 Publish). The tables come from fit.build.

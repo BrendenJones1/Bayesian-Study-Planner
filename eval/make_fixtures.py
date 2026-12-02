@@ -1,3 +1,4 @@
+# Parked (v2). Not on the active path since 2026-12-01; kept as history. See docs/design-v3.md, Out of scope and future work.
 """Writes shared/fixtures/inference.json: queries and the pgmpy answers the TypeScript enumeration must match.
 
 Run from the repo root after any change to a CPT, the network structure or the offset formula:

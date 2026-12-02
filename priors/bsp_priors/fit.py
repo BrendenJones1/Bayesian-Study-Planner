@@ -15,7 +15,6 @@ from collections import Counter, defaultdict
 from datetime import UTC, datetime
 from pathlib import Path
 
-from bsp_priors.hand_built import hand_built
 from bsp_priors.ingest_oulad import (
     DIFFICULTY,
     LEVELS,
@@ -141,7 +140,9 @@ def build(split: str = "train", alpha: float = ALPHA, tables: Path = TABLES, bui
             _read(o / f"oulad_final_standing_g{g}.csv", sp, split), "final_standing", DECILES,
             {**perf, "exam_standing": DECILES, "item_weight": WEIGHTS}, alpha)
     cpts["grade_map"] = grade_map_table(read_csv(tables / "ubc_grade_bins.csv"))
-    # lazy: offset imports smooth and DECILES from this module
+    # lazy: offset imports smooth and DECILES from this module, and the v2 hand-built tables are parked, so a v3 import
+    # of fit (ALPHA, smooth, cpt) does not pull them in
+    from bsp_priors.hand_built import hand_built
     from bsp_priors.offset import learn
 
     train = _read(o / "oulad_exam_standing.csv", sp, "train")  # always train students, whatever `split` is

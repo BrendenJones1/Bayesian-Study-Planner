@@ -1,3 +1,4 @@
+// Parked (v2). Not on the active path since 2026-12-01; kept as history. See docs/design-v3.md, Out of scope and future work.
 import type { Tables } from "../model/infer";
 import type { LoadCuts } from "../model/stress";
 import { stores } from "../storage/db";
@@ -35,7 +36,7 @@ export async function loadCpts(
   const doFetch = opts.fetchFn ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
   const min = opts.minVersion ?? MIN_MODEL_VERSION;
   // The bundled copy only stands in when nothing is cached (first install, before Pages is live).
-  const saved = (await cache.get("default"))?.data;
+  const saved = (await cache.get("default"))?.data as Cpts | undefined;
   // The bundled copy also wins over an older saved or published file (until Pages is rebuilt).
   const b = opts.bundled;
   const cached = (saved && !(b && older(saved.model_version, b.model_version)) ? saved : b) ?? null;

@@ -1,3 +1,4 @@
+// Parked (v2). Not on the active path since 2026-12-01; kept as history. See docs/design-v3.md, Out of scope and future work.
 /** Hand-set (assumed) numbers, each with its sensitivity check (docs/design-v2.md, Assumptions and limitations). */
 
 /** Item-weight cut as a fraction of the course grade: "<=15%" at or below, ">15%" above. */
