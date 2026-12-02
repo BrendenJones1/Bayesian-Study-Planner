@@ -1,6 +1,7 @@
 """Tests for counts_report: one per acceptance criterion of issue #188, named after it."""
 
 import csv
+import json
 import shutil
 import subprocess
 import sys
@@ -97,3 +98,60 @@ def test_cli_writes_the_report_to_out(tmp_path):
     subprocess.run([sys.executable, "-m", "bsp_priors.counts_report", "--out", str(out)], check=True,
                    capture_output=True)
     assert out.read_text() == DOC.read_text()
+
+
+# --- issue #274: does expected stress rise with load (#218 Q35, Q15) ---------------------------------------
+
+CPTS = pub.TABLES / "cpts-v3.json"
+LIMITATIONS = DOC.parent / "report" / "limitations.md"
+
+
+def _stress_rows(report: str) -> dict[str, list[str]]:
+    """The Stress now rows of the new section as {level: cells}."""
+    section = report.split("## Does expected stress rise with load?")[1].split("## Flagged")[0]
+    rows = {}
+    for ln in section.splitlines():
+        cells = [c.strip() for c in ln.strip("|").split("|")]
+        if ln.startswith("| ") and cells[0] in ("low", "med", "high"):
+            rows[cells[0]] = cells
+    return rows
+
+
+def test_criterion_1_section_gives_e_stress_next_for_every_row_and_monotonicity_per_stress_now_level(report):
+    # recomputed by hand from the committed JSON and the 0 / 0.5 / 1 weights, not through counts_report
+    t = json.loads(CPTS.read_text())["tables"]["stress_next"]["values"]
+    rows = _stress_rows(report)
+    assert set(rows) == {"low", "med", "high"}
+    for i, level in enumerate(("low", "med", "high")):
+        e = [0.5 * t[i][j][1] + t[i][j][2] for j in range(3)]
+        assert rows[level][1:4] == [f"{x:.4f}" for x in e]
+        assert rows[level][4].startswith("yes" if e[0] <= e[1] <= e[2] else "no")
+    med = [0.5 * t[1][j][1] + t[1][j][2] for j in range(3)]
+    assert [round(x, 3) for x in med] == [0.464, 0.529, 0.511]  # the reviewer's figures in #218 Q35
+    assert rows["med"][4].startswith("no (falls by up to 0.0179") and rows["high"][4] == "yes"
+    assert "non-decreasing in load: no" in report.split("The same check on #16")[1]
+
+
+def test_criterion_2_section_is_regenerated_from_the_tables_not_hard_coded(tmp_path, report):
+    cpts = json.loads(CPTS.read_text())
+    cpts["tables"]["stress_next"]["values"][1][2] = [0.1, 0.1, 0.8]  # med x high load: now clearly rising
+    altered = tmp_path / "cpts.json"
+    altered.write_text(json.dumps(cpts))
+    changed = cr.render(cpts=altered)
+    assert changed != report
+    assert _stress_rows(changed)["med"][3] == "0.8500" and _stress_rows(changed)["med"][4] == "yes"
+    # the committed file is what the command writes, and the command reads the tables named by --cpts
+    out = tmp_path / "counts.md"
+    subprocess.run([sys.executable, "-m", "bsp_priors.counts_report", "--out", str(out), "--cpts", str(altered)],
+                   check=True, capture_output=True)
+    assert out.read_text() == changed
+    assert _stress_rows(DOC.read_text()) == _stress_rows(cr.render())
+
+
+def test_criterion_3_limitations_states_the_measured_result_with_a_source_marker(report):
+    text = LIMITATIONS.read_text()
+    med = _stress_rows(report)["med"]
+    quoted = f"{med[1]}, {med[2]} and {med[3]} (source: docs/v3-data-counts.md)"
+    assert quoted in text
+    assert "non-decreasing in load for Stress now = low and high, and not for med" in text
+    assert "not monotone" in text.lower()
