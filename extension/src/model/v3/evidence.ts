@@ -11,10 +11,8 @@
 import { coverage } from "../../canvas/coverage";
 import type { CourseCache, Item, Submission } from "../../canvas/load";
 import type { CoverageOverride } from "../../storage/db";
-import { bound, courseStanding, type Bound } from "../bounds";
-import { localDay } from "../encode";
+import { bound, courseStanding, deadlineCount, loadState, localDay, type Bound } from "../shared";
 import { conceptDifficulty, level, meanPercentile, type Graded } from "../evidence";
-import { deadlineCount, loadState } from "../stress";
 import { LEVELS3, PCT_BINS, PCT_EDGES } from "./constants";
 import { daysLeft, wholeDaysBetween } from "./daysLeft";
 import { checkExamModules } from "./examModules";
