@@ -28,7 +28,7 @@ python -m bsp_eval.demo --persona advanced --busy busy.json      # H from busy i
 python -m bsp_eval.demo --persona typical --lambda wellbeing     # another lambda preset
 python -m bsp_eval.demo --scenario rest-day                      # a re-plan that clears the day: only deletes
 python -m bsp_eval.demo --list-scenarios                         # every scenario name, one line each, then exit
-python -m bsp_eval.demo --scenario far-below-grades              # any named scenario (the far-below student at 5 h)
+python -m bsp_eval.demo --scenario far-below-grades              # any named scenario (the far-below student at 5 h; a constructed scenario, not a persona)
 python -m bsp_eval.demo --persona typical --live                 # send the requests to the test calendar
 ```
 
@@ -199,7 +199,8 @@ python -m bsp_eval.demo --scenario far-below-wellbeing --out /tmp/bsp   # rest d
 The 0 h of the last command is a plan of 0 h, so it writes no event and no `.ics` (a rest day on a calendar that
 already holds blocks shows as deletes). Add `--live` to any of them to write to the test calendar instead.
 
-The far-below student (one course, target 70% on coursework at 50%) at each lambda preset: `far-below-grades` (0.1)
+The far-below student is a constructed scenario, not one of the personas: one course (MATH 100), target 70%, coursework
+at 50% (on 30% graded). It is run at each lambda preset: `far-below-grades` (0.1)
 5 h, `far-below-balanced` (0.4) 2 h, `far-below-wellbeing` (1.0) 0 h. The names encode the preset and
 `--lambda` overrides it, so `--scenario far-below-wellbeing --lambda grades` is the 5 h day. This is the one place
 the three presets change a plan; for the three main personas they do not (see "Plainly" above), and the rest day of the
