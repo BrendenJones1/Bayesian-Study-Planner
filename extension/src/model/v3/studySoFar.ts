@@ -9,8 +9,8 @@
  *      med_max is med, more is high; both ends inclusive ("at most 2" is low).
  *   3. Unobserved: level null; the network infers Study so far backward from the graded modules' mastery.
  *
- * Spacing: Cepeda et al., "Distributed practice in verbal recall tasks", Psychological Bulletin 132(3), 2006. The cut
- * points are an assumed number (STUDY_SPACING_CUTS, cpts-v3.json cut_points.study_spacing_days_per_week).
+ * Spacing rule: docs/design-v3.md, Inputs and evidence, Study so far evidence order. The cut points are an assumed
+ * number with a sensitivity check (STUDY_SPACING_CUTS, cpts-v3.json cut_points.study_spacing_days_per_week).
  */
 import { localDay } from "../shared";
 import type { Level3 } from "./evidence";
