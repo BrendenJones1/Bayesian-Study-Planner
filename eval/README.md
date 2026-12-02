@@ -28,7 +28,7 @@ python -m bsp_eval.demo --persona advanced --busy busy.json      # H from busy i
 python -m bsp_eval.demo --persona typical --lambda wellbeing     # another lambda preset
 python -m bsp_eval.demo --scenario rest-day                      # a re-plan that clears the day: only deletes
 python -m bsp_eval.demo --list-scenarios                         # every scenario name, one line each, then exit
-python -m bsp_eval.demo --scenario far-below-grades              # any named scenario (the far-below student at 5 h; a constructed scenario, not a persona)
+python -m bsp_eval.demo --scenario far-below-grades              # any named scenario (the far-below student at Grades first; a constructed scenario, not a persona)
 python -m bsp_eval.demo --persona typical --live                 # send the requests to the test calendar
 ```
 
@@ -41,7 +41,7 @@ python -m bsp_eval.demo --persona typical --live                 # send the requ
 | `--busy <json>` | Busy intervals to compute H from instead of a live free/busy query: a list of `{"start", "end"}` ISO 8601 datetimes with an offset, or a saved `freeBusy` reply, inline or as a file path. H = min(whole free hours in 1 h+ blocks inside 08:00–22:00, 6) |
 | `--out DIR` | Where the `.ics` is written (default: the current directory), as `bsp-<persona>-<date>.ics`. A rest day writes no file |
 | `--date YYYY-MM-DD` | The planned day (default 2026-12-07, fixed so the dry-run output is reproducible; with `--live` and no `--date`, today's local date, printed before any request is sent); exams are counted from it |
-| `--lambda grades\|balanced\|wellbeing` | Override the persona's λ preset (0.1 / 0.4 / 1.0) |
+| `--lambda grades\|balanced\|wellbeing` | Override the persona's λ preset (1 / 5 / 20) |
 | `--live` | Send the requests to Google instead of printing them only |
 
 Budget order: `--live` uses the live free/busy reply. If that call fails (network, auth), it falls back to `--hours`
@@ -90,7 +90,7 @@ earlier blocks instead of duplicating them. Never commit the client JSON, the to
 Sample: `python -m bsp_eval.demo --persona typical` (the UTC offsets come from the installed tz database).
 
 ```text
-Persona: typical (simulated data)   planned day: 2026-12-07   lambda: balanced (0.4)
+Persona: typical (simulated data)   planned day: 2026-12-07   lambda: balanced (5.0)
 Hours budget H = 5 h, from free/busy (2 free blocks, cap 6 h)
 Stress evidence: days_left=d3_7, load_now=med, base_load_tomorrow=high
 
@@ -102,28 +102,28 @@ MATH 221: exam in 10 days, K = 6, w = 50%, target 68%, coursework 75% on 35% gra
   grade evidence: days_left=gt7, coursework_pct=72-75, course_difficulty=med, mastery_1=med, mastery_2=med
 
 course    hours  P(final>=t)  E[stress next]       EU
-MATH 200      0       0.6840          0.5384   0.4687
-MATH 200      1       0.6963          0.5384   0.4809
-MATH 200      2       0.7122          0.5384   0.4969  <- chosen
-MATH 200      3       0.7234          0.5384   0.5080
-MATH 200      4       0.7261          0.5384   0.5108
-MATH 200      5       0.7261          0.5384   0.5108
-COSC 111      0       0.4419          0.5384   0.2266
-COSC 111      1       0.4545          0.5384   0.2391
-COSC 111      2       0.4715          0.5384   0.2562  <- chosen
-COSC 111      3       0.4835          0.5384   0.2681
-COSC 111      4       0.4864          0.5384   0.2710
-COSC 111      5       0.4864          0.5384   0.2710
-MATH 221      0       0.7601          0.5384   0.5447
-MATH 221      1       0.7750          0.5384   0.5596  <- chosen
-MATH 221      2       0.7830          0.5384   0.5676
-MATH 221      3       0.7870          0.5384   0.5717
-MATH 221      4       0.7884          0.5384   0.5731
-MATH 221      5       0.7894          0.5384   0.5740
-plan: 5 h in total, E[stress next] 0.5384, EU 1.7434
+MATH 200      0       0.6840          0.5384  -2.0080
+MATH 200      1       0.6963          0.5384  -1.9958
+MATH 200      2       0.7122          0.5384  -1.9798  <- chosen
+MATH 200      3       0.7234          0.5384  -1.9687
+MATH 200      4       0.7261          0.5384  -1.9659
+MATH 200      5       0.7261          0.5384  -1.9659
+COSC 111      0       0.4419          0.5384  -2.2501
+COSC 111      1       0.4545          0.5384  -2.2376
+COSC 111      2       0.4715          0.5384  -2.2205  <- chosen
+COSC 111      3       0.4835          0.5384  -2.2086
+COSC 111      4       0.4864          0.5384  -2.2056
+COSC 111      5       0.4864          0.5384  -2.2056
+MATH 221      0       0.7601          0.5384  -1.9320
+MATH 221      1       0.7750          0.5384  -1.9171  <- chosen
+MATH 221      2       0.7830          0.5384  -1.9091
+MATH 221      3       0.7870          0.5384  -1.9050
+MATH 221      4       0.7884          0.5384  -1.9036
+MATH 221      5       0.7894          0.5384  -1.9026
+plan: 5 h in total, E[stress next] 0.5384, EU -0.7333
 
-DP plan:     MATH 200 = 2 h, COSC 111 = 2 h, MATH 221 = 1 h  (EU 1.7434)
-Greedy plan: MATH 200 = 2 h, COSC 111 = 2 h, MATH 221 = 1 h  (EU 1.7434)
+DP plan:     MATH 200 = 2 h, COSC 111 = 2 h, MATH 221 = 1 h  (EU -0.7333)
+Greedy plan: MATH 200 = 2 h, COSC 111 = 2 h, MATH 221 = 1 h  (EU -0.7333)
 EU difference (DP - greedy): 0.0000
 
 DRY RUN: the Google Calendar API requests --live would send (nothing is sent):
@@ -164,24 +164,30 @@ the whole day, with stress taken at the day's total hours. A re-plan prints `PAT
 that moved and `DELETE .../events/<id>` for one no longer in the plan, addressed by the stored id. In a dry run the
 calendar id is `BSP_GOOGLE_CALENDAR_ID` when set, else `test-calendar`.
 
-Plans under Balanced on the default day: struggling MATH 100 = 0 h, CHEM 121 = 3 h, ECON 101 = 3 h; typical
-MATH 200 = 2 h, COSC 111 = 2 h, MATH 221 = 1 h; advanced MATH 101 = 1 h, ECON 101 = 1 h; rest-day scenario 0 h
-everywhere (both courses settled by bounds), which prints the freeBusy query and two deletes.
+Plans on the default day at the three presets, Grades first (lambda 1) / Balanced (5) / Well-being first (20):
+struggling 6 h / 1 h / 0 h (Balanced: MATH 100 = 0 h, CHEM 121 = 0 h, ECON 101 = 1 h); typical 5 h at all three
+(MATH 200 = 2 h, COSC 111 = 2 h, MATH 221 = 1 h); advanced 2 h / 2 h / 0 h (Balanced: MATH 101 = 1 h, ECON 101 = 1 h);
+rest-day scenario 0 h everywhere (both courses settled by bounds), which prints the freeBusy query and two deletes.
+Every number is in `eval/results/personas_v3.md`.
 
 When the day's plan is all zeros, the report ends with one more line saying what produced the rest day: every course
 settled by bounds (with each reason), or expected utility choosing 0 h for a course the network was asked about.
 
-**Plainly:** with the current tables, the three lambda presets give the same plan for all three personas, so
-`--lambda` changes the EU numbers but not the chosen hours of any demo persona. Lambda changes the plan only on days
-where an extra hour of study raises E[stress next] by much more than it raises P(final ≥ t). And the rest-day scenario
-comes from the bounds (the targets are settled by arithmetic on the coursework scores, before any inference), not from
-the expected utility trading grades against stress.
+**Plainly:** with the current tables and the presets 1 / 5 / 20, the three lambda presets give the same plan for the
+typical persona and different plans for the struggling and advanced personas, who get fewer hours as lambda rises
+(struggling 6 / 1 / 0 h, advanced 2 / 2 / 0 h). The presets are large because StudentLife shows only a weak link between
+deadline load and stress: E[stress next] moves by about 0.01 over 0 to 5 h, so a small lambda never outweighs a grade
+gain (the figures are in `eval/results/sensitivity_v3.md`). Lambda changes the plan where an extra hour of study raises
+E[stress next] by more than it raises P(final >= t), scaled by lambda. And the rest-day scenario comes from the bounds
+(the targets are settled by arithmetic on the coursework scores, before any inference), not from the expected utility
+trading grades against stress.
 
-What drives these plans, with the learned tables: the whole 0 → 5 h gain in P(final ≥ t) is a few points per
+What drives these plans, with the learned tables: the whole 0 -> 5 h gain in P(final >= t) is a few points per
 course, and E[stress next] rises little with hours (it is flat when tomorrow's load is already high), so the plan
 mostly follows where P stops rising (sooner for higher study so far: the advanced student's P is flat after 1 h)
-and which course an hour buys the most for. The struggling student's MATH 100, furthest below its target, gains
-less from its first hours than the other two courses gain from their third, and gets 0 h while the other two courses get 3 h each.
+and which course an hour buys the most for. At Grades first the struggling student's MATH 100, furthest below its
+target, gains less from its first hours than the other two courses gain from their third, and gets 0 h while the other
+two courses get 3 h each.
 
 ## Video sequence: every action on a calendar
 
@@ -190,9 +196,9 @@ A = {0, 1, 2, 3, 4, 5} hours, a multi-course day with different hours per course
 running the scenarios of `eval/results/personas_v3.md`, on the committed default tables, planned day 2026-12-07:
 
 ```sh
-python -m bsp_eval.demo --scenario far-below-grades --out /tmp/bsp      # MATH 100 = 5 h, "(mandatory)", opaque
+python -m bsp_eval.demo --scenario days-left-struggling-le2 --out /tmp/bsp  # MATH 100 = 5 h, "(mandatory)", opaque
 python -m bsp_eval.demo --scenario multi-course-mixed --out /tmp/bsp    # MATH 101 = 1 h, MATH 200 = 3 h, CHEM 121 = 2 h
-python -m bsp_eval.demo --scenario days-left-typical-d3_7 --out /tmp/bsp  # MATH 200 = 4 h
+python -m bsp_eval.demo --scenario days-left-typical-d3_7 --lambda grades --out /tmp/bsp  # MATH 200 = 4 h
 python -m bsp_eval.demo --scenario far-below-wellbeing --out /tmp/bsp   # rest day, chosen by expected utility
 ```
 
@@ -200,11 +206,13 @@ The 0 h of the last command is a plan of 0 h, so it writes no event and no `.ics
 already holds blocks shows as deletes). Add `--live` to any of them to write to the test calendar instead.
 
 The far-below student is a constructed scenario, not one of the personas: one course (MATH 100), target 70%, coursework
-at 50% (on 30% graded). It is run at each lambda preset: `far-below-grades` (0.1)
-5 h, `far-below-balanced` (0.4) 2 h, `far-below-wellbeing` (1.0) 0 h. The names encode the preset and
-`--lambda` overrides it, so `--scenario far-below-wellbeing --lambda grades` is the 5 h day. This is the one place
-the three presets change a plan; for the three main personas they do not (see "Plainly" above), and the rest day of the
-`rest-day` scenario comes from the bounds, while this one comes from the EU table: the report's last line says which.
+at 50% (on 30% graded). It is run at each lambda preset: `far-below-grades` (1), `far-below-balanced` (5) and
+`far-below-wellbeing` (20) each give 0 h on the default tables, a rest day chosen by the EU table (the sweep in
+`eval/results/personas_v3.md` shows 5 h at lambda 0.1 and 2 h at 0.4, so lambda is what sends it to rest). The names
+encode the preset and `--lambda` overrides it. The rest day of the `rest-day` scenario comes from the bounds, while
+this one comes from the EU table: the report's last line says which. The 5 h day of the sequence is the struggling
+persona's first course alone with the exam two days away (`days-left-struggling-le2`), and the 4 h day is the typical
+persona's first course alone with the exam five days away, at Grades first.
 
 # Seven-day simulation
 
