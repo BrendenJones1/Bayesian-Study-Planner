@@ -4,7 +4,8 @@
   "version": "0.1.2",
   "description": "Local-first study planner for UBC Canvas.",
   "action": { "default_popup": "popup.html" },
-  "permissions": ["idle", "identity"],
+  "background": { "service_worker": "background.js", "type": "module" },
+  "permissions": ["idle", "identity", "alarms"],
   "host_permissions": ["https://canvas.ubc.ca/*", "https://www.googleapis.com/calendar/v3/freeBusy", "https://www.googleapis.com/calendar/v3/calendars/primary/events*"],
   "oauth2": {
     "client_id": "REPLACE_WITH_OAUTH_CLIENT_ID.apps.googleusercontent.com",
