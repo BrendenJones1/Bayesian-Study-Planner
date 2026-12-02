@@ -321,6 +321,29 @@ def _f(x: float | None, nd: int = 4) -> str:
     return "n/a" if x is None else f"{x:.{nd}f}"
 
 
+def calibration_text(r: dict) -> list[str]:
+    """Sentences, computed from the numbers, on ECE across predictors and on the model's populated bins."""
+    sc = r["scores"]
+    cmp = []
+    for base in ("coursework_only", "marginal"):
+        a, b = round(sc["model"]["ece"], 4), round(sc[base]["ece"], 4)
+        cmp.append(f"{'higher than' if a > b else 'lower than' if a < b else 'equal to'} {base}'s ({_f(sc[base]['ece'])})")
+    out = [("ECE (expected calibration error) is the n-weighted mean over the 10 bins of |observed frequency - mean predicted "
+            f"probability|, 0 being perfectly calibrated. The model's ECE ({_f(sc['model']['ece'])}) is {cmp[0]} and {cmp[1]}. "
+            "ECE has no standard error here and is not comparable across predictors with different numbers of distinct "
+            "predictions: the marginal makes one prediction for every student, so its ECE is only the gap between the train "
+            "and test base rates.")]
+    over, under = [], []
+    for c in r["calibration"]["model"]:
+        if c["n"]:
+            gap = c["mean_predicted"] - c["observed"]
+            (over if gap > 0 else under).append(f"{c['bin']} (n = {c['n']}, predicted {_f(c['mean_predicted'])}, "
+                                                f"observed {_f(c['observed'])}, by {abs(gap):.4f})")
+    out.append("In the model's populated bins it over-predicts in " + ("; ".join(over) or "none") + ", and under-predicts in "
+               + ("; ".join(under) or "none") + ".")
+    return out
+
+
 def render_readme(m: dict, raw: dict | None, command: str, plot: bool) -> str:
     """The README of the results folder, every number from `m` (metrics.json)."""
     L = ["# Held-out calibration on OULAD (issue #209)", "",
@@ -372,6 +395,7 @@ def render_readme(m: dict, raw: dict | None, command: str, plot: bool) -> str:
         L += ["", "| baseline | Brier diff (se) | log-loss diff (se) |", "| --- | --- | --- |"]
         L += [f"| {b} | {d['brier']['diff']:+.4f} ({d['brier']['se']:.4f}) | {d['log_loss']['diff']:+.4f} ({d['log_loss']['se']:.4f}) |"
               for b, d in r["model_minus"].items()]
+        L += ["", *[x for t in calibration_text(r) for x in (t, "")][:-1]]
         for p in ("model", "coursework_only"):
             L += ["", f"Calibration, {p} (10 equal-width bins of the predicted probability):", "",
                   "| predicted bin | n | mean predicted | observed |", "| --- | --- | --- | --- |"]

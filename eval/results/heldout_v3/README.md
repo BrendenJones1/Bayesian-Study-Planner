@@ -66,6 +66,10 @@ Model minus baseline (negative = model better):
 | coursework_only | -0.0008 (0.0006) | -0.0024 (0.0018) |
 | marginal | -0.0813 (0.0061) | -0.1844 (0.0154) |
 
+ECE (expected calibration error) is the n-weighted mean over the 10 bins of |observed frequency - mean predicted probability|, 0 being perfectly calibrated. The model's ECE (0.0081) is higher than coursework_only's (0.0072) and lower than marginal's (0.0164). ECE has no standard error here and is not comparable across predictors with different numbers of distinct predictions: the marginal makes one prediction for every student, so its ECE is only the gap between the train and test base rates.
+
+In the model's populated bins it over-predicts in [0.1, 0.2) (n = 50, predicted 0.1077, observed 0.1000, by 0.0077); [0.4, 0.5) (n = 467, predicted 0.4449, observed 0.4411, by 0.0038), and under-predicts in [0.0, 0.1) (n = 153, predicted 0.0927, observed 0.0980, by 0.0053); [0.8, 0.9) (n = 343, predicted 0.8565, observed 0.8717, by 0.0152).
+
 Calibration, model (10 equal-width bins of the predicted probability):
 
 | predicted bin | n | mean predicted | observed |
@@ -108,6 +112,10 @@ Calibration, coursework_only (10 equal-width bins of the predicted probability):
 | --- | --- | --- |
 | coursework_only | -0.0003 (0.0007) | -0.0006 (0.0019) |
 | marginal | -0.0590 (0.0068) | -0.1533 (0.0155) |
+
+ECE (expected calibration error) is the n-weighted mean over the 10 bins of |observed frequency - mean predicted probability|, 0 being perfectly calibrated. The model's ECE (0.0217) is higher than coursework_only's (0.0211) and higher than marginal's (0.0119). ECE has no standard error here and is not comparable across predictors with different numbers of distinct predictions: the marginal makes one prediction for every student, so its ECE is only the gap between the train and test base rates.
+
+In the model's populated bins it over-predicts in [0.0, 0.1) (n = 203, predicted 0.0263, observed 0.0148, by 0.0115); [0.1, 0.2) (n = 283, predicted 0.1693, observed 0.1484, by 0.0209); [0.6, 0.7) (n = 343, predicted 0.6618, observed 0.6239, by 0.0379), and under-predicts in [0.2, 0.3) (n = 184, predicted 0.2024, observed 0.2065, by 0.0041).
 
 Calibration, model (10 equal-width bins of the predicted probability):
 

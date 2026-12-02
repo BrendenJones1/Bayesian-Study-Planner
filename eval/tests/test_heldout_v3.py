@@ -228,3 +228,22 @@ def test_no_verdict_line_for_a_difference_within_2_se_says_beats_or_better():
             d.update(diff=diff, se=0.001)
         line = next(ln for ln in h.verdict(fake) if ln.startswith("- exam_standing") and "coursework-only" in ln)
         assert "no clear difference" in line and "beats" not in line and "better" not in line and "worse" not in line
+
+
+def test_readme_compares_ece_across_predictors_and_describes_the_calibration_bins():
+    m = json.loads((RESULTS / "metrics.json").read_text())
+    for r in m["end_to_end"].values():
+        text = " ".join(h.calibration_text(r))
+        s = r["scores"]
+        assert "n-weighted mean" in text and "not comparable across predictors" in text
+        for base in ("coursework_only", "marginal"):
+            word = "higher than" if round(s["model"]["ece"], 4) > round(s[base]["ece"], 4) else "lower than"
+            assert f"{word} {base}'s ({s[base]['ece']:.4f})" in text
+        populated = [c for c in r["calibration"]["model"] if c["n"]]
+        assert all(f"(n = {c['n']}," in text for c in populated)  # every populated bin is described, with its n
+    # the committed numbers: the model's ECE is above coursework_only's at both outcomes, above the marginal's at one
+    assert all(r["scores"]["model"]["ece"] > r["scores"]["coursework_only"]["ece"] for r in m["end_to_end"].values())
+    assert "higher than marginal's" in " ".join(h.calibration_text(m["end_to_end"]["top_three_deciles"]))
+    assert "lower than marginal's" in " ".join(h.calibration_text(m["end_to_end"]["top_half"]))
+    committed = (RESULTS / "README.md").read_text()
+    assert "\n\n".join(h.calibration_text(m["end_to_end"]["top_half"])) in committed
