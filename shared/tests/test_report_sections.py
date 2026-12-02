@@ -319,3 +319,99 @@ def test_relative_links_resolve(name):
     for target in re.findall(r"\]\(([^)#]+)\)", read(name)):
         if not target.startswith("http"):
             assert (REPORT / target).resolve().exists(), target
+
+
+# --- Issue 282: the docs pass after the Dec 2 merges --------------------------------------------------------
+
+DESIGN = REPO / "docs/design-v3.md"
+OVERVIEW = REPO / "docs/overview-v3.md"
+
+
+def flat(text):
+    return " ".join(text.split())
+
+
+def test_q12_every_statement_that_graded_modules_di_update_nothing_adds_before_any_module_is_graded():
+    clause = "when Course difficulty is observed and before any module is graded"
+    for path in (OVERVIEW, DESIGN, REPORT / "network.md"):
+        text = flat(path.read_text())
+        assert clause in text.replace("When Course", "when Course"), path.name
+        # The old, unconditional wording is gone wherever the sentence is quoted.
+        assert not re.search(r"update nothing about other modules when Course difficulty is observed[.\"]", text), path.name
+        assert "no module mastery observed" not in text, path.name
+    assert "Decision pending (issue #218, Q12)" not in read("network.md")
+
+
+def test_q39_design_and_report_say_the_end_to_end_check_is_in_standing_terms_and_not_independent():
+    design = flat(DESIGN.read_text())
+    row = next(ln for ln in DESIGN.read_text().splitlines() if ln.startswith("| **Held-out calibration**"))
+    assert "top five deciles" in row and "top three deciles" in row
+    assert "not P(final ≥ t) at two targets" in row and "cannot score a percent target" in row
+    assert "same CSV as the Exam standing evaluation" in row and "not an independent check" in row
+    assert not re.search(r"End to end: P\(final ≥ t\) at two targets", design)
+    lead = "The end-to-end held-out check is in standing terms"
+    assert lead in design_limitations()
+    assert f"**{lead}" in section(read("limitations.md"), "Limitations stated in the design")
+    heldout = flat(section(read("learning.md"), "Held-out evaluation"))
+    assert "same CSV as the Exam standing evaluation" in heldout and "not an independent check" in heldout
+    assert "top five deciles" in heldout and "top three deciles" in heldout
+    assert "Decision pending (issue #218; raised in PR #255" not in heldout
+    assert "same CSV as the Exam standing evaluation" in flat(read("limitations.md"))
+    assert "P(final ≥ t) at two targets" not in flat(OVERVIEW.read_text())
+
+
+def test_plan_today_report_says_totals_started_blocks_kept_and_the_closed_window_message():
+    text = flat(read("actions-and-utility.md"))
+    assert "An action is the course's total hours for the day" in text
+    assert "A stays {0, 1, 2, 3, 4, 5}" in text and "the set of totals" in text
+    assert "have already started count as studied" in text and "the totals d, …, 5" in text
+    assert "never moves, patches or deletes them" in text
+    message = "Today's study window is closed, so no study time is left today."
+    assert message in text
+    # The popup copy the report quotes is the copy in the extension.
+    assert message in (REPO / "extension/src/ui/Tonight.tsx").read_text()
+    assert "Budget H = 0 h, because the study window is closed." in text
+    assert "because the study window is closed" in (REPO / "extension/src/ui/LastRun.tsx").read_text()
+    assert "not yet studied" in text and "the `.ics` for today leaves those hours out" in text
+
+
+def test_other_open_items_lists_only_items_still_open_on_github():
+    """Open on Dec 2: #201, #279 (and #218, the question thread, which the #279 item cites). #200 is built and
+    closed, so it sits in the main text; so do the items Brenden decided on Dec 2."""
+    items = section(read("limitations.md"), "Other open items")
+    assert set(re.findall(r"#(\d{3})", items)) <= {"201", "218", "279"}
+    assert "#200" not in items and "decided" not in items.lower() and "Q33" not in items and "Q30" not in items
+    built = section(read("limitations.md"), "Decided and built behaviour")
+    assert "issue #200, built" in built and "Q33" in built and "Q30" in built and "Q38" in built
+    assert "pending (issue #218, Q5)" not in read("limitations.md")
+
+
+def test_q24_wording_is_a_probability_and_non_causal():
+    text = flat(read("limitations.md"))
+    assert "by at most 0.000371 (source: eval/results/monotonicity_v3.md) (about 0.04 percentage points)" in text
+    assert "thousandth of a probability point" not in text
+    assert "more preparation can lower" not in text and "more study can lower P(final" not in text
+    assert "a higher Preparation level is associated with a slightly lower chance in these cells" in text
+
+
+def test_q35_dip_carries_a_sampling_noise_note_and_the_tap_consequence_matches_the_committed_test():
+    text = flat(read("limitations.md"))
+    assert "by up to 0.0179 (source: docs/v3-data-counts.md). The StudentLife data are small (48 students), so a difference of this size may be within sampling noise." in text
+    tap = (REPO / "extension/src/ui/stressTap.test.tsx").read_text()
+    none_h = re.search(r'expect\(day\(null\)\.courses\[0\]\.hours\)\.toBe\((\d)\)', tap).group(1)
+    high_h = re.search(r'expect\(day\("high"\)\.courses\[0\]\.hours\)\.toBe\((\d)\)', tap).group(1)
+    assert (none_h, high_h) == ("2", "3")
+    assert f"no tap plans {none_h} h and a high stress tap plans {high_h} h (source: extension/src/ui/stressTap.test.tsx)" in text
+    assert "a property of the learned table" in text and "with no fix proposed" in text
+    assert "the tap can change the chosen hours" in tap and "the tap can change the chosen hours" in text
+
+
+def test_q42_limitations_state_class_level_difficulty_labels_and_design_no_longer_claims_dated_before_final():
+    text = flat(read("limitations.md"))
+    lead = "Difficulty labels use the whole presentation's class means"
+    assert lead in design_limitations() and f"**{lead}" in section(read("limitations.md"), "Limitations stated in the design")
+    assert "later assessments included" in text and "class-level departure from the no-leakage rule" in text
+    assert "Part of the difficulty effect is mechanical" in text
+    design = flat(DESIGN.read_text())
+    assert "all of which are dated before the final exam" not in design
+    assert "not: they are computed from all of the presentation's non-exam class means, later assessments included" in design

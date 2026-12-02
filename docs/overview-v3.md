@@ -77,7 +77,7 @@ Constants (not nodes): exam weight w (syllabus) and this course's grade distribu
 
 **Study so far evidence order** (per course): the student's manual override wins until their next timer session for that course or until they clear it; otherwise the timer (keep the existing spacing definition, sum of min(1, minutes/30)); otherwise unobserved, and the network infers it backward from graded modules' mastery. This is how the planner works for students who don't log study time.
 
-**How inference flows:** graded modules' Mᵢ (observed) update Study so far (backward), which predicts ungraded modules' Mⱼ (forward). Graded modules' Dᵢ update nothing about other modules when Course difficulty is observed.
+**How inference flows:** graded modules' Mᵢ (observed) update Study so far (backward), which predicts ungraded modules' Mⱼ (forward). Graded modules' Dᵢ update nothing about other modules when Course difficulty is observed and before any module is graded.
 
 **Canvas class statistics may be hidden.** `score_statistics` appears only if the instructor enables grade statistics and enough students are graded. When it's missing, Dᵢ falls back to its prediction from #1. Measure how often this happens in the available courses and report it.
 
@@ -129,7 +129,7 @@ Constants (not nodes): exam weight w (syllabus) and this course's grade distribu
 
 - **Personas:** struggling, typical and advanced students, with expected actions written as tests.
 - **Difficulty scenarios:** the same student with easy vs hard modules must produce different actions (spec requirement).
-- **Held-out calibration on OULAD** (split by student): #6, #10, and end to end P(final ≥ t). Brier score, log-loss, calibration plot, against a baseline that uses coursework only.
+- **Held-out calibration on OULAD** (split by student): #6, #10, and an end-to-end check in class-standing terms (P(top five deciles) and P(top three deciles), because OULAD cannot score a percent target; same CSV as the Exam standing evaluation, so not an independent check). Brier score, log-loss, calibration plot, against a baseline that uses coursework only.
 - **Sensitivity sweeps:** θ ∈ {0, 0.1, 0.2, 0.3}; λ settings; cram factors; Preparation constants; exams as 2 deadlines; window W.
 - **Greedy vs DP:** optimality rate and loss.
 - **Multi-day simulation:** for each persona, simulate the 7 days before an exam: re-plan each night, reveal simulated grades, timer sessions, deadlines and stress along the way, and record each day's plan. Show the resulting calendars side by side: the struggling student front-loads study, the advanced student rests more, hard modules pull hours earlier.
