@@ -360,7 +360,9 @@ def build_sweeps(base: dict) -> list[Sweep]:
                          "presentation, and Exam standing counted from the proxy CSV on all 27 parent combinations (the "
                          "variant changes both, as in `eval/results/personas_v3.md`).",
                          [('"assessment" (committed)', run),
-                          ('"course_relative"', _run(build_cpts(variant="course_relative")))], run))
+                          ('"course_relative"', _run(build_cpts(variant="course_relative")))], run,
+                         caveat="the variant also swaps the exam-standing table to the proxy CSV, so this is not Mastery "
+                                "ranking alone"))
     return sweeps
 
 
@@ -401,7 +403,10 @@ def _load_window(base: dict) -> Sweep:
                 "[day, day + W - 1] and Base load tomorrow in [day + 1, day + W]. The StudentLife tables #16 and #18 "
                 "stay as learned at W = 3: they cannot be rebuilt for another W without the raw StudentLife files "
                 "(`validate_window` has not been run on real data), so this shows the effect of the evidence only.",
-                [(_label(W, LOAD_WINDOW_DAYS), _run(with_window(base, W))) for W in WINDOWS], _run(base), show_load=True)
+                [(_label(W, LOAD_WINDOW_DAYS), _run(with_window(base, W))) for W in WINDOWS], _run(base), show_load=True,
+                caveat="persona-side load counting only: the StudentLife tables #16 and #18 stay as learned at W = 3, and "
+                       "there is no command to rebuild them for another W yet, because issue #185 needs the raw "
+                       "StudentLife download")
     return sw
 
 
@@ -721,12 +726,17 @@ def findings(report: Report) -> list[str]:
     first = {n: sweep_thresholds([(float(x), cells[n].plan) for x, (_, cells) in zip(SWEEP_LAMBDAS, wide.rows, strict=True)])
              for n in MAIN}
     never = "never in 0.1 to 50"
+    movers = [n for n in STUDENTS if len({tuple(cells[n].plan.values()) for _, cells in presets.rows}) > 1]
+    moved_by_presets = "; ".join(
+        f"{n} ({' / '.join(f'{cells[n].total} h' for _, cells in presets.rows)} at "
+        f"{' / '.join(PRESET_NAMES[k] for k in LAMBDA_PRESETS)})" for n in movers) or "none"
     beyond = ", ".join(f"{x:g}" for x in SWEEP_LAMBDAS if x not in LAMBDA_PRESETS.values())
     dS = [x.s5 - x.s0 for x in report.context]
     gains = [x.p5 - x.p0 for x in report.context if x.p0 not in (0.0, 1.0) or x.p5 != x.p0]
     falls = [x for x in report.context if x.falls]
     out.append(
         f"The three lambda presets (0.1, 0.4, 1.0) give the same plan for {len(same)} of the {len(MAIN)} main personas. "
+        f"The students among the five that they do move: {moved_by_presets}. "
         "Smallest lambda in the wider sweep at which the plan differs from the plan at 0.1 / at which every course gets 0 h: "
         + "; ".join(f"{n} {never if a is None else f'{a:g}'} / {never if b is None else f'{b:g}'}" for n, (a, b) in first.items())
         + f". Lambda {beyond} are {OUT_OF_RANGE} (the design's range is the three presets 0.1, 0.4, 1.0), so every "

@@ -433,3 +433,23 @@ def test_a_sweep_that_could_not_move_the_evidence_is_not_reported_as_a_plain_no(
     assert f"LINKING_MIN_STUDENTS ({linking.vacuous})" in first
     # The three are three different sentences.
     assert len({sv.null_text(sw) for sw in (linking, cuts, spacing)}) == 3
+
+
+# ---- The W and MASTERY_RANK_SCOPE caveats are in the summary, and the lambda finding names the student the presets move
+
+def test_the_w_and_mastery_caveats_are_in_the_summary_rows_and_the_lambda_finding_names_far_below(report, base, text):
+    summary = {line.split(" | ")[0].removeprefix("| "): line for line in text.splitlines() if line.startswith("| ")}
+    w = summary["LOAD_WINDOW_DAYS (W)"]
+    assert "persona-side load counting only" in w and "stay as learned at W = 3" in w and "issue #185" in w
+    assert sv.differing(sweep(report, "LOAD_WINDOW_DAYS (W)"))  # a caveat is printed beside a result that changes
+    mastery = summary["MASTERY_RANK_SCOPE"]
+    assert "also swaps the exam-standing table to the proxy CSV" in mastery
+    # The presets move far-below and no one else; its hours at the three presets are computed from the pipeline.
+    totals = {n: [sc.plan_day(replace(p, lam=preset), base).result.dp.hours for preset in constants.LAMBDA_PRESETS]
+              for n, p in sv.STUDENTS.items()}
+    moved = [n for n, plans in totals.items() if len(set(plans)) > 1]
+    assert moved == ["far-below"]
+    hours = " / ".join(f"{sum(h)} h" for h in totals["far-below"])
+    line = next(f for f in sv.findings(report) if f.startswith("The three lambda presets"))
+    assert f"The students among the five that they do move: far-below ({hours} at Grades first / Balanced / Well-being first)" in line
+    assert hours == "5 h / 2 h / 0 h"
