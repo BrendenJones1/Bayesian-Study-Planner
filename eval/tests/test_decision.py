@@ -481,3 +481,20 @@ def test_criterion_10_format_eu_table_refuses_a_chosen_plan_that_is_not_one_acti
             format_eu_table(p, FLAT_S, 0.4, hours)
     with pytest.raises(ValueError, match="0..10"):  # the plan's total needs its own stress value
         format_eu_table(p, FLAT_S[:6], 0.4, (5, 5))
+
+
+# --- issue #250: a floor or ceiling that is on the target on paper counts as on it ---
+# The TypeScript twin is in extension/src/model/bounds.test.ts, with the same numbers.
+
+
+def test_issue_250_a_floor_equal_to_the_target_on_paper_is_locked_in_though_the_float_product_is_below():
+    c, G = 25 / 36, 0.72  # c * G is 0.49999999999999994, the target is 0.5
+    assert c * G < 0.5
+    (bound,) = apply_bounds([{"score": c, "graded_weight": G, "target": 0.5}])
+    assert bound is not None and bound.p == (1.0,) * 6
+
+
+def test_issue_250_a_ceiling_equal_to_the_target_on_paper_is_not_out_of_reach_though_the_float_sum_is_below():
+    c, G = 0.5125, 0.8  # c * G + (1 - G) is 0.6099999999999999, the target is 0.61
+    assert c * G + (1 - G) < 0.61
+    assert apply_bounds([{"score": c, "graded_weight": G, "target": 0.61}]) == [None]

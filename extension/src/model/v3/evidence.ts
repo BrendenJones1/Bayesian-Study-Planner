@@ -11,7 +11,7 @@
 import { coverage } from "../../canvas/coverage";
 import type { CourseCache, Item, Submission } from "../../canvas/load";
 import type { CoverageOverride } from "../../storage/db";
-import { bound, courseStanding, deadlineCount, loadState, localDay, type Bound } from "../shared";
+import { bound, courseStanding, deadlineCount, loadState, localDay, snap, type Bound } from "../shared";
 import { conceptDifficulty, level, meanPercentile, type Graded } from "../evidence";
 import { LEVELS3, PCT_BINS, PCT_EDGES } from "./constants";
 import { daysLeft, wholeDaysBetween } from "./daysLeft";
@@ -23,7 +23,7 @@ export type Level3 = (typeof LEVELS3)[number];
 type Cpts = Pick<CptsV3File, "courses" | "cut_points">;
 
 const DAY = 86_400_000;
-const pct = (x: number) => `${Math.round(x * 100)}%`;
+const pct = (x: number) => `${(x * 100).toFixed(1)}%`; // one decimal, as bound reasons read in eval/bsp_eval/decision.py
 
 /**
  * The UBC Grades key for a Canvas course code: "MATH_O 100 001 2026W1" or "MATH 100" -> "MATH 100". The UBC Grades
@@ -34,9 +34,13 @@ export function courseKey(code: string): string | null {
   return m && (!m[2] || m[2] === "_O") ? `${m[1]} ${m[3]}` : null;
 }
 
-/** The UBC percent bin holding a score given as a fraction (0.62 -> "60-63"); pct_bin in pipeline.py. */
+/**
+ * The UBC percent bin holding a score given as a fraction (0.62 -> "60-63"); pct_bin in pipeline.py. Bins are
+ * half-open, [lo, hi), the last closed at 100. The percent is snapped (9 decimals, see `snap`) before it meets an
+ * edge, so a grade on an edge lands in the bin above it whatever the float sum: 71.99999999999997 is 72.
+ */
 export function pctBin(score: number): (typeof PCT_BINS)[number] {
-  const p = Math.min(score, 1) * 100;
+  const p = snap(Math.min(score, 1) * 100);
   return PCT_BINS[PCT_EDGES.slice(1).findIndex((hi) => p < hi || hi === PCT_EDGES[PCT_EDGES.length - 1])];
 }
 

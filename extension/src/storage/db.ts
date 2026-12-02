@@ -74,6 +74,14 @@ export interface TimerMeta {
   first_use: string;
 }
 
+/** The student's hand-set Study so far level for one course; it ends at their next timer session for it, or when cleared (model/v3/studySoFar.ts). */
+export interface StudyOverride {
+  canvas_course_id: number;
+  level: "low" | "med" | "high";
+  /** ISO instant the student set it. */
+  set_at: string;
+}
+
 /** Singleton: the student's λ preset (planner/utility.ts). */
 export interface Settings {
   id: "default";
@@ -146,6 +154,7 @@ export interface Schema {
   settings: Settings;
   own_block: OwnBlock;
   plan_run: PlanRun;
+  study_override: StudyOverride;
 }
 export type StoreName = keyof Schema;
 
@@ -164,6 +173,7 @@ const KEY_PATHS: { [K in StoreName]: string } = {
   settings: "id",
   own_block: "eventId",
   plan_run: "id",
+  study_override: "canvas_course_id",
 };
 
 /**
@@ -202,6 +212,9 @@ export const MIGRATIONS: ((db: IDBDatabase, tx: IDBTransaction) => void)[] = [
   },
   (db) => {
     if (!db.objectStoreNames.contains("plan_run")) db.createObjectStore("plan_run", { keyPath: "id" });
+  },
+  (db) => {
+    if (!db.objectStoreNames.contains("study_override")) db.createObjectStore("study_override", { keyPath: "canvas_course_id" });
   },
 ];
 export const SCHEMA_VERSION = MIGRATIONS.length;
@@ -254,4 +267,5 @@ export const stores = (db: IDBDatabase) => ({
   settings: store(db, "settings"),
   own_block: store(db, "own_block"),
   plan_run: store(db, "plan_run"),
+  study_override: store(db, "study_override"),
 });

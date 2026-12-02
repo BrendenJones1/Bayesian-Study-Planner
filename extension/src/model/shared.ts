@@ -30,6 +30,13 @@ export function deadlineCount(items: Item[], day: string, tz?: string, days: num
   return items.filter((i) => i.due_at && (i.points ?? 0) > 0 && localDay(i.due_at, tz) >= day && localDay(i.due_at, tz) < end).length;
 }
 
+/**
+ * One rounding rule for comparing a percent or fraction with a bin edge or a target, the same as `snap` in
+ * eval/bsp_eval/decision.py: round to 9 decimals first, so a value within 1e-9 below the edge counts as on it.
+ * Three items at 72% average to 71.99999999999997, which is on the 72 edge, not under it.
+ */
+export const snap = (x: number): number => Number(x.toFixed(9));
+
 /** Units: c, G, R, t and item shares are fractions in [0, 1]; convert to percent only for display. */
 export interface CourseStanding {
   /** Share of the course grade per item_id, fractions. */
@@ -89,7 +96,8 @@ export interface Bound {
 export function bound(c: number, G: number, target: number): Bound | null {
   const R = Math.max(0, 1 - G);
   const n = { c, G, R, target };
-  if (c * G + R < target) return { p: 0, reason: "out of reach", ...n };
-  if (c * G >= target) return { p: 1, reason: "already locked in", ...n };
+  const t = snap(target); // floor c * G and ceiling c * G + R meet the target on the snapped scale (see `snap`)
+  if (snap(c * G + R) < t) return { p: 0, reason: "out of reach", ...n };
+  if (snap(c * G) >= t) return { p: 1, reason: "already locked in", ...n };
   return null;
 }
