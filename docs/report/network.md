@@ -94,7 +94,7 @@ The causal story the grade network follows: a course's difficulty shapes each mo
 
 | # | Node | States | Parents | Table | Evidence in use |
 | --- | --- | --- | --- | --- | --- |
-| 14 | Load now | `low`, `med`, `high` | — | Uniform prior, unused | Always observed: dated Canvas items in [today, today + W − 1]; 0 is low, 1 is med, 2 or more is high. Counting exams as deadlines is open (issue #200) |
+| 14 | Load now | `low`, `med`, `high` | — | Uniform prior, unused | Always observed: deadlines in [today, today + W − 1], local days: dated Canvas items worth points, and exams from a Canvas assignment, a Canvas calendar event or manual entry, each exam once; 0 is low, 1 is med, 2 or more is high |
 | 15 | Base load tomorrow | `low`, `med`, `high` | — | Uniform prior, unused | Always observed: the same window shifted one day |
 | 16 | Stress now | `low`, `med`, `high` | #14 | **Learned, StudentLife** | Set as evidence when the student taps a level today. The planner accepts a tap; storing taps in the extension is open (issue #199) |
 | 17 | Load tomorrow | `low`, `med`, `high` | #15, #4, #3 | Hand-built: study moves the load up one level with chance min(1, θ·hours·cram) | Never observed |
