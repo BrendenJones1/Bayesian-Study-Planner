@@ -95,7 +95,8 @@ export function editExam(course: CourseCache, itemId: string, input: ExamInput):
   return addExam(deleteExam(course, itemId), { ...input, weight }, itemId.slice("user:".length));
 }
 
-const norm = (t: string) => t.toLowerCase().replace(/\s+/g, " ").trim();
+/** mergeAddedExams' title key: lower case, single spaces; punctuation is kept (unlike examEvents' normTitle). */
+export const normAddedTitle = (t: string) => t.toLowerCase().replace(/\s+/g, " ").trim();
 const day = (iso: string) => new Date(iso).toDateString();
 const isExam = (i: Item) => i.type === "exam" || i.type === "midterm";
 
@@ -111,7 +112,7 @@ export function mergeAddedExams(canvasItems: Item[], old: Item[]): Item[] {
     const k = out.findIndex(
       (c) =>
         !c.added_by_you &&
-        (norm(c.name) === norm(u.name) || (isExam(c) && isExam(u) && !!c.due_at && !!u.due_at && day(c.due_at) === day(u.due_at))),
+        (normAddedTitle(c.name) === normAddedTitle(u.name) || (isExam(c) && isExam(u) && !!c.due_at && !!u.due_at && day(c.due_at) === day(u.due_at))),
     );
     if (k < 0) left.push(u);
     else out[k] = { ...out[k], covered_modules: out[k].covered_modules ?? u.covered_modules, due_at: out[k].due_at ?? u.due_at };
