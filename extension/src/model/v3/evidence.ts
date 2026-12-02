@@ -2,7 +2,7 @@
  * Canvas data -> evidence for the v3 networks (docs/design-v3.md, Inputs and evidence; Inference: evidence sets and
  * bounds first). Pure; mirrors grade_evidence and stress_evidence in eval/bsp_eval/demo/pipeline.py. Reuses the v2
  * helpers unchanged: coverage, courseStanding and bound, interpolatePercentile (through meanPercentile) and level,
- * conceptDifficulty, deadlineCount and loadState, localDay.
+ * conceptDifficulty, loadState, localDay. The load windows count deadlines with load.ts (issue #200).
  *
  * No leakage (5b): a grade is used only when its item is dated strictly before `now` (and, when Canvas gives a
  * submission time, submitted before `now`); undated items are never evidence. A target already locked in or out of
@@ -11,11 +11,12 @@
 import { coverage } from "../../canvas/coverage";
 import type { CourseCache, Item, Submission } from "../../canvas/load";
 import type { CoverageOverride } from "../../storage/db";
-import { bound, courseStanding, deadlineCount, loadState, localDay, snap, type Bound } from "../shared";
+import { bound, courseStanding, loadState, localDay, snap, type Bound } from "../shared";
 import { conceptDifficulty, level, meanPercentile, type Graded } from "../evidence";
 import { LEVELS3, PCT_BINS, PCT_EDGES } from "./constants";
 import { daysLeft, wholeDaysBetween } from "./daysLeft";
 import { checkExamModules } from "./examModules";
+import { loadCount } from "./load";
 import type { GradeQuery } from "./infer";
 import type { CptsV3File } from "./loadCpts";
 
@@ -171,8 +172,9 @@ export interface StressTap {
 /**
  * Evidence for the day's stress network (design-v3, Stress network; Inputs and evidence: load windows).
  * - days_left: the nearest of the planned exams, counted from the planned day (default: the day of `now`).
- * - load_now: dated Canvas items worth points in every course in [today, today + W - 1], today being the day of
- *   `now` (deadlineCount); base_load_tomorrow: [tomorrow, tomorrow + W - 1]. W and the cut points from cpts.
+ * - load_now: deadlines in every course in [today, today + W - 1], today being the local day of `now` (loadCount:
+ *   dated items worth points, and exams from any source, each exam once); base_load_tomorrow: [tomorrow,
+ *   tomorrow + W - 1]. W and the cut points from cpts.
  * - stress_now: only a tap dated today and not after `now`.
  * Returns null when no exam is after the planned day (nothing to plan).
  */
@@ -191,11 +193,10 @@ export function buildStressEvidence(
   const t = new Date(now);
   const today = localDay(t.toISOString());
   const tomorrow = new Date(Date.parse(today) + DAY).toISOString().slice(0, 10);
-  const items = courses.flatMap((c) => c.items);
   const ev: Record<string, string> = {
     days_left: daysLeft(planned, nearest)!,
-    load_now: loadState(deadlineCount(items, today, undefined, W), cuts).toLowerCase(),
-    base_load_tomorrow: loadState(deadlineCount(items, tomorrow, undefined, W), cuts).toLowerCase(),
+    load_now: loadState(loadCount(courses, today, W), cuts).toLowerCase(),
+    base_load_tomorrow: loadState(loadCount(courses, tomorrow, W), cuts).toLowerCase(),
   };
   if (tap && localDay(tap.at) === today && Date.parse(tap.at) <= t.getTime()) ev.stress_now = tap.level;
   return ev;
