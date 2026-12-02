@@ -15,8 +15,11 @@ let tables: CptsV3File | undefined;
 /** The bundled v3 tables, validated once (bundledCptsV3) on first use. */
 const cptsV3 = () => (tables ??= bundledCptsV3());
 
-/** The six actions of one course: P(final >= target), E[stress next] and EU, the planned hours marked in text. */
-function EuTable({ c }: { c: CoursePlan & { rows: NonNullable<CoursePlan["rows"]> } }) {
+/**
+ * The six actions of one course: P(final >= target), E[stress next] and EU, the planned hours marked in text. Rows
+ * above today's budget H stay visible (all six actions are always shown, 5i) but say they are over the budget.
+ */
+function EuTable({ c, H }: { c: CoursePlan & { rows: NonNullable<CoursePlan["rows"]> }; H: number }) {
   const code = c.course.course_code;
   return (
     <table>
@@ -37,7 +40,7 @@ function EuTable({ c }: { c: CoursePlan & { rows: NonNullable<CoursePlan["rows"]
             <td>{n4(r.p)}</td>
             <td>{n4(r.eStress)}</td>
             <td>{n4(r.eu)}</td>
-            <td>{r.hours === c.hours ? <strong>Planned</strong> : ""}</td>
+            <td>{r.hours === c.hours ? <strong>Planned</strong> : r.hours > H ? `Over today's budget (H = ${H} h)` : ""}</td>
           </tr>
         ))}
       </tbody>
@@ -117,7 +120,8 @@ export function Tonight({
         {day.plan && (
           <>
             Plan for today: {solved.map((c) => `${c.course.course_code} ${c.hours} h`).join(", ")}. Total {day.plan.total} h, plan EU{" "}
-            {n4(day.plan.eu)}.{" "}
+            {n4(day.plan.eu)} (the sum of each course&apos;s chance minus λ × E[stress next] for the day&apos;s total hours, so
+            it is not a probability and can exceed 1).{" "}
           </>
         )}
         Budget H = {day.H} h, from {source}.
@@ -127,6 +131,11 @@ export function Tonight({
         Each table shows six actions, 0 to 5 hours of study today. The chance is the share of students like you, in the
         model&apos;s tables, whose final grade reached the target. E[stress next] is expected stress tomorrow (0 low, 0.5
         medium, 1 high). EU = chance − {day.lambda} × E[stress next], with λ = {day.lambda} ({PRESETS[preset]}).
+      </p>
+      <p>
+        Each row is that action on its own. The plan shares today&apos;s H hours across your courses and counts stress on
+        the day&apos;s total hours, so the planned row is not always the row with the highest EU. Rows above H are over
+        today&apos;s budget and cannot be planned today.
       </p>
       {day.courses.map((c) => (
         <div key={c.course.canvas_course_id}>
@@ -145,7 +154,7 @@ export function Tonight({
           {c.bound ? (
             <p>Settled before any inference ({c.bound.reason}), so 0 h is planned and no table is shown.</p>
           ) : c.rows ? (
-            <EuTable c={{ ...c, rows: c.rows }} />
+            <EuTable c={{ ...c, rows: c.rows }} H={day.H} />
           ) : (
             <p>Not planned: there is not enough Canvas data to ask the model.</p>
           )}

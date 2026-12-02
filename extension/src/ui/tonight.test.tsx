@@ -76,7 +76,11 @@ const rowsOf = (code: string) =>
   within(table(code)).getAllByRole("row").slice(1).map((r) => Array.from(r.querySelectorAll("th, td")).map((c) => c.textContent));
 const planned = (code: string) => rowsOf(code).filter((r) => r[4] === "Planned").map((r) => Number.parseInt(r[0]!));
 const tonight = () => screen.getByRole("heading", { name: "Tonight" }).closest("section")!;
-const planLine = () => screen.getByText(/^(Plan for today: .*)?Budget H = /);
+const EU_SUM = "(the sum of each course's chance minus λ × E[stress next] for the day's total hours, so it is not a probability and can exceed 1)";
+const WHY =
+  "Each row is that action on its own. The plan shares today's H hours across your courses and counts stress on the day's total hours, " +
+  "so the planned row is not always the row with the highest EU. Rows above H are over today's budget and cannot be planned today.";
+const planLine = () =>screen.getByText(/^(Plan for today: .*)?Budget H = /);
 
 /** The expected numbers straight from the pure functions (no planDay, no React): bounds, queries, stress curve, solveDp. */
 function expected(fx: Fx[], H: number, lam: number) {
@@ -123,7 +127,7 @@ describe("issue 206 criteria: the v3 EU table and today's plan", () => {
     const want = expected(fx, 6, LAMBDA_PRESETS.grades);
     expect(planLine().textContent).toBe(
       `Plan for today: COSC_O 121 001 2026W1 ${want.plan.hours[0]} h, STAT_O 230 001 2026W1 ${want.plan.hours[1]} h, ` +
-        `MATH_O 100 001 2026W1 ${want.plan.hours[2]} h. Total ${want.plan.total} h, plan EU ${want.plan.eu.toFixed(4)}. ` +
+        `MATH_O 100 001 2026W1 ${want.plan.hours[2]} h. Total ${want.plan.total} h, plan EU ${want.plan.eu.toFixed(4)} ${EU_SUM}. ` +
         "Budget H = 6 h, from your manual hours.",
     );
     expect(screen.getByText("This is today's plan. It is worked out again each time you open this popup.")).toBeTruthy();
@@ -132,7 +136,7 @@ describe("issue 206 criteria: the v3 EU table and today's plan", () => {
     // Manual hours are floored to whole hours: 2.5 h free gives H = 2, and the plan stays within it.
     await setupFx(fx, { availability: hoursPerDay(2.5) });
     await screen.findByText(/^Plan for today/);
-    expect(planLine().textContent).toMatch(/Total [0-2] h, plan EU [\d.-]+\. Budget H = 2 h, from your manual hours\.$/);
+    expect(planLine().textContent).toMatch(/Total [0-2] h, plan EU [\d.-]+ \(.*\)\. Budget H = 2 h, from your manual hours\.$/);
     cleanup();
 
     // After Connect, H comes from Google Calendar free/busy: 12:00-13:00 and 20:00-22:00 are free today, so H = 3.
@@ -145,7 +149,34 @@ describe("issue 206 criteria: the v3 EU table and today's plan", () => {
     fireEvent.click(screen.getByText("Connect Google Calendar"));
     await waitFor(() => expect(planLine().textContent).toMatch(/Budget H = 3 h, from Google Calendar free\/busy\.$/));
     const want3 = expected(fx, 3, LAMBDA_PRESETS.balanced);
-    expect(planLine().textContent).toContain(`Total ${want3.plan.total} h, plan EU ${want3.plan.eu.toFixed(4)}.`);
+    expect(planLine().textContent).toContain(`Total ${want3.plan.total} h, plan EU ${want3.plan.eu.toFixed(4)} ${EU_SUM}.`);
+  });
+
+  it("says why the planned row is not always the row with the highest EU, marks rows over today's budget, and says the plan EU is not a probability", async () => {
+    // Three courses, H = 6, Grades first: the plan shares the hours, so at least one course is planned below its best row.
+    const fx = [cosc, stat, math];
+    await setupFx(fx, { preset: "grades" });
+    await screen.findByText(/^Plan for today/);
+    const notBest = fx.filter((f) => {
+      const rows = rowsOf(f.course.course_code);
+      const best = Math.max(...rows.map((r) => Number(r[3])));
+      return Number(rows.find((r) => r[4] === "Planned")![3]) < best;
+    });
+    expect(notBest.length).toBeGreaterThan(0);
+    expect(screen.getByText(WHY)).toBeTruthy();
+    expect(planLine().textContent).toContain(EU_SUM);
+    // With H = 6 no row is over the budget.
+    for (const f of fx) expect(rowsOf(f.course.course_code).filter((r) => /Over today's budget/.test(r[4]!))).toEqual([]);
+    cleanup();
+
+    // One course, H = 3: the 4 h and 5 h rows are shown and marked as over today's budget; 0 to 3 h are not.
+    await setupFx([math], { availability: hoursPerDay(3), preset: "grades" });
+    await screen.findByText(/^Plan for today/);
+    const marks = rowsOf(math.course.course_code).map((r) => [r[0], r[4]]);
+    expect(marks.filter(([, m]) => m === "Over today's budget (H = 3 h)").map(([h]) => h)).toEqual(["4 h", "5 h"]);
+    expect(marks.slice(0, 4).every(([, m]) => m === "" || m === "Planned")).toBe(true);
+    expect(screen.getByText(WHY)).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/you will/i);
   });
 
   it("Courses resolved by bounds show the reason instead of a table", async () => {
