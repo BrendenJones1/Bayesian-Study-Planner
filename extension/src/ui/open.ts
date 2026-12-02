@@ -14,6 +14,16 @@ export interface Loaded {
   notes: string[];
 }
 
+/** Loads Canvas (GET only) into the course and submission stores; one message per skipped course. A failed course list throws. */
+export function loadCanvasToDb(db: IDBDatabase, canvasFetch?: typeof fetch): Promise<string[]> {
+  const s = stores(db);
+  return loadCanvas(createCanvasClient({ fetchFn: canvasFetch }), {
+    putCourse: s.course_cache.put,
+    getCourse: async (id) => (await s.course_cache.get(id)) as CourseCache | undefined,
+    putSubmission: s.submission_history.put,
+  });
+}
+
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** Popup open: Canvas first, then the tables; a failure in one is reported and the other still runs. Returns what is stored. */
@@ -26,12 +36,7 @@ export async function loadOnOpen(
   const errors: string[] = [];
   progress("Loading Canvas…");
   try {
-    const skipped = await loadCanvas(createCanvasClient({ fetchFn: o.canvasFetch }), {
-      putCourse: s.course_cache.put,
-      getCourse: async (id) => (await s.course_cache.get(id)) as CourseCache | undefined,
-      putSubmission: s.submission_history.put,
-    });
-    errors.push(...skipped);
+    errors.push(...(await loadCanvasToDb(db, o.canvasFetch)));
   } catch (e) {
     errors.push(msg(e));
   }

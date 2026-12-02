@@ -4,7 +4,8 @@ import { TARGETS } from "../model/infer";
 import { LAMBDA_PRESETS } from "../model/v3/constants";
 import { bundledCptsV3, type CptsV3File } from "../model/v3/loadCpts";
 import { availableHours } from "../planner/availability";
-import { planDay, type CoursePlan, type LambdaPreset } from "../planner/planDay";
+import type { EuRow } from "../planner/dp";
+import { planDay, type LambdaPreset } from "../planner/planDay";
 import type { Availability } from "../storage/db";
 
 const PRESETS: Record<LambdaPreset, string> = { grades: "Grades first", balanced: "Balanced", wellbeing: "Wellbeing first" };
@@ -19,14 +20,14 @@ const cptsV3 = () => (tables ??= bundledCptsV3());
  * The six actions of one course: P(final >= target), E[stress next] and EU, the planned hours marked in text. Rows
  * above today's budget H stay visible (all six actions are always shown, 5i) but say they are over the budget.
  */
-function EuTable({ c, H }: { c: CoursePlan & { rows: NonNullable<CoursePlan["rows"]> }; H: number }) {
-  const code = c.course.course_code;
+export function EuTable({ c, H, day = "today" }: { c: { code: string; target: number; hours: number; rows: EuRow[] }; H: number; day?: "today" | "tomorrow" }) {
+  const code = c.code;
   return (
     <table>
       <caption>{code}: each action taken alone</caption>
       <thead>
         <tr>
-          <th scope="col">Study today</th>
+          <th scope="col">Study {day}</th>
           <th scope="col">Students like you with a final of {c.target}% or more</th>
           <th scope="col">E[stress next]</th>
           <th scope="col">EU</th>
@@ -40,7 +41,7 @@ function EuTable({ c, H }: { c: CoursePlan & { rows: NonNullable<CoursePlan["row
             <td>{n4(r.p)}</td>
             <td>{n4(r.eStress)}</td>
             <td>{n4(r.eu)}</td>
-            <td>{r.hours === c.hours ? <strong>Planned</strong> : r.hours > H ? `Over today's budget (H = ${H} h)` : ""}</td>
+            <td>{r.hours === c.hours ? <strong>Planned</strong> : r.hours > H ? `Over ${day}'s budget (H = ${H} h)` : ""}</td>
           </tr>
         ))}
       </tbody>
@@ -63,7 +64,12 @@ export function Tonight({
   now = new Date(),
   calendarHours,
   hoursSource = "manual",
+  onPlanToday,
+  planning = false,
 }: {
+  /** Plans today again and writes it to Google Calendar when connected (planner/replan.ts). Omit to hide the button. */
+  onPlanToday?: () => void;
+  planning?: boolean;
   /** H already worked out from Google free/busy, or from the manual hours when Google failed; unset means manual. */
   calendarHours?: number;
   hoursSource?: "free/busy" | "manual";
@@ -130,6 +136,11 @@ export function Tonight({
         Budget H = {day.H} h, from {source}.
       </p>
       {day.plan && <p>This is today&apos;s plan. It is worked out again each time you open this popup.</p>}
+      {day.plan && onPlanToday && (
+        <button onClick={onPlanToday} disabled={planning}>
+          {planning ? "Planning today…" : "Plan today"}
+        </button>
+      )}
       <p>
         Each table shows six actions, 0 to 5 hours of study today. The chance is the share of students like you, in the
         model&apos;s tables, whose final grade reached the target. E[stress next] is expected stress tomorrow (0 low, 0.5
@@ -157,7 +168,7 @@ export function Tonight({
           {c.bound ? (
             <p>Settled before any inference ({c.bound.reason}), so 0 h is planned and no table is shown.</p>
           ) : c.rows ? (
-            <EuTable c={{ ...c, rows: c.rows }} H={day.H} />
+            <EuTable c={{ code: c.course.course_code, target: c.target, hours: c.hours, rows: c.rows }} H={day.H} />
           ) : (
             <p>Not planned, so no table is shown:</p>
           )}
