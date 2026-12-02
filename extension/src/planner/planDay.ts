@@ -8,10 +8,10 @@
  *   such exam per course. Order: days to the exam, then course code (the DP's tie rule depends on it).
  * - Bounds first (5g): a course settled by bounds is never queried, gets the bound's P for all six actions and is
  *   fixed at 0 h in the solve.
- * - A course whose query cannot be built (fewer than 3 modules, unknown exam weight, nothing graded yet) has no
+ * - A course whose query cannot be built (a saved module choice of fewer than 3, unknown exam weight, nothing graded yet) has no
  *   numbers and is left out of the solve; its notes say why. The model is never asked to guess.
  * - Stress (5e): one curve S(h) for the day, from buildStressEvidence over every course's deadlines and the
- *   nearest planned exam, h = 0..max(5, min(H, 5 x courses not fixed)), evaluated at min(h, 5) by the model.
+ *   nearest dated exam of any course, planned or not (Q34), h = 0..max(5, min(H, 5 x courses not fixed)), evaluated at min(h, 5) by the model.
  * - The plan is solveDp's (5k); the EU table is euTable's: six rows per course (5i).
  * - Hours already studied today (`done`): an action is the course's total hours for the day, so a course with d h
  *   already studied has options d..5, both networks are evaluated at those totals, the stress query is at the sum of
@@ -113,6 +113,10 @@ export function plannedExams(
   return { picked, unconfirmed };
 }
 
+/** Every dated exam of every course, planned or not (Q34): the dates the stress query's Days left is taken from. */
+export const datedExams = (courses: readonly CourseCache[]): string[] =>
+  courses.flatMap((c) => c.items.filter(isExam).flatMap((i) => (i.due_at ? [i.due_at] : [])));
+
 /** The plan for one day: per planned course the six EU rows and its hours, and the plan's total, EU and budget. */
 export function planDay(input: DayInput): DayPlan {
   const { cpts, now, planned } = input;
@@ -133,8 +137,9 @@ export function planDay(input: DayInput): DayPlan {
     });
     const { query, bound } = built;
     let notes = built.notes;
+    // Only a saved choice of fewer than 3 modules is refused now (Q33: with no saved choice the builder plans K = 3).
     // The builder's "Choose at least 3" is only true where the popup lets the student choose: an exam they added.
-    if (!query && !bound && !checkExamModules(coverage(course, exam.item_id), course.modules).ok)
+    if (!query && !bound && exam.covered_modules && !checkExamModules(coverage(course, exam.item_id), course.modules).ok)
       notes = [
         `Fewer than ${MIN_MODULES} modules are linked to this exam, and the planner needs at least ${MIN_MODULES}.`,
         ...(exam.added_by_you ? [`You added this exam: under Courses, choose Edit next to it and tick at least ${MIN_MODULES} covered modules.`] : []),
@@ -154,8 +159,9 @@ export function planDay(input: DayInput): DayPlan {
   const lo = solved.map((c) => c.done);
   const total = H + lo.reduce((a, d) => a + d, 0); // H budgets only the extra hours; the solve budgets totals
   const top = Math.max(MAX_HOURS, Math.min(total, lo.reduce((a, d, i) => a + (fixed[i] ? d : MAX_HOURS), 0)));
-  // Non-null: every solved course has an exam 1 to 14 days after the planned day.
-  const sev = buildStressEvidence(input.courses, solved.map((c) => c.exam.due_at!), now, cpts, input.tap ?? null, planned)!;
+  // Q34: Days left is the nearest dated exam of every course, planned or not. Non-null: every solved course has an exam
+  // 1 to 14 days after the planned day, and that exam is in the list.
+  const sev = buildStressEvidence(input.courses, datedExams(input.courses), now, cpts, input.tap ?? null, planned)!;
   const s = Array.from({ length: top + 1 }, (_, h) => expectedStressNext(cpts, sev, h));
   const table = euTable(p, s, lambda);
   const plan = solveDp(p, s, lambda, total, fixed, lo);

@@ -6,10 +6,12 @@ import { expectedStressNext, pFinalAtLeast } from "../model/v3/infer";
 import { bundledCptsV3 } from "../model/v3/loadCpts";
 import { ACTIONS, solveDp } from "./dp";
 import { at, course, NOW, PY_P_MATH100_T72 } from "./planDay.fixture";
-import { planDay, type DayInput } from "./planDay";
+import { datedExams, planDay, type DayInput } from "./planDay";
 
 const cpts = bundledCptsV3();
 const FEW_MODULES = "Fewer than 3 modules are linked to this exam, and the planner needs at least 3.";
+const NOT_FOUND =
+  `The modules Final exam covers were not found in Canvas (fewer than 3 are linked to it), so the plan uses 3 modules of equal weight and predicts each one's mastery and difficulty.`;
 const now = new Date(NOW);
 const math = course(1, "MATH_O 100 001 2026W1", "2026-12-10"); // 7 days
 const stat = course(2, "STAT_O 230 001 2026W1", "2026-12-08"); // 5 days
@@ -104,30 +106,71 @@ describe("planDay (issue 206)", () => {
     expect(tomorrow.courses.map((c) => c.daysToExam)).toEqual([4, 4, 6, 8]);
   });
 
-  it("an exam with fewer than 3 modules says so plainly, and says how to fix it only for an exam the student added (the popup has no module picker for Canvas exams)", () => {
-    const canvas = course(8, "ANTH_O 100 001 2026W1", "2026-12-06");
-    canvas.course.modules = canvas.course.modules.slice(0, 2); // Canvas lists two modules
-    expect(planDay(input({}, [canvas])).courses[0].notes).toEqual([FEW_MODULES]);
-    const added = course(9, "ANTH_O 200 001 2026W1", "2026-12-06");
-    added.course.items[8] = { ...added.course.items[8], added_by_you: true, covered_modules: [103, 104] };
-    expect(planDay(input({}, [added])).courses[0].notes).toEqual([
+  it("Q33: a course with 0 Canvas modules and one with 2 both get a plan (K = 3, six rows each), and the popup text says the modules were not found in Canvas", () => {
+    const none = course(8, "ANTH_O 100 001 2026W1", "2026-12-06");
+    none.course.modules = [];
+    const two = course(9, "ANTH_O 200 001 2026W1", "2026-12-07");
+    two.course.modules = two.course.modules.slice(0, 2);
+    const day = planDay(input({}, [none, two]));
+    expect(day.courses.map((c) => c.rows?.length)).toEqual([6, 6]);
+    expect(day.plan).not.toBeNull();
+    for (const c of day.courses) expect(c.notes).toEqual([NOT_FOUND]);
+    // The same K = 3 query, straight from the builder.
+    const q = buildGradeQuery(none.course, none.submissions, none.course.items[8], now, cpts, { target: 72, studySoFar: null, planned: now }).query!;
+    expect(q.K).toBe(3);
+    expect(day.courses[0].rows!.map((r) => r.p)).toEqual(ACTIONS.map((h) => pFinalAtLeast(cpts, q, h, 72)));
+  });
+
+  it("Q33: a saved module choice wins, and a saved choice of fewer than 3 is refused with how to fix it (only for an exam the student added)", () => {
+    const saved = course(8, "ANTH_O 100 001 2026W1", "2026-12-06");
+    saved.course.modules = [];
+    saved.course.items[8] = { ...saved.course.items[8], added_by_you: true, covered_modules: [103, 104, 105, 106] };
+    const day = planDay(input({}, [saved]));
+    expect(day.courses[0].rows).toHaveLength(6);
+    expect(day.courses[0].notes.join(" ")).not.toMatch(/not found in Canvas/); // 4 saved modules: K = 4
+    const few = course(9, "ANTH_O 200 001 2026W1", "2026-12-06");
+    few.course.items[8] = { ...few.course.items[8], added_by_you: true, covered_modules: [103, 104] };
+    expect(planDay(input({}, [few])).courses[0].notes).toEqual([
       FEW_MODULES,
       "You added this exam: under Courses, choose Edit next to it and tick at least 3 covered modules.",
     ]);
-    for (const c of [canvas, added]) expect(planDay(input({}, [c])).courses[0].notes.join(" ")).not.toMatch(/Choose at least|you will/i);
+    expect(planDay(input({}, [few])).courses[0].notes.join(" ")).not.toMatch(/you will/i);
   });
 
   it("a course the model cannot be asked about has no rows, no hours and the evidence builder's reason; the rest are still planned", () => {
     const bare = course(8, "ANTH_O 100 001 2026W1", "2026-12-06");
-    bare.course.modules = [];
+    bare.course.items[8] = { ...bare.course.items[8], weight: null }; // the exam's share of the grade is unknown
     const day = planDay(input({}, [math, bare]));
     const b = day.courses.find((c) => c.course.canvas_course_id === 8)!;
     expect([b.rows, b.hours, b.bound]).toEqual([null, 0, null]);
-    expect(b.notes).toEqual([FEW_MODULES]);
+    expect(b.notes).toEqual(["The share of the course grade for Final exam is unknown; enter it by hand."]);
     expect(day.plan!.hours).toHaveLength(1);
     expect(day.courses.find((c) => c.course.canvas_course_id === 1)!.rows).toHaveLength(6);
     // Nothing to ask about at all: no plan, but the budget is still reported.
     expect(planDay(input({}, [bare]))).toMatchObject({ plan: null, H: 6, source: "manual" });
+  });
+
+  it("Q34: Days left for the stress query is the nearest dated exam across all courses, including a course that cannot be planned", () => {
+    const blocked = course(8, "ANTH_O 100 001 2026W1", "2026-12-04"); // tomorrow, but its exam weight is unknown: not planned
+    blocked.course.items[8] = { ...blocked.course.items[8], weight: null };
+    const farAway = course(9, "HIST_O 100 001 2026W1", "2026-12-30"); // beyond the 14 day horizon: not planned
+    const day = planDay(input({}, [math, blocked, farAway]));
+    expect(day.courses.map((c) => c.course.canvas_course_id)).toEqual([8, 1]);
+    expect(day.courses[0].rows).toBeNull();
+    const dates = [math, blocked, farAway].map((c) => c.course.items[8].due_at!);
+    const others = [math, blocked, farAway].map((c) => c.course);
+    const le2 = buildStressEvidence(others, dates, now, cpts, null, now)!;
+    const d37 = buildStressEvidence(others, [dates[0]], now, cpts, null, now)!;
+    expect([le2.days_left, d37.days_left]).toEqual(["le2", "d3_7"]);
+    const want = (ev: Record<string, string>) => ACTIONS.map((h) => expectedStressNext(cpts, ev, h));
+    expect(want(le2)).not.toEqual(want(d37)); // the test can tell the two apart
+    expect(day.courses[1].rows!.map((r) => r.eStress)).toEqual(want(le2));
+    expect(datedExams(others)).toEqual(expect.arrayContaining(dates)); // and the earlier midterms, which daysLeft drops
+    // Without the unplannable course the nearest exam is MATH's, 7 days away.
+    const two = [math.course, farAway.course];
+    const alone = buildStressEvidence(two, [dates[0], dates[2]], now, cpts, null, now)!;
+    expect(alone.days_left).toBe("d3_7");
+    expect(planDay(input({}, [math, farAway])).courses[0].rows!.map((r) => r.eStress)).toEqual(want(alone));
   });
 
   it("passes evidence notes through, such as hidden class statistics", () => {
