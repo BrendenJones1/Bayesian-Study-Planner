@@ -110,9 +110,9 @@ def test_cli_writes_the_csvs_with_the_design_columns(tmp_path: Path, capsys):
         "oulad_mastery": ["code_module", "code_presentation", "id_assessment", "split", "study_so_far",
                           "module_difficulty", "mastery", "mastery_course"],
         "oulad_exam_standing": ["code_module", "code_presentation", "id_assessment", "split", "overall_mastery",
-                                "preparation", "exam_difficulty", "exam_standing"],
+                                "preparation", "exam_difficulty", "exam_standing", "overall_mastery_course"],
     }
-    design["oulad_exam_standing_proxy"] = design["oulad_exam_standing"]
+    design["oulad_exam_standing_proxy"] = design["oulad_exam_standing"][:-1]
     for name, columns in design.items():
         df = pd.read_csv(out / f"{name}.csv")
         assert list(df.columns) == columns and len(df) > 0, name
@@ -306,7 +306,7 @@ def test_question_mark_is_read_as_missing_and_a_missing_exam_date_is_the_last_da
     assert set(tables["oulad_exam_standing"].preparation) == {"low", "med", "high"}
 
 
-def test_pending_question_mastery_course_and_exam_standing_proxy_not_used_by_the_default_tables(tmp_path: Path):
+def test_mastery_course_and_exam_standing_proxy_rank_against_the_whole_presentation(tmp_path: Path):
     tables = v.build_tables(**scale_frames())
     m, proxy, exam = tables["oulad_mastery"], tables["oulad_exam_standing_proxy"], tables["oulad_exam_standing"]
     thirds = {1: "low", 2: "low", 3: "med", 4: "med", 5: "high", 6: "high"}
@@ -320,8 +320,10 @@ def test_pending_question_mastery_course_and_exam_standing_proxy_not_used_by_the
     assert col(proxy, "exam_standing", 2) == {1: 6, 2: 7, 3: 8, 4: 8, 5: 9, 6: 10}  # decile among all 12 scores
     assert col(proxy, "overall_mastery", 2) == col(m, "mastery_course", 1)  # earlier levels, with mastery_course
     assert col(proxy, "preparation", 2) == thirds  # clicks on day 15, in the 14 days before day 20
-    # the default table #10 uses neither: overall mastery from `mastery`, standing within the exam
-    assert col(exam, "overall_mastery", 3) == thirds  # with mastery_course, student 1 would be med
+    # the real exams (within_assessment variant): overall mastery from `mastery`, standing within the exam;
+    # overall_mastery_course is the same mean over the `mastery_course` levels (issue #270, held-out evidence)
+    assert col(exam, "overall_mastery", 3) == thirds
+    assert col(exam, "overall_mastery_course", 3) == {1: "med", 2: "med", 3: "med", 4: "med", 5: "high", 6: "high"}  # low+med, ..., med+high half up
     assert col(exam, "exam_standing", 3) == {1: 1, 2: 3, 3: 5, 4: 6, 5: 8, 6: 10}
     assert set(exam.exam_difficulty) == {"med"}  # hard and easy average to med
     v.write_all(write_raw(scale_frames(), tmp_path / "raw"), tmp_path)

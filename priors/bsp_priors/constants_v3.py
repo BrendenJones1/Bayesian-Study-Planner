@@ -115,10 +115,13 @@ STUDY_SPACING_CUTS: dict[str, int] = {"low_max": 2, "med_max": 4}
 # Sensitivity check (#210): 100 and 1,000 students.
 LINKING_MIN_STUDENTS: int = 300
 
-# Which rank defines the Mastery child column (#6): "assessment" ranks a score within its own
-# assessment; the alternative ranks it among all the presentation's assessment scores.
-# Sensitivity check (#210): the `course_relative` variant of publish_v3.
-MASTERY_RANK_SCOPE: str = "assessment"
+# Which rank defines the Mastery child column (#6), named as the publish_v3 variant it selects:
+# "course_relative" ranks a score among all the non-exam assessment scores of its presentation and
+# learns Exam standing (#10) from every assessment as an exam proxy (Brenden, issue #218 Q1 and Q2,
+# Dec 2); "within_assessment" ranks it within its own assessment and learns #10 from the six real
+# exams, tied across Exam difficulty (the default before issue #270).
+# Sensitivity check (#210): the `within_assessment` variant of publish_v3.
+MASTERY_RANK_SCOPE: str = "course_relative"
 
 # Every assumed number above, by name: the rows of design-v3's assumed-numbers table (Decision
 # layer). The sweep (#210) compares its coverage against this tuple.

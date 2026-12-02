@@ -27,13 +27,17 @@ are not committed.
 | --- | --- | --- | --- | --- |
 | `oulad_module_difficulty.csv` | #5 P(module difficulty \| course difficulty) | one scored non-exam assessment of one presentation | 182 | `code_module`, `code_presentation`, `id_assessment`, `assessment_type`, `course_difficulty`, `module_difficulty` |
 | `oulad_mastery.csv` | #6 P(mastery \| study so far, module difficulty) | one student's score on one non-exam assessment | 155,758 | `code_module`, `code_presentation`, `id_assessment`, `split`, `study_so_far`, `module_difficulty`, `mastery`, `mastery_course` |
-| `oulad_exam_standing.csv` | #10 P(exam standing \| overall mastery, preparation, exam difficulty) | one student's final-exam score | 4,954 | `code_module`, `code_presentation`, `id_assessment`, `split`, `overall_mastery`, `preparation`, `exam_difficulty`, `exam_standing` |
-| `oulad_exam_standing_proxy.csv` | #10, variant for a pending question only | one student's score on one non-exam assessment, treated as an exam | 134,583 | the same as `oulad_exam_standing.csv` |
+| `oulad_exam_standing.csv` | #10 of the `within_assessment` variant only; the real exams for the held-out evaluation | one student's final-exam score | 4,954 | `code_module`, `code_presentation`, `id_assessment`, `split`, `overall_mastery`, `preparation`, `exam_difficulty`, `exam_standing`, `overall_mastery_course` |
+| `oulad_exam_standing_proxy.csv` | #10 P(exam standing \| overall mastery, preparation, exam difficulty), as published | one student's score on one non-exam assessment, treated as an exam | 134,583 | the same as `oulad_exam_standing.csv`, without `overall_mastery_course` |
 
-Difficulty columns are `easy` / `med` / `hard`. `study_so_far`, `mastery`, `mastery_course`, `overall_mastery`
-and `preparation` are `low` / `med` / `high`. `exam_standing` is a decile, 1 (lowest) to 10. `split` is `train`
-or `test`, assigned by student (80/20, fixed seed); tables are counted on `train`. `mastery_course` and the
-proxy CSV are not used by the default tables.
+Difficulty columns are `easy` / `med` / `hard`. `study_so_far`, `mastery`, `mastery_course`, `overall_mastery`,
+`overall_mastery_course` and `preparation` are `low` / `med` / `high`. `exam_standing` is a decile, 1 (lowest) to
+10. `split` is `train` or `test`, assigned by student (80/20, fixed seed); tables are counted on `train`. The
+published tables (`publish_v3`, default variant `course_relative`; Brenden, issue #218, Dec 2) count #6 on
+`mastery_course` (the third of the score's rank among all the presentation's non-exam scores) and #10 on the
+proxy CSV. `mastery` and `oulad_exam_standing.csv` are used only by `publish_v3 --variant within_assessment`,
+the previous default, kept for comparison. `overall_mastery_course` is Overall mastery from the `mastery_course`
+levels: never counted, it is the evidence the published tables see on a real exam in the held-out evaluation.
 
 No student id, raw score or click count is written, and withdrawn students are excluded.
 

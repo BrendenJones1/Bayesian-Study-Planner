@@ -35,12 +35,11 @@ def test_criterion_8_report_gives_rows_free_parameters_per_parameter_and_smalles
                    for u in {(r["stress_now"], r["load_tomorrow"]) for r in nxt})
     cells = _table_line(report, "| #18")
     assert cells[2:] == [f"{rows:,}", "9", "18", f"{rows / 18:,.1f}", f"{smallest:,}", "0", "pass"]
-    # built (tied) and full views of #10; train rows only
-    train = [r for r in _rows(pub.V3 / "oulad_exam_standing.csv") if r["split"] == "train"]
-    built = _table_line(report, "| #10 Exam standing, as built")
-    full = _table_line(report, "| #10 Exam standing, full 27-row view")
-    assert built[2:5] == [f"{len(train):,}", "9", "81"] and full[2:5] == [f"{len(train):,}", "27", "243"]
-    assert full[7] == "18"
+    # #10 as published (issue #270): the proxy CSV on all 27 parent combinations; train rows only
+    train = [r for r in _rows(pub.V3 / "oulad_exam_standing_proxy.csv") if r["split"] == "train"]
+    built = _table_line(report, "| #10 Exam standing")
+    assert built[1] == "`oulad_exam_standing_proxy.csv`"
+    assert built[2:5] == [f"{len(train):,}", "27", "243"] and built[7] == "0"
     # every learned table and the linking table has a line; #11 has the pooled and the per-course range
     for start in ("| #5 ", "| #6 ", "| #16 ", "| #11 Exam %", "| #11 per-course"):
         assert len(_table_line(report, start)) == 9
@@ -69,9 +68,24 @@ def test_criterion_9_report_flags_tables_below_10_per_parameter_and_combinations
 
 def test_criterion_9_report_flags_the_committed_data_as_questions(report):
     flagged = report.split("## Flagged")[1]
-    assert "18 of 27 parent combinations have no data" in flagged
     assert "per-course tables" in flagged and "below 10 data points per free parameter" in flagged
-    assert "#5" not in flagged and "#6" not in flagged and "#16" not in flagged  # these pass
+    for n in ("#5", "#6", "#10", "#16", "#18"):  # these pass
+        assert n not in flagged
+
+
+def test_issue_270_counts_per_free_parameter_are_recomputed_for_6_and_10_and_every_learned_table_has_at_least_10(
+        report):
+    """#6 is counted on `mastery_course`, #10 on the proxy CSV (27 rows), both train rows only; every learned table
+    (#5, #6, #10, #16, #18) and root prior has at least 10 data points per free parameter and no empty combination."""
+    mastery = [r for r in _rows(pub.V3 / "oulad_mastery.csv") if r["split"] == "train"]
+    six = _table_line(report, "| #6 ")
+    assert "mastery_course" in six[0] and six[2:6] == [f"{len(mastery):,}", "9", "18", f"{len(mastery) / 18:,.1f}"]
+    proxy = [r for r in _rows(pub.V3 / "oulad_exam_standing_proxy.csv") if r["split"] == "train"]
+    ten = _table_line(report, "| #10 ")
+    assert ten[2:6] == [f"{len(proxy):,}", "27", "243", f"{len(proxy) / 243:,.1f}"]
+    for start in ("| #5 ", "| #6 ", "| #10 ", "| #16 ", "| #18 ", "| #1 ", "| #2 "):
+        cells = _table_line(report, start)
+        assert float(cells[5].replace(",", "")) >= 10 and cells[7] == "0" and cells[8] == "pass", start
 
 
 def test_committed_report_is_the_output_of_the_command(report):

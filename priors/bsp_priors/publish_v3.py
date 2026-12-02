@@ -8,10 +8,12 @@ the same smoothing. The counting is `fit.smooth`; this module only reads the com
 `priors/tables/v3/`, assembles the tables in the schema of design-v3 and copies the hand-built tables
 and constants from `hand_built_v3` and `constants_v3` (it types no probability and no assumed number).
 
-CLI: python -m bsp_priors.publish_v3 --out priors/tables/cpts-v3.json [--variant default|course_relative]
-The `course_relative` variant answers the two pending questions of design-v3 (Mastery ranked within
-the presentation; exam standing from the proxy CSV with all 27 parent combinations). It is never the
-committed cpts-v3.json.
+CLI: python -m bsp_priors.publish_v3 --out priors/tables/cpts-v3.json [--variant course_relative|within_assessment]
+The default variant is `course_relative` (`constants_v3.MASTERY_RANK_SCOPE`; Brenden, issue #218 Q1 and Q2,
+Dec 2): Mastery is ranked among all the presentation's non-exam scores, and Exam standing is counted from
+the proxy CSV (every assessment as an exam) on all 27 parent combinations. `within_assessment` is the
+previous default (Mastery ranked within its own assessment; Exam standing from the six real exams, tied
+across Exam difficulty), kept so it can be rebuilt for comparison. It is never the committed cpts-v3.json.
 """
 
 import argparse
@@ -47,7 +49,8 @@ TABLES = Path(__file__).resolve().parents[1] / "tables"
 V3 = TABLES / "v3"
 BINS_CSV = TABLES / "ubc_grade_bins.csv"
 LINKING_YEARS = 5  # the pooled years of linking_v3.build_linking_counts and course_difficulty_labels
-VARIANTS = ("default", "course_relative")
+VARIANTS = ("course_relative", "within_assessment")
+DEFAULT_VARIANT = constants.MASTERY_RANK_SCOPE  # the committed cpts-v3.json
 
 Counts = dict[tuple, Counter]  # parent combination -> N(x, u) per child state
 
@@ -111,7 +114,7 @@ def _train(df: pd.DataFrame) -> pd.DataFrame:
     return df[df["split"] == "train"]
 
 
-def learned_inputs(tables: Path = V3, variant: str = "default") -> dict[str, Learned]:
+def learned_inputs(tables: Path = V3, variant: str = DEFAULT_VARIANT) -> dict[str, Learned]:
     """The five variables of interest plus the two counted root priors, counted from their CSVs.
 
     Student-level OULAD CSVs are counted on their `train` rows. #5 has no split column: its rows are
@@ -172,8 +175,8 @@ def _n(x: float) -> str:
 def _explanations(learned: dict[str, Learned], variant: str, n_qualifying: int, n_courses: int) -> dict[str, str]:
     course_relative = variant == "course_relative"
     window = constants.LOAD_WINDOW_DAYS
-    mastery_scope = ("ranked within all the presentation's non-exam scores (the course_relative variant)"
-                     if course_relative else "ranked within its own assessment")
+    mastery_scope = ("ranked among all the non-exam assessment scores of its presentation, so a hard module lowers "
+                     "mastery" if course_relative else "ranked within its own assessment (the within_assessment variant)")
     return {
         "course_difficulty": (
             "Prior on Course difficulty (easy, med, hard), used when the course is not in the UBC file. Each "
@@ -215,18 +218,24 @@ def _explanations(learned: dict[str, Learned], variant: str, n_qualifying: int, 
             "nearest levels. The assumed numbers are in the constants block, each with a sensitivity check."),
         "exam_standing": (
             "P(Exam standing | Overall mastery, Preparation, Exam difficulty): the decile (1 lowest, 10 highest) of "
-             "the exam score within the class. Course_relative variant: counted on all 27 parent combinations from "
-             "the proxy CSV, which treats every scored non-exam assessment as an exam, with Overall mastery, "
-             "Preparation and Exam difficulty computed relative to that assessment. Each parameter is the chance of "
-             "one decile for one parent combination (27 x 9 = 243 free parameters)."
+             "the exam score within the class. Each parameter is the chance of one decile for one parent "
+             "combination (27 x 9 = 243 free parameters). It is counted on all 27 parent combinations from the "
+             "proxy CSV, which treats every scored non-exam assessment of an OULAD presentation as an exam "
+             f"({_n(learned['exam_standing'].rows)} train rows): the decile is the score's rank among all the "
+             "presentation's non-exam scores, Overall mastery is the mean of the student's earlier mastery levels "
+             "(ranked the same way), Preparation is the third of the VLE clicks in the 14 days before it, and Exam "
+             "difficulty is the assessment's own module difficulty. Smoothed by adding one to each count. Only six "
+             "OULAD presentations have exam scores, all of difficulty med, so exam behaviour is approximated by "
+             "assessment behaviour. Preparation is a proxy: VLE clicks, not study hours."
              if course_relative else
              "P(Exam standing | Overall mastery, Preparation, Exam difficulty): the decile (1 lowest, 10 highest) of "
-             "the exam score within the class. It is counted on Overall mastery and Preparation only, over the "
+             "the exam score within the class. Within_assessment variant: it is counted on Overall mastery and "
+             "Preparation only, over the "
              f"train students' final exams ({_n(learned['exam_standing'].rows)} rows; 9 x 9 = 81 free parameters), "
              "and the same smoothed column is copied to every Exam difficulty level. Reason: all six OULAD exams "
              "have difficulty med, so the other 18 of the 27 parent combinations have no data, and the real exams "
-             "have one difficulty level; the edge from Exam difficulty stays in the network but changes nothing "
-             "until this is decided. The counts are repeated for the three levels so that they reproduce the "
+             "have one difficulty level; the edge from Exam difficulty stays in the network but changes nothing. "
+             "The counts are repeated for the three levels so that they reproduce the "
              "values. Preparation is a proxy: VLE clicks in the 14 days before the exam, not study hours."),
         "exam_pct": (
             "P(Exam % bin | Exam standing): the percent bin of the exam given the student's decile in the class, "
@@ -303,7 +312,7 @@ def _uniform(states: list) -> list:
     return [1.0 / len(states)] * len(states)
 
 
-def build(tables: Path = V3, bins_csv: Path = BINS_CSV, variant: str = "default",
+def build(tables: Path = V3, bins_csv: Path = BINS_CSV, variant: str = DEFAULT_VARIANT,
           built_at: str | None = None) -> dict:
     """Assemble cpts-v3.json from the committed CSVs of `tables` and the UBC grade bins."""
     learned = learned_inputs(tables, variant)
@@ -367,7 +376,7 @@ def build(tables: Path = V3, bins_csv: Path = BINS_CSV, variant: str = "default"
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description="Write cpts-v3.json from the committed v3 CSVs")
     ap.add_argument("--out", type=Path, required=True)
-    ap.add_argument("--variant", choices=VARIANTS, default="default")
+    ap.add_argument("--variant", choices=VARIANTS, default=DEFAULT_VARIANT)
     ap.add_argument("--tables", type=Path, default=V3, help="folder with the v3 CSVs")
     ap.add_argument("--bins", type=Path, default=BINS_CSV, help="ubc_grade_bins.csv")
     a = ap.parse_args()

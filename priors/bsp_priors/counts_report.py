@@ -6,8 +6,8 @@ Probabilistic Graphical Models, ch. 17). A table passes with at least 10 data po
 (`MIN_PER_PARAMETER`); the report also flags every parent combination with no data. A flagged table is
 a question for the project owner, never silently patched.
 
-Uses the same counts as publish_v3 (`learned_inputs`, `linking_inputs`), so the report and cpts-v3.json
-cannot disagree. CLI: python -m bsp_priors.counts_report [--out docs/v3-data-counts.md]
+Uses the same counts as publish_v3 (`learned_inputs`, `linking_inputs`, default variant `course_relative`),
+so the report and cpts-v3.json cannot disagree. CLI: python -m bsp_priors.counts_report [--out docs/v3-data-counts.md]
 """
 
 import argparse
@@ -15,14 +15,12 @@ import statistics
 from dataclasses import dataclass
 from pathlib import Path
 
-from bsp_priors.constants_v3 import DECILES, DIFFICULTY3, LEVELS3, LINKING_MIN_STUDENTS
+from bsp_priors.constants_v3 import LINKING_MIN_STUDENTS
 from bsp_priors.linking_v3 import POOLED
 from bsp_priors.publish_v3 import (
     V3,
     Learned,
     _csv,
-    _train,
-    count_rows,
     learned_inputs,
     linking_inputs,
 )
@@ -83,17 +81,12 @@ def render(tables: Path = V3) -> str:
     """The text of docs/v3-data-counts.md, computed from the committed CSVs in `tables`."""
     learned = learned_inputs(tables)
     linking = linking_inputs(tables)
-    exam_parents = {"overall_mastery": LEVELS3, "preparation": LEVELS3, "exam_difficulty": DIFFICULTY3}
-    exam = _train(_csv(tables / "oulad_exam_standing.csv"))
-    exam = exam.assign(exam_standing=exam["exam_standing"].astype(float).astype(int))
-    full = Learned(exam_parents, DECILES, count_rows(exam, exam_parents, "exam_standing", DECILES))
     variables = [
         measure("#5 Module difficulty given Course difficulty", "oulad_module_difficulty.csv", learned["module_difficulty"]),
-        measure("#6 Mastery given Study so far, Module difficulty", "oulad_mastery.csv", learned["mastery"]),
-        measure("#10 Exam standing, as built: Overall mastery x Preparation (tied across Exam difficulty)",
-                "oulad_exam_standing.csv", learned["exam_standing"]),
-        measure("#10 Exam standing, full 27-row view: Overall mastery x Preparation x Exam difficulty",
-                "oulad_exam_standing.csv", full),
+        measure("#6 Mastery given Study so far, Module difficulty (child `mastery_course`: rank among all the "
+                "presentation's non-exam scores)", "oulad_mastery.csv", learned["mastery"]),
+        measure("#10 Exam standing given Overall mastery, Preparation, Exam difficulty (every assessment as an exam "
+                "proxy, all 27 parent combinations)", "oulad_exam_standing_proxy.csv", learned["exam_standing"]),
         measure("#16 Stress now given Load now", "studentlife_stress_now_counts.csv", learned["stress_now"]),
         measure("#18 Stress next given Stress now, Load tomorrow", "studentlife_stress_next_counts.csv",
                 learned["stress_next"]),

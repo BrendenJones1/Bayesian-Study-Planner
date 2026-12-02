@@ -9,9 +9,8 @@ Every learned table is a count of rows in one CSV, smoothed with add-one (Laplac
 | Table | CSV | Rows counted | Parent combinations | Free parameters | Data points per free parameter | Smallest parent-combination count | Empty combinations | Result |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | #5 Module difficulty given Course difficulty | `oulad_module_difficulty.csv` | 182 | 3 | 6 | 30.3 | 46 | 0 | pass |
-| #6 Mastery given Study so far, Module difficulty | `oulad_mastery.csv` | 124,729 | 9 | 18 | 6,929.4 | 1,848 | 0 | pass |
-| #10 Exam standing, as built: Overall mastery x Preparation (tied across Exam difficulty) | `oulad_exam_standing.csv` | 3,941 | 9 | 81 | 48.7 | 250 | 0 | pass |
-| #10 Exam standing, full 27-row view: Overall mastery x Preparation x Exam difficulty | `oulad_exam_standing.csv` | 3,941 | 27 | 243 | 16.2 | 0 | 18 | FLAG |
+| #6 Mastery given Study so far, Module difficulty (child `mastery_course`: rank among all the presentation's non-exam scores) | `oulad_mastery.csv` | 124,729 | 9 | 18 | 6,929.4 | 1,848 | 0 | pass |
+| #10 Exam standing given Overall mastery, Preparation, Exam difficulty (every assessment as an exam proxy, all 27 parent combinations) | `oulad_exam_standing_proxy.csv` | 107,775 | 27 | 243 | 443.5 | 223 | 0 | pass |
 | #16 Stress now given Load now | `studentlife_stress_now_counts.csv` | 1,611 | 3 | 6 | 268.5 | 421 | 0 | pass |
 | #18 Stress next given Stress now, Load tomorrow | `studentlife_stress_next_counts.csv` | 895 | 9 | 18 | 49.7 | 63 | 0 | pass |
 
@@ -31,5 +30,4 @@ Every learned table is a count of rows in one CSV, smoothed with add-one (Laplac
 
 ## Flagged
 
-- #10 Exam standing, full 27-row view: Overall mastery x Preparation x Exam difficulty: 18 of 27 parent combinations have no data.
 - #11 per-course tables: 225 of 305 courses with their own table are below 10 data points per free parameter (a table needs 1,000 students for that; the cut for having a table is 300 students). 80 are at or above it.
