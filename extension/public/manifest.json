@@ -9,7 +9,7 @@
   "permissions": ["idle", "identity", "alarms"],
   "host_permissions": ["https://canvas.ubc.ca/*", "https://www.googleapis.com/calendar/v3/freeBusy", "https://www.googleapis.com/calendar/v3/calendars/primary/events*"],
   "oauth2": {
-    "client_id": "REPLACE_WITH_OAUTH_CLIENT_ID.apps.googleusercontent.com",
+    "client_id": "143799272972-res3op40bu3dbanb84e5k4aog12ohtkl.apps.googleusercontent.com",
     "scopes": ["https://www.googleapis.com/auth/calendar.freebusy", "https://www.googleapis.com/auth/calendar.events"]
   }
 }

@@ -11,6 +11,8 @@ import parkedCpts from "../../priors/tables/cpts.json";
 
 /** The fixed extension ID from the manifest "key"; changing the key breaks Google Calendar Connect. */
 const EXTENSION_ID = "cfinhkcojoecemeekoblphkdolbkicmi";
+/** The Google OAuth client (type Chrome Extension, item ID EXTENSION_ID) that Connect signs in with. */
+const OAUTH_CLIENT_ID = "143799272972-res3op40bu3dbanb84e5k4aog12ohtkl.apps.googleusercontent.com";
 
 describe("criterion 1: extension is Vite + TS + React, MV3, host permission only canvas.ubc.ca", () => {
   it("is Manifest V3", () => expect(manifest.manifest_version).toBe(3));
@@ -45,6 +47,11 @@ describe("criterion 1: extension is Vite + TS + React, MV3, host permission only
     const hex = createHash("sha256").update(Buffer.from(manifest.key, "base64")).digest("hex").slice(0, 32);
     const id = [...hex].map((c) => String.fromCharCode(97 + parseInt(c, 16))).join("");
     expect(id).toBe(EXTENSION_ID);
+  });
+
+  it("oauth2.client_id is the real Chrome Extension client registered to that ID, not the placeholder", () => {
+    expect(manifest.oauth2.client_id).toBe(OAUTH_CLIENT_ID);
+    expect(manifest.oauth2.client_id).not.toContain("REPLACE_WITH");
   });
 
   it("build puts manifest.json and popup.html at the dist root", () => {
