@@ -70,6 +70,13 @@ describe("issue 198: Study so far evidence order", () => {
     expect(spacingPerWeek([], "2026-11-26", NOW).weeks).toBeCloseTo(8 / 7, 10);
     expect(spacingPerWeek([], "2026-12-01", NOW).weeks).toBe(1);
     expect(spacingPerWeek([], "2026-12-03", NOW).weeks).toBe(1);
+    // By hand: Nov 26 to Dec 3 both included is 8 days counted. 8 whole study days (Nov 26 to Dec 3, 30 min each) is a
+    // count of 8, weeks 8/7, so 8 / (8/7) = 7 a week: high (more than 4). Without the inclusive count it would be 8/(7/7) = 8.
+    const eight = Array.from({ length: 8 }, (_, i) => ({ started_at: new Date(2026, 10, 26 + i, 12).toISOString(), active_minutes: 30 }));
+    expect(spacingPerWeek(eight, "2026-11-26", NOW).count).toBe(8);
+    expect(spacingPerWeek(eight, "2026-11-26", NOW).perWeek).toBeCloseTo(7, 10);
+    expect(spacingPerWeek(eight, "2026-11-26", NOW).weeks).toBeCloseTo(8 / 7, 10);
+    expect(studySoFarEvidence(input({ sessions: eight, periodStart: "2026-11-26" })).level).toBe("high");
     // Three whole days in the 3 days counted: 3 per week with one week (it would be 7 per week without the floor): med.
     const three = [ses(1, 30), ses(2, 30), ses(3, 30)];
     expect(spacingPerWeek(three, "2026-12-01", NOW)).toMatchObject({ count: 3, weeks: 1, perWeek: 3 });
