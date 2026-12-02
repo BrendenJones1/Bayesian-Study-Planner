@@ -5,6 +5,7 @@ import { DIFFICULTY_CUT } from "../evidence";
 import { HOURS, MODULE_DIFFICULTY_POINTS } from "./constants";
 import { buildGradeQuery, buildStressEvidence, courseKey, type GradeSettings, pctBin } from "./evidence";
 import { pFinalAtLeast, queryFinal } from "./infer";
+import { courseStanding } from "../shared";
 import { validateCptsV3 } from "./loadCpts";
 
 const root = new URL("../../../../", import.meta.url);
@@ -185,6 +186,20 @@ describe("coursework % is the 11-bin evidence from the Canvas current grade excl
     ]);
   });
 
+  // issue #250: one table of edge cases, shared with test_demo_pipeline.py (pct_bin), so the two languages cannot drift
+  const edgeCases: { name: string; score: number; bin: string }[] = JSON.parse(readFileSync(new URL("shared/fixtures/pct-bin-edges.json", root), "utf8")).cases;
+  it.each(edgeCases)("issue 250: pctBin matches the shared edge table: $name", ({ score, bin }) => {
+    expect(pctBin(score)).toBe(bin);
+  });
+
+  it("issue 250: three items at 72% give the 72-75 bin though their weighted mean is 71.99999999999997", () => {
+    const three = [1, 2, 3].map((n) => item(`assignment:t${n}`, { weight: 20, group_id: null, due_at: at("2026-11-01"), module_ids: [] }));
+    const c = { ...course, items: [...three, FINAL] };
+    const subs = three.map((i) => sub(i.item_id, 0.72, "2026-11-01"));
+    expect(courseStanding(c.items, subs).c * 100).toBeLessThan(72); // the float error this guards against
+    expect(build({}, c, subs).query!.evidence.coursework_pct).toBe("72-75");
+  });
+
   it("w is the exam's assignment-group weight (45%), and a manual entry wins", () => {
     expect(build().query!.w).toBe(0.45);
     expect(build({ manualWeight: 30 }).query!.w).toBe(0.3);
@@ -211,7 +226,15 @@ describe("targets already locked in or unreachable get P = 1 or 0 with the reaso
     const r = build({ target: 90 });
     expect(r.query).toBeNull();
     expect(r.bound).toMatchObject({ p: 0, reason: "out of reach", target: 0.9 });
-    expect(r.notes).toEqual(["Target 90% is out of reach: 72% on the 46% graded so far, with full marks on the rest, gives at most 87%."]);
+    expect(r.notes).toEqual(["Target 90% is out of reach: 72.2% on the 46.4% graded so far, with full marks on the rest, gives at most 87.1%."]);
+  });
+
+  it("issue 250: a best case of 89.6% is shown as 89.6%, not rounded up to 90% beside 'Target 90% is out of reach'", () => {
+    const graded = item("assignment:half", { weight: 50, group_id: null, due_at: at("2026-11-01"), module_ids: [] });
+    const c = { ...course, items: [graded, FINAL] };
+    const r = build({ target: 90 }, c, [sub("assignment:half", 0.792, "2026-11-01")]);
+    expect(r.notes).toEqual(["Target 90% is out of reach: 79.2% on the 50.0% graded so far, with full marks on the rest, gives at most 89.6%."]);
+    expect(r.notes.join(" ")).not.toMatch(/you will/i);
   });
 
   it("a target already locked in: P = 1, the reason, and no query, even before the exam's modules or weight are checked", () => {
@@ -220,7 +243,7 @@ describe("targets already locked in or unreachable get P = 1 or 0 with the reaso
     const r = build({ target: 50 }, c, [sub("assignment:big", 0.9, "2026-11-01")]);
     expect(r.query).toBeNull();
     expect(r.bound).toMatchObject({ p: 1, reason: "already locked in", target: 0.5 });
-    expect(r.notes).toEqual(["Target 50% is already locked in: 90% on the 60% of the course graded so far keeps the final at or above it."]);
+    expect(r.notes).toEqual(["Target 50% is already locked in: 90.0% on the 60.0% of the course graded so far keeps the final at or above it."]);
   });
 
   it("a target between the bounds gets a query and no bound", () => {

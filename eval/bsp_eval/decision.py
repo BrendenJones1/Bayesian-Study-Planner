@@ -43,6 +43,15 @@ from typing import NamedTuple
 
 ACTIONS = (0, 1, 2, 3, 4, 5)  # hours per course per day; all six are first-class (invariant 5i)
 TIE_TOL = 1e-9  # EUs this close are a tie: the tolerance to which pgmpy and the TypeScript port must agree
+# One rounding rule for comparing a percent or fraction with a bin edge or a target, the same in the TypeScript
+# port (``snap`` in extension/src/model/shared.ts): round to 9 decimals first, so a value within 1e-9 below the
+# edge counts as on it. Three items at 72% sum to 71.99999999999999, which is on the 72 edge, not under it.
+SNAP_DECIMALS = 9
+
+
+def snap(x: float) -> float:
+    """``x`` rounded to ``SNAP_DECIMALS`` places: the value to compare with a bin edge or a target."""
+    return round(x, SNAP_DECIMALS)
 
 
 class EuRow(NamedTuple):
@@ -195,8 +204,9 @@ def _bound(score: float, graded_weight: float, target: float) -> Bound | None:
     if not (0 <= score <= 1 and 0 <= graded_weight <= 1 and 0 <= target <= 1):
         raise ValueError("score, graded_weight and target are fractions (0.8, not 80); "
                          f"got {score}, {graded_weight}, {target}")
-    floor = score * graded_weight  # final grade with 0 on everything still ungraded
-    ceiling = floor + (1 - graded_weight)  # final grade with full marks on everything still ungraded
+    floor = snap(score * graded_weight)  # final grade with 0 on everything still ungraded
+    ceiling = snap(score * graded_weight + (1 - graded_weight))  # full marks on everything still ungraded
+    target = snap(target)
     if ceiling < target:
         return Bound((0.0,) * len(ACTIONS), f"out of reach: full marks on everything still ungraded puts the final "
                                             f"grade at {ceiling:.1%}, below the {target:.1%} target")

@@ -181,7 +181,7 @@ describe("issue 206 criteria: the v3 EU table and today's plan", () => {
     expect(screen.queryByRole("table", { name: /PHYS_O 111/ })).toBeNull();
     const card = screen.getByRole("heading", { name: "PHYS_O 111 001 2026W1" }).parentElement!;
     expect(within(card).getByText("Settled before any inference (out of reach), so 0 h is planned and no table is shown.")).toBeTruthy();
-    expect(within(card).getByText(/^Target 72% is out of reach: \d+% on the \d+% graded so far, with full marks on the rest, gives at most \d+%\.$/)).toBeTruthy();
+    expect(within(card).getByText(/^Target 72% is out of reach: \d+\.\d% on the \d+\.\d% graded so far, with full marks on the rest, gives at most \d+\.\d%\.$/)).toBeTruthy();
     // The other course keeps its six-row table, and the plan gives the bounded course 0 h.
     expect(rowsOf(math.course.course_code)).toHaveLength(6);
     expect(planLine().textContent).toContain("PHYS_O 111 001 2026W1 0 h");
