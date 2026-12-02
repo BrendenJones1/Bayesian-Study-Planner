@@ -738,3 +738,20 @@ def test_issue_250_three_items_at_72_percent_give_the_72_75_bin_though_the_mean_
     current = earned / graded
     assert current * 100 < 72  # the float error this guards against
     assert pipeline.pct_bin(current) == "72-75"
+
+
+def test_issue_272_q34_days_left_for_stress_is_the_nearest_exam_of_any_course_planned_or_not():
+    """Mirrors extension/src/planner/planDay.test.ts (Q34): a course the planner leaves out still sets Days left."""
+    cpts = CPTS
+    persona = PERSONAS["typical"]
+    first = persona.courses[0]
+    assert first.exam_in_days >= 3  # so a nearer exam is a different Days left state
+    tomorrow = replace(first, code="ANTH 100", exam_in_days=1)
+    state = lambda courses: pipeline.stress_evidence(replace(persona, courses=courses), pipeline.planned_courses(persona), cpts)["days_left"]
+    base = pipeline.days_left_state(min(c.exam_in_days for c in persona.courses))
+    assert state(persona.courses) == base
+    assert state((*persona.courses, tomorrow)) == "le2"
+    # An exam today or earlier is not ahead, and an exam beyond the 14 day horizon is not planned but would still count.
+    assert state((*persona.courses, replace(first, code="ANTH 200", exam_in_days=0))) == base
+    far = replace(persona, courses=(replace(first, exam_in_days=20),))
+    assert pipeline.stress_evidence(far, [], cpts)["days_left"] == "gt7"

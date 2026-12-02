@@ -303,11 +303,20 @@ describe("popup: tonight's plan", () => {
     expect(rowsOf(math.course.course_code)).toHaveLength(6);
   });
 
-  it("a course the model cannot be asked about (fewer than 3 modules on the exam) shows the reason and no numbers", async () => {
+  it("Q33: a course Canvas gives no modules for still gets a table of six rows, and the popup says the modules were not found in Canvas", async () => {
+    const noModules = fixture(1, "ANTH_O 100 001 2026W1", "2026-12-10");
+    noModules.course.modules = [];
+    await setupFx([noModules]);
+    await screen.findByText(/^Plan for today/);
+    expect(rowsOf("ANTH_O 100 001 2026W1")).toHaveLength(6);
+    expect(screen.getByText(/The modules Final exam covers were not found in Canvas \(fewer than 3 are linked to it\)/)).toBeTruthy();
+    expect(screen.queryByText("Not planned, so no table is shown:")).toBeNull();
+  });
+
+  it("a course the model cannot be asked about (nothing graded yet) shows the reason and no numbers", async () => {
     await setup(exam5);
     await screen.findByText("Not planned, so no table is shown:");
-    expect(screen.getByText("Fewer than 3 modules are linked to this exam, and the planner needs at least 3.")).toBeTruthy();
-    expect(screen.queryByText(/Choose at least/)).toBeNull(); // a Canvas exam: the popup offers no way to choose
+    expect(screen.getByText(/No graded coursework dated before today/)).toBeTruthy();
     expect(screen.queryByRole("table")).toBeNull();
     expect(screen.queryByText(/^Plan for today/)).toBeNull();
     expect(planLine().textContent).toBe("Budget H = 6 h, from your manual hours.");

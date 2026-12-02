@@ -97,6 +97,18 @@ describe("issue 198: Study so far evidence order", () => {
     expect(e.detail).toContain("the network infers it from graded modules");
   });
 
+  it("Q38: timer sessions that all predate the counting period leave Study so far unobserved (source inferred), not low", () => {
+    const before = [ses(1, 60), ses(2, 60)]; // Dec 1 and 2, before a period that began Dec 3 (the last exam)
+    const e = studySoFarEvidence(input({ sessions: before, periodStart: "2026-12-03", periodFrom: "last exam" }));
+    expect(e).toMatchObject({ level: null, source: "inferred" });
+    expect(e.detail).toContain("since the last exam on 2026-12-03");
+    // One session inside the period is the timer again, and a session after now is not in the period.
+    expect(studySoFarEvidence(input({ sessions: [...before, ses(3, 60, 9)], periodStart: "2026-12-03" })).source).toBe("timer");
+    expect(studySoFarEvidence(input({ sessions: [{ started_at: at(4), active_minutes: 60 }], periodStart: "2026-12-03" })).source).toBe("inferred");
+    // An override still wins over sessions that predate the period.
+    expect(studySoFarEvidence(input({ override: { level: "high", set_at: at(3) }, sessions: before, periodStart: "2026-12-03" })).source).toBe("override");
+  });
+
   it("the detail names the start of the counting period, and says so when it is a fallback", () => {
     const d = (periodFrom: StudySoFarInput["periodFrom"]) => studySoFarEvidence(input({ sessions: days(3), periodFrom })).detail;
     expect(d("last exam")).toContain("since the last exam on 2026-11-06");

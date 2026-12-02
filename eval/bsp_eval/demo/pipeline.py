@@ -96,13 +96,16 @@ def grade_evidence(course: Course, cpts: dict) -> dict[str, str]:
 def stress_evidence(persona: Persona, courses: Sequence[Course], cpts: dict) -> dict[str, str]:
     """Evidence for the stress network: the nearest exam, the two load windows and today's tap.
 
+    Days left is the nearest exam among all of the persona's courses that are still ahead, planned or not
+    (issue #272, Q34), as the extension does; `courses`, the planned ones, is not what it is taken from.
+
     Load now counts deadlines (exams included) in [day, day + W - 1], Base load tomorrow in
     [day + 1, day + W] (design-v3, Inputs and evidence: load windows).
     """
     W, cuts = cpts["cut_points"]["load_deadlines_window_days"], cpts["cut_points"]["load"]
     due = [*persona.deadlines, *(c.exam_in_days for c in persona.courses)]
     ev = {
-        "days_left": days_left_state(min(c.exam_in_days for c in courses)),
+        "days_left": days_left_state(min(c.exam_in_days for c in persona.courses if c.exam_in_days >= 1)),
         "load_now": load_level(sum(0 <= d <= W - 1 for d in due), cuts),
         "base_load_tomorrow": load_level(sum(1 <= d <= W for d in due), cuts),
     }

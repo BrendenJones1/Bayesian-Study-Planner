@@ -5,7 +5,7 @@
  * conceptDifficulty, loadState, localDay. The load windows count deadlines with load.ts (issue #200).
  *
  * No leakage (5b): a grade is used only when its item is dated strictly before `now` (and, when Canvas gives a
- * submission time, submitted before `now`); undated items are never evidence. A target already locked in or out of
+ * submission time, submitted before `now`); an undated item counts at its grading time, and with none it is never evidence. A target already locked in or out of
  * reach is settled before any query (5g). Study so far comes from the caller; its evidence order is #198 (5j).
  */
 import { coverage } from "../../canvas/coverage";
@@ -15,7 +15,7 @@ import { bound, courseStanding, loadState, localDay, snap, type Bound } from "..
 import { conceptDifficulty, interpolatePercentile, level, type Graded } from "../evidence";
 import { LEVELS3, PCT_BINS, PCT_EDGES } from "./constants";
 import { daysLeft, wholeDaysBetween } from "./daysLeft";
-import { checkExamModules } from "./examModules";
+import { checkExamModules, MIN_MODULES } from "./examModules";
 import { loadCount } from "./load";
 import type { GradeQuery } from "./infer";
 import type { CptsV3File } from "./loadCpts";
@@ -74,6 +74,12 @@ export function moduleScore(gs: readonly Graded[]): number | null {
   return total > 0 ? used.reduce((a, x) => a + x.w * x.s, 0) / total : null;
 }
 
+/**
+ * When a graded item counts as dated: its due date, else the submission's own due date, else (Q30, issue #218) the
+ * time Canvas graded it (`graded_at`). Null when it has none of these: the item is then never evidence.
+ */
+const datedAt = (item: Item | undefined, s: Submission | undefined): string | null => item?.due_at ?? s?.due_at ?? s?.graded_at ?? null;
+
 /** The student's submissions with a score whose item is dated strictly before `now` (5b); the exam itself is left out. */
 function gradedBefore(course: CourseCache, submissions: readonly Submission[], examId: string, now: number): { subs: Submission[]; graded: Graded[] } {
   const items = new Map(course.items.map((i) => [i.item_id, i]));
@@ -81,7 +87,7 @@ function gradedBefore(course: CourseCache, submissions: readonly Submission[], e
   const graded: Graded[] = [];
   for (const s of submissions) {
     const item = items.get(s.item_id);
-    const dated = item?.due_at ?? s.due_at;
+    const dated = datedAt(item, s);
     if (!item || item.item_id === examId || s.score == null || !dated || !(Date.parse(dated) < now)) continue;
     if (s.submitted_at && !(Date.parse(s.submitted_at) < now)) continue;
     subs.push(s);
@@ -119,7 +125,11 @@ export interface GradeEvidence {
  * - Bounds first: c and G from courseStanding on graded work dated before `now`, excluding the exam.
  * - Days left from the planned day to the exam date (daysLeft); an exam on or before the planned day is not planned.
  * - Modules: coverage.ts or the student's choice, then checkExamModules (at least 3, at most 8) for every exam,
- *   whether found in Canvas or added by hand. K is the number kept.
+ *   whether found in Canvas or added by hand. K is the number kept. A saved choice (exam.covered_modules or
+ *   coverageOverride) wins; one with fewer than 3 is refused. With no saved choice and fewer than 3 modules found
+ *   (Q33), K = 3 equal-weight modules, none with mastery or difficulty evidence, and a note says they were not found.
+ * - Undated graded items (Q30): an item with no due date counts at its submission's `graded_at`, for coursework %,
+ *   bounds, mastery and the course pool; with no grading time either it stays unused. Only dates before `now` count.
  * - Mastery M_i (issue #270, the course_relative tables): the student's module score (moduleScore over module i's
  *   graded items in the course pool) ranked against the whole course's score distribution (courseScoreCdf over the
  *   pool: every non-exam item dated before `now` with visible statistics), cut into thirds (level: below 1/3 low,
@@ -158,10 +168,18 @@ export function buildGradeQuery(
   const days = daysLeft(settings.planned ?? now, exam.due_at);
   if (!days) return none(`${exam.name} is on or before the planned day, so it is not planned.`);
 
-  const check = checkExamModules(coverage(course, exam.item_id, settings.coverageOverride), course.modules);
-  if (!check.ok) return none(check.message);
-  if (check.message) notes.push(check.message);
-  const modules = check.modules;
+  // Modules (K). A saved choice (the student's own, or the coverage override) wins and is checked as before. Without
+  // one, fewer than 3 linked modules (Q33): K = 3 equal-weight modules, none observed (below).
+  const found = coverage(course, exam.item_id, settings.coverageOverride);
+  const saved = exam.covered_modules != null || settings.coverageOverride?.item_id === exam.item_id;
+  const check = checkExamModules(found, course.modules);
+  if (!check.ok && saved) return none(check.message);
+  if (!check.ok)
+    notes.push(
+      `The modules ${exam.name} covers were not found in Canvas (fewer than ${MIN_MODULES} are linked to it), so the plan uses ${MIN_MODULES} modules of equal weight and predicts each one's mastery and difficulty.`,
+    );
+  else if (check.message) notes.push(check.message);
+  const modules = check.ok ? check.modules : [];
 
   const weight = settings.manualWeight ?? exam.weight;
   if (weight == null || !(weight > 0) || weight > 100) return none(`The share of the course grade for ${exam.name} is unknown; enter it by hand.`);
@@ -176,9 +194,11 @@ export function buildGradeQuery(
   // The course pool mastery is ranked against: non-exam items (not an exam or midterm, as coverage.ts reads exams)
   // dated strictly before `now` (5b) with visible statistics. Only statistics are read; no score leaves the course.
   const nowMs = new Date(now).getTime();
-  const pool = course.items.filter(
-    (i) => i.item_id !== exam.item_id && i.type !== "exam" && i.type !== "midterm" && hasStats(i) && i.due_at != null && Date.parse(i.due_at) < nowMs,
-  );
+  const mine = new Map(submissions.map((s) => [s.item_id, s]));
+  const pool = course.items.filter((i) => {
+    const dated = datedAt(i, mine.get(i.item_id)); // the one dating rule of gradedBefore: an undated item counts at its grading time (Q30)
+    return i.item_id !== exam.item_id && i.type !== "exam" && i.type !== "midterm" && hasStats(i) && dated != null && Date.parse(dated) < nowMs;
+  });
   const inPool = new Set(pool.map((i) => i.item_id));
   const cdf = courseScoreCdf(pool);
   let hidden = 0;
@@ -193,13 +213,13 @@ export function buildGradeQuery(
   if (hidden) notes.push(`Class statistics are hidden for ${hidden} graded ${hidden === 1 ? "module" : "modules"} on this exam, so mastery there is predicted.`);
 
   let cov: number[] | null = null;
-  if (settings.coverageWeights) {
+  if (settings.coverageWeights && check.ok) {
     const u = modules.map((m) => settings.coverageWeights![m] ?? 1);
     if (u.every((x) => Number.isInteger(x) && x >= 0) && u.some((x) => x > 0)) cov = u;
     else notes.push("Coverage weights must be whole numbers, not all 0; the modules are weighted equally.");
   }
 
-  return { query: { K: modules.length, w: weight / 100, coverage: cov, course: key, evidence }, bound: null, notes };
+  return { query: { K: check.ok ? modules.length : MIN_MODULES, w: weight / 100, coverage: cov, course: key, evidence }, bound: null, notes };
 }
 
 /** A stress level the student tapped, with when. */
@@ -210,7 +230,8 @@ export interface StressTap {
 
 /**
  * Evidence for the day's stress network (design-v3, Stress network; Inputs and evidence: load windows).
- * - days_left: the nearest of the planned exams, counted from the planned day (default: the day of `now`).
+ * - days_left: the nearest of `examDates` after the planned day, counted from the planned day (default: the day of
+ *   `now`). The caller passes every dated exam of every course, plannable or not (Q34; planner/planDay.ts).
  * - load_now: deadlines in every course in [today, today + W - 1], today being the local day of `now` (loadCount:
  *   dated items worth points, and exams from any source, each exam once); base_load_tomorrow: [tomorrow,
  *   tomorrow + W - 1]. W and the cut points from cpts.
