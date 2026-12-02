@@ -107,6 +107,21 @@ work. Do not apply them in v3; they return only if that scope does.
 - **5d. Residuals against the baseline.** Offset residuals are measured against the baseline's
   prediction, using only evidence available before the item's due date, never against the
   personalized model, and each graded item counts once.
+- **What is parked, and where it lives** (issue #216). Each file below starts with a `Parked (v2)`
+  header comment, is still in the tree with its tests, and is not reachable from the popup or the
+  background worker (`extension/src/parked.test.ts` walks the import graph; `eval/tests/test_parked_v2.py`
+  checks the Python). Deleting it is a pending decision for the project owner (issue #218, Q9).
+  - Extension, `extension/src/`: `model/infer.ts` (v2 exact enumeration, with the personal offset),
+    `model/query.ts`, `model/encode.ts`, `model/stress.ts`, `model/bounds.ts`, `model/constants.ts`
+    (including the three-value `ACTION_HOURS`), `planner/plan.ts` and `planner/utility.ts` (the
+    three-action plan search), and `priors/cpts.ts` (the v2 tables loader).
+  - Data: `priors/tables/cpts.json` and `shared/fixtures/inference.json` (the v2 tables and golden vectors).
+  - Python: `priors/bsp_priors/offset.py`, `priors/bsp_priors/publish.py`, `priors/bsp_priors/hand_built.py`,
+    `eval/bsp_eval/network.py` and `eval/make_fixtures.py`.
+  - Shared with v3, so not parked: `model/shared.ts` (`localDay`, `deadlineCount`, `loadState`,
+    `courseStanding`, `bound`, moved out of the v2 files; the v2 files re-export them), `model/evidence.ts`
+    (`mastery`, `conceptDifficulty`, `level`, `meanPercentile`), `planner/availability.ts`, and in `priors/`
+    `fit.py` and the `ingest_*.py` modules.
 
 ## Parked v1 rules
 These belong to the v1 design (decisions 4, 11, 12 and 20-25 of its tradeoffs document), which is

@@ -125,7 +125,7 @@ Learning happens once, offline, in Python. Inference happens in the browser on t
 | Extension inference, planner, calendar | `extension/src/model/v3/`, `extension/src/planner/` (EU, DP, greedy), `extension/src/calendar/` (free/busy, events, `.ics`; the only code allowed to call Google) |
 | Golden vectors | `shared/fixtures/inference-v3.json`, `shared/fixtures/decision-v3.json` |
 
-The v2 files (`priors/tables/cpts.json`, `shared/fixtures/inference.json`, `eval/bsp_eval/network.py`, the v2 model and planner code) stay until the TypeScript port lands, then move off the active path without being deleted. CI installs only the `priors` and `eval` packages, so there is no new top-level package.
+The v2 files (`priors/tables/cpts.json`, `shared/fixtures/inference.json`, `eval/bsp_eval/network.py`, the v2 model and planner code) are off the active path (issue #216) and are not deleted; see Out of scope and future work. CI installs only the `priors` and `eval` packages, so there is no new top-level package.
 
 ## Data sources
 
@@ -559,6 +559,7 @@ The assumed numbers are listed in one table under Decision layer, each with its 
 
 - **Personal offset (parked).** v2's offset model, its residual rule (CLAUDE.md "Parked v2 rules") and its back-test are not part of v3. The code (`priors/bsp_priors/offset.py`) and its tests stay in the repo, off the active path.
 - **Parked v2 nodes:** Action, Study before the exam, Timeliness, Graded so far, Item weight, Perf thirds, Final standing, Grade | Final standing, the deciles bridge. The v2 files are kept, not deleted.
+- **Where the parked v2 code lives** (issue #216). Each file starts with a `Parked (v2)` header comment and keeps its tests; none is reachable from the popup or the background worker (`extension/src/parked.test.ts`, `eval/tests/test_parked_v2.py`). Extension, `extension/src/`: `model/infer.ts`, `model/query.ts`, `model/encode.ts`, `model/stress.ts`, `model/bounds.ts`, `model/constants.ts` (with the three-value `ACTION_HOURS`), `planner/plan.ts`, `planner/utility.ts`, `priors/cpts.ts`. Data: `priors/tables/cpts.json`, `shared/fixtures/inference.json`. Python: `priors/bsp_priors/offset.py`, `publish.py`, `hand_built.py`, `eval/bsp_eval/network.py`, `eval/make_fixtures.py`. Helpers v3 reuses (`localDay`, `deadlineCount`, `loadState`, `courseStanding`, `bound`) moved to `model/shared.ts`. **Deleting the parked code is a pending decision for the project owner** (issue #218, Q9); until then nothing is deleted.
 - **Open questions for the instructor.** v3 builds the simpler version of each; each is a contained change.
   1. Mastery as an unobserved node with the module score as a separate measurement node (Bayesian Knowledge Tracing style). Built: mastery observed directly.
   2. The stress tap as a noisy self-report node. Built: the tap is direct evidence.
