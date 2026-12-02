@@ -62,8 +62,8 @@ def preparation_table(*, base: float = PREP_BASE, gain: float = PREP_GAIN, dimin
     at the top of the scale for every action. (1 - rho^h) is the sum of a geometric series, so each extra hour adds rho times the
     gain of the hour before (diminishing returns to massed practice in one day; the form is an
     assumption). m rises with days left because the same study spread over more days is retained
-    better (the spacing effect: Cepeda et al. 2006, "Distributed practice in verbal recall tasks",
-    Psychological Bulletin 132(3)). The values of B, G, rho and m are assumed, not fitted; the keyword
+    better (the spacing effect; the rule and its assumed cut points: docs/design-v3.md, Inputs and
+    evidence, Study so far evidence order). The values of B, G, rho and m are assumed, not fitted; the keyword
     arguments exist so the sensitivity sweep (#210) can vary them one at a time.
     """
     if not 0.0 < diminish < 1.0:

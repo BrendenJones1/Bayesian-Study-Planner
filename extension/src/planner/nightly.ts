@@ -5,6 +5,7 @@
 import { silentToken, type Identity } from "../calendar/freebusy";
 import { stores, type PlanRun } from "../storage/db";
 import { replanDay, type Day, type ReplanDeps } from "./replan";
+import { studySoFarFromStorage } from "./studySoFar";
 
 export const NIGHTLY_ALARM = "nightly-plan";
 /** 21:00 local. No setting names a time; the study window's default end is 22:00, so tomorrow is planned before it. */
@@ -53,7 +54,7 @@ export async function onNightlyAlarm(
     console.error("Nightly plan: could not open the planner's data", e);
     return null;
   }
-  return runNightly(alarm, { identity: o.identity, now: o.now, deps: { db, identity: o.identity } });
+  return runNightly(alarm, { identity: o.identity, now: o.now, deps: { db, identity: o.identity, studySoFar: studySoFarFromStorage(db, o.now) } });
 }
 
 /**

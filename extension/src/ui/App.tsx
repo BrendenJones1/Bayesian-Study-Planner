@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
 import type { LambdaPreset } from "../planner/planDay";
-import type { Availability, OwnBlock, PlanRun, Settings } from "../storage/db";
+import type { Availability, OwnBlock, PlanRun, Settings, StudyOverride } from "../storage/db";
+import type { Level3 } from "../model/v3/evidence";
+import { bundledCptsV3 } from "../model/v3/loadCpts";
+import { studySoFarByCourse } from "../planner/studySoFar";
 import type { Loaded } from "./open";
 import { Tonight } from "./Tonight";
 import { LastRun } from "./LastRun";
@@ -17,6 +20,10 @@ import { MyCourses } from "./MyCourses";
 import { isTicked, visibleCourses } from "./visibleCourses";
 import { Hours } from "./Hours";
 import { saveAvailability } from "../planner/availability";
+
+/** The Study so far cut points from the bundled tables; validated once by bundledCptsV3. */
+let cuts: ReturnType<typeof bundledCptsV3>["cut_points"]["study_spacing_days_per_week"] | undefined;
+const cptsCuts = () => (cuts ??= bundledCptsV3().cut_points.study_spacing_days_per_week);
 
 export function App({
   initial = [],
@@ -38,7 +45,17 @@ export function App({
   lastRun,
   silentConnect,
   forgetToken = dropToken,
+  overrides: initialOverrides = [],
+  putOverride = async () => {},
+  removeOverride = async () => {},
+  firstUse = null,
 }: {
+  /** Study so far levels the student set by hand, one per course (study_override store). */
+  overrides?: StudyOverride[];
+  putOverride?: (o: StudyOverride) => Promise<void>;
+  removeOverride?: (canvasCourseId: number) => Promise<unknown>;
+  /** Local day (YYYY-MM-DD) the timer was first used (timer_meta); the fallback start of a course's counting period. */
+  firstUse?: string | null;
   /** Removes a token Google rejected from Chrome's cache (calendar/freebusy dropToken). */
   forgetToken?: (token: string) => Promise<void>;
   /** A token without any prompt (calendar/freebusy silentToken), asked for on open only if the student connected before. */
@@ -129,7 +146,22 @@ export function App({
       }, (e) => setPlanError(`Could not plan today: ${e instanceof Error ? e.message : String(e)}`))
       .finally(() => setPlanning(false));
   };
+  const [overrides, setOverrides] = useState(initialOverrides);
   const courses = visibleCourses(allCourses, prefs, new Date());
+  // Same function as the nightly worker and Plan today (planner/studySoFar.ts), over the popup's live copy of storage.
+  const studyEvidence = studySoFarByCourse({
+    courses, sessions, overrides, firstUse, now: new Date(), cuts: cptsCuts(),
+  });
+  const setStudyLevel = (id: number, level: Level3 | null) => {
+    const rest = (os: StudyOverride[]) => os.filter((o) => o.canvas_course_id !== id);
+    const next: StudyOverride | null = level && { canvas_course_id: id, level, set_at: new Date().toISOString() };
+    (next ? putOverride(next) : removeOverride(id))
+      .then(() => setOverrides((os) => (next ? [...rest(os), next] : rest(os))))
+      .then(ok, fail);
+  };
+  /** A finished timer session is saved, then counted in the next plan. */
+  const addSession = (s: StudySession) =>
+    putSession(s).then(() => setSessions((ss) => [...ss.filter((x) => x.session_id !== s.session_id), s]));
   const savePrefs = (next: Settings) => {
     setPrefs(next);
     saveSettings(next).then(ok, fail);
@@ -159,11 +191,13 @@ export function App({
         onPreset={(p: LambdaPreset) => savePrefs({ ...prefs, lambda_preset: p })}
         onPlanToday={planToday && runPlanToday}
         planning={planning}
+        studyEvidence={studyEvidence}
+        onStudyLevel={setStudyLevel}
       />
       {planError && <p role="alert">{planError}</p>}
       {run && <LastRun run={run} />}
       <Hours availability={availability} onSave={(a) => saveAvailability(putAvailability, a).then(() => setAvailability(a))} />
-      <Timer courses={courses} save={putSession} />
+      <Timer courses={courses} save={addSession} />
       <Undated
         courses={courses}
         submissions={submissions}

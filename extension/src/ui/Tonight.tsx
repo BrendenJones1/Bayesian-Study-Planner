@@ -4,8 +4,12 @@ import { LAMBDA_PRESETS, PCT_EDGES } from "../model/v3/constants";
 import { bundledCptsV3, type CptsV3File } from "../model/v3/loadCpts";
 import { availableHours } from "../planner/availability";
 import type { EuRow } from "../planner/dp";
+import type { Level3 } from "../model/v3/evidence";
+import type { StudySoFarEvidence } from "../model/v3/studySoFar";
 import { planDay, type LambdaPreset } from "../planner/planDay";
+import { levelsOf } from "../planner/studySoFar";
 import type { Availability } from "../storage/db";
+import { StudySoFar } from "./StudySoFar";
 
 const PRESETS: Record<LambdaPreset, string> = { grades: "Grades first", balanced: "Balanced", wellbeing: "Wellbeing first" };
 const SOURCE = { "free/busy": "Google Calendar free/busy", manual: "your manual hours" } as const;
@@ -67,7 +71,13 @@ export function Tonight({
   hoursSource = "manual",
   onPlanToday,
   planning = false,
+  studyEvidence,
+  onStudyLevel,
 }: {
+  /** Study so far per canvas_course_id (planner/studySoFar.ts); omitted, every course's level is left for the model to infer. */
+  studyEvidence?: Record<number, StudySoFarEvidence>;
+  /** The student set a level by hand for a course, or null to clear it. */
+  onStudyLevel?: (courseId: number, level: Level3 | null) => void;
   /** Plans today again and writes it to Google Calendar when connected (planner/replan.ts). Omit to hide the button. */
   onPlanToday?: () => void;
   planning?: boolean;
@@ -95,7 +105,7 @@ export function Tonight({
       targets,
       lambda: preset,
       budget: { hours, source: hoursSource },
-      studySoFar: null, // inferred from graded work until the evidence order (#198) lands
+      studySoFar: studyEvidence ? levelsOf(studyEvidence) : null, // the evidence order (override, timer, inferred) is planner/studySoFar.ts
     });
   } catch (e) {
     // A bad table or input must not blank the rest of the popup (timer, grades, courses).
@@ -166,6 +176,13 @@ export function Tonight({
               {TARGETS.map((t) => <option key={t} value={t}>{t}</option>)}
             </select>
           </label>
+          {studyEvidence?.[c.course.canvas_course_id] && onStudyLevel && (
+            <StudySoFar
+              code={c.course.course_code}
+              evidence={studyEvidence[c.course.canvas_course_id]}
+              onSet={(l) => onStudyLevel(c.course.canvas_course_id, l)}
+            />
+          )}
           {c.bound ? (
             <p>Settled before any inference ({c.bound.reason}), so 0 h is planned and no table is shown.</p>
           ) : c.rows ? (
