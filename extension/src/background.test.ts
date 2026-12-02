@@ -28,9 +28,15 @@ function fakeChrome(token: string | null) {
       onAlarm: { addListener: (f: (a: chrome.alarms.Alarm) => unknown) => void listeners.push(f) },
     },
     identity: { getAuthToken },
+    runtime: {
+      onStartup: { addListener: (f: () => void) => void startup.push(f) },
+      onInstalled: { addListener: (f: () => void) => void installed.push(f) },
+    },
   };
+  const startup: (() => void)[] = [];
+  const installed: (() => void)[] = [];
   const fire = (scheduledTime: number) => listeners[0]({ name: NIGHTLY_ALARM, scheduledTime }) as Promise<PlanRun>;
-  return { chrome, created, getAuthToken, fire };
+  return { chrome, created, getAuthToken, fire, startup, installed };
 }
 
 let world: World;
@@ -54,6 +60,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 describe("issue 205: the nightly job", () => {
@@ -138,6 +145,31 @@ describe("issue 205: the nightly job", () => {
     expect(run.message).toMatch(/^The nightly plan could not be worked out \(.+\), so nothing was sent to Google Calendar\.$/);
     expect(await stores(w.db).plan_run.get("last")).toEqual(run);
     expect(world.calls.filter((c) => c.url.startsWith(`${GOOGLE}/calendars/`))).toEqual([]);
+  });
+
+  it("a browser restart that cleared the alarm: onStartup (and onInstalled) arms 21:00 again, without a second alarm when one exists", async () => {
+    const w = await start({ connected: true, token: "tok" });
+    expect(w.created).toEqual([{ name: NIGHTLY_ALARM, when: local(3, 21) }]);
+    w.created.length = 0; // Chrome cleared the alarms on restart
+    vi.setSystemTime(local(4, 8));
+    w.startup.forEach((f) => f());
+    await vi.waitFor(() => expect(w.created).toEqual([{ name: NIGHTLY_ALARM, when: local(4, 21) }]));
+    w.installed.forEach((f) => f());
+    await new Promise((r) => setTimeout(r, 0));
+    expect(w.created).toHaveLength(1); // already armed: not created twice
+    w.created.length = 0;
+    w.installed.forEach((f) => f());
+    await vi.waitFor(() => expect(w.created).toEqual([{ name: NIGHTLY_ALARM, when: local(4, 21) }]));
+  });
+
+  it("a database that will not open still re-arms the next night before failing", async () => {
+    const w = await start({ connected: true, token: "tok" });
+    vi.stubGlobal("indexedDB", { open: () => { throw new Error("disk full"); } });
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.setSystemTime(local(3, 21));
+    expect(await w.fire(local(3, 21))).toBeNull();
+    expect(w.created.at(-1)).toEqual({ name: NIGHTLY_ALARM, when: local(4, 21) });
+    expect(world.calls).toEqual([]);
   });
 
   it("nextNightly is the next 21:00 local strictly after now; nightlyDay plans tomorrow on time and today after a missed night", () => {

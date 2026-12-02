@@ -38,15 +38,33 @@ const sameLocalDay = (a: Date, b: Date) =>
 export const nightlyDay = (scheduledTime: number, now: Date): Day => (sameLocalDay(new Date(scheduledTime), now) ? "tomorrow" : "today");
 
 /**
- * Runs one nightly alarm: re-arms the next night first (so a failure never stops later nights), then plans. A token is
- * asked for only if the student clicked Connect before, and never with a prompt; without one the plan is made and
- * stored but nothing is written, and the run says why. A failure is stored as the last run so the popup shows it.
+ * The alarm handler: re-arms the next night before anything else, so neither a database that will not open nor a
+ * failed run can leave the extension without an alarm; then opens the database and runs. null when it would not open.
+ */
+export async function onNightlyAlarm(
+  alarm: chrome.alarms.Alarm,
+  o: { alarms: Alarms; now: Date; openDb: () => Promise<IDBDatabase>; identity?: Identity },
+): Promise<PlanRun | null> {
+  await o.alarms.create(NIGHTLY_ALARM, { when: nextNightly(o.now) });
+  let db: IDBDatabase;
+  try {
+    db = await o.openDb();
+  } catch (e) {
+    console.error("Nightly plan: could not open the planner's data", e);
+    return null;
+  }
+  return runNightly(alarm, { identity: o.identity, now: o.now, deps: { db } });
+}
+
+/**
+ * Runs one nightly alarm. A token is asked for only if the student clicked Connect before, and never with a prompt;
+ * without one the plan is made and stored but nothing is written, and the run says why. A failure is stored as the
+ * last run so the popup shows it.
  */
 export async function runNightly(
   alarm: chrome.alarms.Alarm,
-  o: { alarms: Alarms; /** Default: Chrome's identity API, reached only through calendar/. */ identity?: Identity; now: Date; deps: ReplanDeps },
+  o: { /** Default: Chrome's identity API, reached only through calendar/. */ identity?: Identity; now: Date; deps: ReplanDeps },
 ): Promise<PlanRun> {
-  await o.alarms.create(NIGHTLY_ALARM, { when: nextNightly(o.now) });
   const day = nightlyDay(alarm.scheduledTime, o.now);
   try {
     const connected = (await stores(o.deps.db).settings.get("default"))?.calendar_connected === true;
