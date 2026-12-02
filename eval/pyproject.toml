@@ -8,6 +8,8 @@ dependencies = ["pgmpy>=1.0"]
 dev = ["pytest", "ruff", "nbconvert", "ipykernel"]
 # Live mode of `python -m bsp_eval.demo --live` only; imported lazily, so dry-run and CI need neither.
 calendar = ["google-api-python-client>=2.0", "google-auth-oauthlib>=1.0"]
+# Calibration plot of `python -m bsp_eval.heldout_v3` only; imported lazily, so CI and the tests need none.
+plot = ["matplotlib>=3.8"]
 
 [tool.setuptools]
 packages = ["bsp_eval", "bsp_eval.demo"]

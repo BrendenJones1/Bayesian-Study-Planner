@@ -224,3 +224,12 @@ carry no timestamps, and `eval/tests/test_simulate_v3.py` regenerates the commit
 `bsp_priors/constants_v3.py` one at a time over the range in docs/design-v3.md (Decision layer), plus a joint lambda x theta
 table, for the three personas, the far-below student and the mixed day, and reports whether the chosen hours change. It
 reports; it never changes a constant or a table. `eval/tests/test_sensitivity_v3.py` regenerates the file and compares.
+
+# Held-out calibration
+
+`python -m bsp_eval.heldout_v3 --tables priors/tables/v3 --out eval/results/heldout_v3` scores the OULAD-learned tables #6 and #10,
+and P(exam standing in the top k deciles) end to end, on the test students the tables never saw: multi-class Brier and
+log-loss against baselines, a 10-bin calibration table, and `calibration.png` (needs the optional `plot` extra:
+`pip install -e "eval[plot]"`, or pass `--no-plot`). With `--raw <OULAD dir>` it scores the in-memory frames of the builder
+(which carry student ids) and checks that no student is in both splits. `eval/results/heldout_v3/README.md` quotes the
+numbers and says where the model does not beat a baseline; `eval/tests/test_heldout_v3.py` regenerates the committed results.
