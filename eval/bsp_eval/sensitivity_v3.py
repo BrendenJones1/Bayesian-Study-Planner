@@ -141,6 +141,7 @@ class Sweep:
     design_range: bool = True  # False for a table beyond the design's stated range
     not_swept: str | None = None  # why this number is not swept here, with the command that would
     caveat: str = ""  # said next to the constant wherever its result is summarised
+    vacuous: str = ""  # when no plan changed because the sweep could not move the evidence: why, in one clause
     notes: list[str] = field(default_factory=list)
 
 
@@ -406,7 +407,7 @@ def _load_window(base: dict) -> Sweep:
 
 def _load_cuts(base: dict) -> Sweep:
     run = _run(base)
-    return _sweep("LOAD_CUTS", "LOAD_CUTS (how deadlines are counted)",
+    sw = _sweep("LOAD_CUTS", "LOAD_CUTS (how deadlines are counted)",
                   "exams counted as 2 deadlines; deadlines counted by grade weight",
                   "The cut points (0 / 1 / 2+) and W = 3 stay committed; the persona's deadline counts change, through "
                   "the pipeline's own `load_level`. Exams as 2: every exam is counted twice. By grade weight: an exam "
@@ -416,6 +417,20 @@ def _load_cuts(base: dict) -> Sweep:
                   [("unweighted count (committed)", run), ("exams counted as 2 deadlines", _run(base, persona_fn=exams_counted_twice))]
                   + [(f"by grade weight, reference {r:.0%}", _run(base, persona_fn=lambda p, r=r: exams_by_grade_weight(p, r)))
                      for r in WEIGHT_REFERENCES], run, show_load=True)
+    moved = evidence_moved(sw)
+    stuck = [n for n in STUDENTS if n not in moved]
+    sw.notes.append(f"The load evidence itself changed for {len(moved)} of {len(STUDENTS)} students ({', '.join(moved) or 'none'}); "
+                    f"for {', '.join(stuck) or 'none'} the load levels are identical in every row, so this sweep could not "
+                    "change their plan.")
+    if stuck:
+        sw.vacuous = (f"sweep could not move the evidence for {len(stuck)} of {len(STUDENTS)} students; the load evidence "
+                      f"changed only for {', '.join(moved) or 'no student'}" + (", and that plan did not change" if moved else ""))
+    return sw
+
+
+def evidence_moved(sw: Sweep) -> list[str]:
+    """The students whose load levels differ from their committed ones in at least one row of the sweep."""
+    return [n for n in STUDENTS if any(cells[n].load != sw.baseline[n].load for _, cells in sw.rows)]
 
 
 def _study_cuts(base: dict) -> Sweep:
@@ -443,6 +458,12 @@ def _linking(base: dict) -> Sweep:
     own = {m: {c.code for p in STUDENTS.values() for c in p.courses if c.code in cpts[m]["tables"]["exam_pct"]["by_course"]}
            for m in tried}
     used = {c.code for p in STUDENTS.values() for c in p.courses}
+    kept = {m: {c for c in used if (c in own[m]) == (c in own[constants.LINKING_MIN_STUDENTS])} for m in tried}
+    moved_courses = sorted(used - set.intersection(*kept.values()))
+    if not moved_courses:
+        sw.vacuous = (f"sweep could not move the evidence: all {len(used)} persona courses keep their own table at "
+                      f"{', '.join(f'{m:,}' for m in tried[:-1])} and {tried[-1]:,}, so no table a persona uses changed; not "
+                      "informative for these students")
     sw.notes.append("Courses of the five students with their own table: " + "; ".join(
         f"min {m:,}: {len(own[m])} of {len(used)}" + ("" if own[m] == used else f" (pooled: {', '.join(sorted(used - own[m]))})")
         for m in tried) + ". " + "Courses in the whole file with their own table: "
@@ -631,6 +652,11 @@ def joint_stats(report: Report) -> JointStats:
                       len(MAIN) * len(JOINT_THETAS), len(MAIN) * len(LAMBDAS_IN) * len(THETAS_IN))
 
 
+def null_text(sw: Sweep) -> str:
+    """Why a sweep with no change is a real null, or why it could not have shown one."""
+    return sw.vacuous or "real null: the variants do change the table, and no plan changed"
+
+
 def summary_rows(report: Report) -> list[tuple[str, str, str]]:
     out = []
     for sw in report.sweeps:
@@ -639,7 +665,7 @@ def summary_rows(report: Report) -> list[tuple[str, str, str]]:
             out.append((name, sw.range_text, "not swept here: needs the raw OULAD rebuild"))
             continue
         changes = differing(sw)
-        verdict = f"yes: {_who(changes)}" if changes else "no"
+        verdict = f"yes: {_who(changes)}" if changes else f"no ({null_text(sw)})"
         out.append((name, sw.range_text, verdict + (f" ({sw.caveat})" if changes and sw.caveat else "")))
     return out
 
@@ -685,7 +711,8 @@ def findings(report: Report) -> list[str]:
     out = [f"Of the {len(swept)} assumed numbers swept here over the design's stated ranges, {len(yes)} change at least one "
            "student's plan. Ordered by how many (student, value) cells differ from the committed plan: "
            + "; ".join(f"{c} {len(moved[c])} ({', '.join(who[c])}){caveat[c]}" for c in yes)
-           + (f". No plan changes for any of the five students under: {', '.join(none)}" if none else "")
+           + (". No plan changes for any of the five students under: "
+              + "; ".join(f"{c} ({null_text(swept[c])})" for c in none) if none else "")
            + ". PREP_WINDOW_DAYS and MODULE_DIFFICULTY_POINTS are not swept here: they need the raw OULAD rebuild."]
 
     wide = next(s for s in report.sweeps if not s.design_range)

@@ -389,3 +389,47 @@ def test_the_why_table_shows_the_learned_stress_next_rows_and_where_e_is_not_mon
     assert last.startswith("E[stress next] as Load tomorrow goes low to med to high is non-decreasing at 0 / 0.5 / 1; "
                            "non-decreasing at 0 / 0.25 / 1; not monotone at 0 / 0.75 / 1")
     assert "Why the sign depends on the weights" in "\n".join(sw.extra)
+
+
+# ---- A "no change" that the sweep could not have shown is said to be vacuous, apart from a real null
+
+def test_a_sweep_that_could_not_move_the_evidence_is_not_reported_as_a_plain_no(report, base, text):
+    summary = {line.split(" | ")[0].removeprefix("| "): line for line in text.splitlines() if line.startswith("| ")}
+    # LINKING_MIN_STUDENTS: every persona course has its own table at every minimum tried.
+    used = {c.code for p in sv.STUDENTS.values() for c in p.courses}
+    for m in (100, 1000):
+        assert used <= set(sv.with_linking_min(m)["tables"]["exam_pct"]["by_course"])
+    assert used <= set(base["tables"]["exam_pct"]["by_course"])
+    linking = sweep(report, "LINKING_MIN_STUDENTS")
+    assert not sv.differing(linking) and "sweep could not move the evidence" in linking.vacuous
+    assert f"all {len(used)} persona courses keep their own table at 100, 300 and 1,000" in linking.vacuous
+    assert "not informative for these students" in summary["LINKING_MIN_STUDENTS"]
+    # LOAD_CUTS: count the students whose load levels change, straight from the pipeline's evidence.
+    cuts = sweep(report, "LOAD_CUTS (how deadlines are counted)")
+    variants = [sv.exams_counted_twice, *[lambda p, r=r: sv.exams_by_grade_weight(p, r) for r in sv.WEIGHT_REFERENCES]]
+    moved = []
+    for name, persona in sv.STUDENTS.items():
+        courses = pipeline.planned_courses(persona)
+        committed = pipeline.stress_evidence(persona, courses, base)
+        if any(pipeline.stress_evidence(v(persona), courses, base) != committed for v in variants):
+            moved.append(name)
+    assert moved == sv.evidence_moved(cuts) and 0 < len(moved) < len(sv.STUDENTS)
+    stuck = len(sv.STUDENTS) - len(moved)
+    assert not sv.differing(cuts)
+    assert cuts.vacuous.startswith(f"sweep could not move the evidence for {stuck} of {len(sv.STUDENTS)} students")
+    assert f"changed only for {', '.join(moved)}" in cuts.vacuous
+    notes = " ".join(cuts.notes)
+    assert f"The load evidence itself changed for {len(moved)} of {len(sv.STUDENTS)} students ({', '.join(moved)})" in notes
+    assert cuts.vacuous in summary["LOAD_CUTS (how deadlines are counted)"]
+    # PREP_SPACING stays a real null: the table changed and no plan did.
+    spacing = sweep(report, "PREP_SPACING")
+    assert not sv.differing(spacing) and not spacing.vacuous
+    flat = sv.with_preparation(base, spacing=dict.fromkeys(constants.PREP_SPACING, 1.0))
+    assert flat["tables"]["preparation"]["values"] != base["tables"]["preparation"]["values"]
+    assert "real null" in summary["PREP_SPACING"] and "could not move" not in summary["PREP_SPACING"]
+    # The headline names all three, apart.
+    first = sv.findings(report)[0]
+    assert "PREP_SPACING (real null" in first and f"LOAD_CUTS ({cuts.vacuous})" in first
+    assert f"LINKING_MIN_STUDENTS ({linking.vacuous})" in first
+    # The three are three different sentences.
+    assert len({sv.null_text(sw) for sw in (linking, cuts, spacing)}) == 3
