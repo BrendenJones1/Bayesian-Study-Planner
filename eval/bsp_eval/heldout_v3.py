@@ -375,6 +375,21 @@ def _f(x: float | None, nd: int = 4) -> str:
     return "n/a" if x is None else f"{x:.{nd}f}"
 
 
+def preparation_sentence(m: dict) -> str:
+    """The sentence the report can quote on what Preparation adds to earlier coursework (model vs coursework_only).
+
+    "No measurable gain" is written only when every Brier and log-loss comparison with coursework_only (#10 and
+    both end-to-end outcomes) is within 2 se; otherwise the sentence says a difference was measured.
+    """
+    runs = [m["exam_standing"], *m["end_to_end"].values()]
+    st = {status(r["model_minus"]["coursework_only"][x]) for r in runs for x in METRIC_NAMES}
+    n = m["exam_standing"]["n_test"]
+    head = f"**Summary.** On {n:,} held-out exam rows, adding Preparation (a click-activity proxy) to earlier coursework "
+    if st == {"none"}:
+        return head + "gives no measurable gain in Brier score or log-loss."
+    return head + "changes Brier score or log-loss beyond 2 se in at least one comparison: see the table below."
+
+
 def calibration_text(r: dict) -> list[str]:
     """Sentences, computed from the numbers, on ECE across predictors and on the model's populated bins."""
     sc = r["scores"]
@@ -400,7 +415,7 @@ def calibration_text(r: dict) -> list[str]:
 
 def render_readme(m: dict, raw: dict | None, command: str, plot: bool) -> str:
     """The README of the results folder, every number from `m` (metrics.json)."""
-    L = ["# Held-out calibration on OULAD (issue #209)", "",
+    L = ["# Held-out calibration on OULAD (issue #209)", "", preparation_sentence(m), "",
          "**Verdict, in plain words.** Tables learned on train students, scored on test students:", "", *verdict(m, raw), ""]
     L += [("**Reading the numbers.** Brier score = the mean over rows of the sum over classes of (p_c - 1[y = c])^2, so for the "
           "3-class and 10-class tables it runs from 0 (perfect) to 2; for the binary end-to-end outcomes it is the mean of "

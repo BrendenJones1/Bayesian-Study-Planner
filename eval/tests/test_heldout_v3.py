@@ -276,3 +276,15 @@ def test_readme_top_states_the_brier_definition_and_range_log_base_and_class_ran
     assert "0 (perfect) to 2" in top and "natural log" in top and "(p - y)^2, 0 to 1" in top
     assert "ranks within a class computed over all its students, test students included" in top
     assert "share those labels" in top
+
+
+def test_readme_summary_sentence_on_what_preparation_adds_over_earlier_coursework():
+    m = json.loads((RESULTS / "metrics.json").read_text())
+    sentence = ("On 1,013 held-out exam rows, adding Preparation (a click-activity proxy) to earlier coursework gives no "
+                "measurable gain in Brier score or log-loss.")
+    assert sentence in h.preparation_sentence(m)
+    assert sentence in (RESULTS / "README.md").read_text().split("**Verdict")[0]  # in the summary, above the verdict
+    # the claim is conditional on the numbers: one clear gain anywhere and it is not written
+    better = json.loads(json.dumps(m))
+    better["exam_standing"]["model_minus"]["coursework_only"]["brier"].update(diff=-0.05, se=0.001)
+    assert "no measurable gain" not in h.preparation_sentence(better)

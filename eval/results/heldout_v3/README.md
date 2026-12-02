@@ -1,5 +1,7 @@
 # Held-out calibration on OULAD (issue #209)
 
+**Summary.** On 1,013 held-out exam rows, adding Preparation (a click-activity proxy) to earlier coursework gives no measurable gain in Brier score or log-loss.
+
 **Verdict, in plain words.** Tables learned on train students, scored on test students:
 
 - mastery (#6): the model is clearly better than the marginal baseline (beyond 2 se) on both metrics: Brier -0.0217 (se 0.0010), log-loss -0.0322 (se 0.0014). Rows of one student are correlated; clustered by student, Brier se 0.0017 (1.8 times the per-row se), log-loss se 0.0025 (1.8 times the per-row se), so the difference stays beyond 2 se.
