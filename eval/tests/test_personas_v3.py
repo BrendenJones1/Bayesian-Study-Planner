@@ -93,13 +93,11 @@ def test_struggling_gets_at_least_as_many_hours_as_advanced_for_the_same_exam_un
 # ---- Difficulty scenario: easy vs hard modules, committed course_relative tables and within_assessment
 
 DIFFICULTY_CASES = [
-    pytest.param("struggling", marks=pytest.mark.xfail(strict=True, reason=(
-        "Q1 (#270): struggling plans are identical for all modules easy and all modules hard under the committed "
-        "course_relative tables (MATH 100 2 / CHEM 121 2 / ECON 101 2), as under within_assessment (0/3/3)"))),
+    "struggling",
     "typical",
     pytest.param("advanced", marks=pytest.mark.xfail(strict=True, reason=(
         "Q1 (#270): advanced plans (MATH 101 1 / ECON 101 1) are identical for all modules easy and all modules hard "
-        "under both variants; its P(final >= t) does not move with hours"))),
+        "under both variants; its P(final >= t) rises from 0 h to 1 h and does not move beyond 1 h"))),
 ]
 
 
@@ -126,14 +124,19 @@ def test_difficulty_pair_gives_identical_plans_under_the_previous_within_assessm
     assert first.startswith("- Q1 (difficulty)") and "identical" in first
 
 
-def test_difficulty_changes_the_plan_under_course_relative_for_the_typical_student_only(rows):
-    """Recorded: where the variant does change the plan, and that it is one of three students, not all."""
-    changed = {n for n in PERSONAS if hours(rows["course_relative"][f"difficulty-{n}-easy-all"])
-               != hours(rows["course_relative"][f"difficulty-{n}-hard-all"])}
-    assert changed == {"typical"}
-    easy, hard = (rows["course_relative"][f"difficulty-typical-{lvl}-all"] for lvl in ("easy", "hard"))
-    assert easy["total"] == hard["total"]  # the hours move between courses, the amount of study does not change
-    assert easy["plan"]["COSC 111"] < hard["plan"]["COSC 111"]  # hard modules pull hours to that course
+def test_difficulty_changes_the_plan_under_course_relative_for_the_struggling_and_typical_students(rows):
+    """Recorded (#270, after the 5b fix): the committed tables change the plan of two students of three, by moving
+    hours between courses; the amount of study does not change."""
+    r = rows["course_relative"]
+    changed = {n for n in PERSONAS if hours(r[f"difficulty-{n}-easy-all"]) != hours(r[f"difficulty-{n}-hard-all"])}
+    assert changed == {"struggling", "typical"}
+    for n in changed:
+        assert r[f"difficulty-{n}-easy-all"]["total"] == r[f"difficulty-{n}-hard-all"]["total"]
+    easy, hard = r["difficulty-typical-easy-all"], r["difficulty-typical-hard-all"]
+    assert easy["plan"]["COSC 111"] < hard["plan"]["COSC 111"]  # 1 h with easy modules, 2 h with hard ones
+    easy, hard = r["difficulty-struggling-easy-all"], r["difficulty-struggling-hard-all"]
+    assert easy["plan"]["MATH 100"] > hard["plan"]["MATH 100"]  # 2 h with easy modules, 1 h with hard ones
+    assert easy["plan"]["CHEM 121"] < hard["plan"]["CHEM 121"]  # 2 h with easy modules, 3 h with hard ones
 
 
 # ---- Days-left scenario: the same student at gt7, d3_7 and le2

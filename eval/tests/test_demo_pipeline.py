@@ -662,8 +662,8 @@ def test_far_below_scenario_with_lambda_grades_gives_a_5_hour_mandatory_opaque_b
 
 
 @pytest.mark.xfail(strict=True, reason=(
-    "#270: on the committed course_relative tables the far-below student gets 4 h at Well-being first (lambda 1.0), "
-    "not a rest day; it rests from lambda 10 in the sweep. It was a rest day on the within_assessment tables."))
+    "#270: on the committed course_relative tables the far-below student gets 5 h at Well-being first (lambda 1.0), "
+    "not a rest day; it rests from lambda 5 in the sweep. It was a rest day on the within_assessment tables."))
 def test_far_below_scenario_with_lambda_wellbeing_gives_a_rest_day_chosen_by_expected_utility_and_says_so():
     out, ics = cached("--scenario", "far-below-wellbeing")
     assert dp_plan(out) == {"MATH 100": 0} and not ics
@@ -677,10 +677,10 @@ def test_far_below_scenario_with_lambda_wellbeing_gives_a_rest_day_chosen_by_exp
     assert "already locked in" in bounds_out and "out of reach" in bounds_out
 
 
-def test_issue_270_far_below_at_well_being_first_studies_4_h_on_the_committed_tables_and_a_rest_day_still_says_why():
+def test_issue_270_far_below_at_well_being_first_studies_5_h_on_the_committed_tables_and_a_rest_day_still_says_why():
     """The measured relation behind the expected failure above; the rest-day line is checked on a day that rests."""
     out, ics = cached("--scenario", "far-below-wellbeing")
-    assert dp_plan(out) == {"MATH 100": 4} and ics
+    assert dp_plan(out) == {"MATH 100": 5} and ics
     assert [h for h, *_ in eu_rows(out)["MATH 100"]] == list(ACTIONS)
     assert "produced by the hours budget" in cached("--scenario", "far-below-wellbeing", "--hours", "0")[0]
     unreachable, _ = cached("--scenario", "unreachable-in-network-wellbeing")  # P = 0 at every hour: EU picks 0 h

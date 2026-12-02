@@ -10,18 +10,18 @@ Every number below is computed from the per-instance rows further down.
 
 | Group | Instances | Greedy optimal | Optimality rate | Average loss, all instances | Average loss, where greedy loses | Worst loss |
 | --- | --- | --- | --- | --- | --- | --- |
-| A: Simulated runs (night and on-demand), 4 weeks x 3 seeds | 142 | 141 | 99.3% | 0.00002963 | 0.00420782 | 0.00420782 |
+| A: Simulated runs (night and on-demand), 4 weeks x 3 seeds | 142 | 141 | 99.3% | 0.00002838 | 0.00402967 | 0.00402967 |
 | B: Named scenarios | 46 | 46 | 100.0% | 0.00000000 | 0.00000000 | 0.00000000 |
 | C: Synthetic random instances (stress test of the solver, not model behaviour) | 2000 | 1317 | 65.8% | 0.11319336 | 0.33145933 | 1.51908021 |
 
-- **Model-based sources (A and B).** Greedy found the DP's optimum on 141 of 142 simulated runs (A) and on 46 of 46 named scenarios (B). Where it lost, the largest loss was 0.00420782 EU (rest-week seed 2 day 2 on-demand); that is 0.41% of the DP plan's EU. These are the rates as found; nothing was tuned to move them.
+- **Model-based sources (A and B).** Greedy found the DP's optimum on 141 of 142 simulated runs (A) and on 46 of 46 named scenarios (B). Where it lost, the largest loss was 0.00402967 EU (rest-week seed 2 day 2 on-demand); that is 0.39% of the DP plan's EU. These are the rates as found; nothing was tuned to move them.
 - **Synthetic stress test (C).** The failure rate here depends on how the random instances were built (a third of them have threshold rows, a third arbitrary rows), so it is not a rate for students. What it shows is where greedy is exact and where it is not: see the table by kind of p row.
 
 ## Why greedy can fail here
 
 Greedy is exact when each course's return per hour diminishes (Fox 1966). The reward here is P(final >= t), the chance of crossing a threshold, and that need not diminish: the first hours can move the chance very little while a later hour moves it a lot. A greedy step looks one hour ahead, sees an EU change of (small gain in P) minus (stress cost of one more hour), and stops when that is not positive, before it reaches the hour where P jumps. The DP looks at every allocation, so it takes the hours together. The worked example and the failures below show it.
 
-In the worst model-based case (rest-week seed 2 day 2 on-demand), ECON 101's successive hours raise P(final>=t) by +0.0130, +0.0065, +0.0045, +0.0011, +0.0000: the gains diminish here, so the shortfall comes from how the hours are split between courses.
+In the worst model-based case (rest-week seed 2 day 2 on-demand), ECON 101's successive hours raise P(final>=t) by +0.0128, +0.0065, +0.0046, +0.0011, +0.0000: the gains diminish here, so the shortfall comes from how the hours are split between courses.
 
 ## The design's own example, reproduced
 
@@ -33,29 +33,29 @@ p(0..3 h) = 0.30, 0.31, 0.33, 0.60 (0.60 at 4 and 5 h), one course, lambda 1 and
 
 ## Worst case in the model-based sources (A and B)
 
-rest-week seed 2 day 2 on-demand: lambda 0.4, H = 6 h. Loss 0.00420782 EU.
+rest-week seed 2 day 2 on-demand: lambda 0.4, H = 6 h. Loss 0.00402967 EU.
 
 ```
 course    hours  P(final>=t)  E[stress next]       EU
-ECON 101      0       0.9424          0.4639   0.7568
-ECON 101      1       0.9554          0.4768   0.7647
-ECON 101      2       0.9619          0.4898   0.7660
-ECON 101      3       0.9664          0.5028   0.7653  <- chosen
-ECON 101      4       0.9675          0.5157   0.7612
-ECON 101      5       0.9675          0.5287   0.7560
-MATH 101      0       0.2312          0.4639   0.0457
-MATH 101      1       0.2557          0.4768   0.0650
-MATH 101      2       0.2709          0.4898   0.0749
-MATH 101      3       0.2757          0.5028   0.0746  <- chosen
-MATH 101      4       0.2757          0.5157   0.0694
-MATH 101      5       0.2757          0.5287   0.0642
-plan: 6 h in total, E[stress next] 0.5287, EU 1.0306
+ECON 101      0       0.9416          0.4639   0.7560
+ECON 101      1       0.9543          0.4768   0.7636
+ECON 101      2       0.9608          0.4898   0.7649
+ECON 101      3       0.9654          0.5028   0.7643  <- chosen
+ECON 101      4       0.9665          0.5157   0.7602
+ECON 101      5       0.9665          0.5287   0.7550
+MATH 101      0       0.2251          0.4639   0.0395
+MATH 101      1       0.2485          0.4768   0.0578
+MATH 101      2       0.2630          0.4898   0.0670
+MATH 101      3       0.2676          0.5028   0.0665  <- chosen
+MATH 101      4       0.2676          0.5157   0.0613
+MATH 101      5       0.2676          0.5287   0.0562
+plan: 6 h in total, E[stress next] 0.5287, EU 1.0215
 ```
 
-- DP plan: ECON 101 3 h, MATH 101 3 h (6 h), EU 1.0306
-- Greedy plan: ECON 101 2 h, MATH 101 2 h (4 h), EU 1.0264
+- DP plan: ECON 101 3 h, MATH 101 3 h (6 h), EU 1.0215
+- Greedy plan: ECON 101 2 h, MATH 101 2 h (4 h), EU 1.0175
 
-Greedy stopped at 4 h because the best next hour, MATH 101 from 2 to 3 h, changes EU by -0.0003 (P(final>=t) +0.0049 against a stress cost of 0.0052), so no single hour looked worth taking. The DP went past it to ECON 101 3 h, MATH 101 3 h (6 h): ECON 101 from 2 h to 3 h (P(final>=t) 0.9619 to 0.9664); MATH 101 from 2 h to 3 h (P(final>=t) 0.2709 to 0.2757). Its EU is 1.0306 (P sum 1.2421 less stress cost 0.2115) against greedy's 1.0264 (P sum 1.2327 less stress cost 0.2063), a gain of 0.0042 that no single one-hour step shows.
+Greedy stopped at 4 h because the best next hour, MATH 101 from 2 to 3 h, changes EU by -0.0005 (P(final>=t) +0.0047 against a stress cost of 0.0052), so no single hour looked worth taking. The DP went past it to ECON 101 3 h, MATH 101 3 h (6 h): ECON 101 from 2 h to 3 h (P(final>=t) 0.9608 to 0.9654); MATH 101 from 2 h to 3 h (P(final>=t) 0.2630 to 0.2676). Its EU is 1.0215 (P sum 1.2330 less stress cost 0.2115) against greedy's 1.0175 (P sum 1.2238 less stress cost 0.2063), a gain of 0.0040 that no single one-hour step shows.
 
 ## Source C by kind of p row
 
@@ -82,7 +82,7 @@ Synthetic. Every course of an instance has p rows of one kind. Concave rows have
 | advanced seed 2 | 11 | 11 | 100.0% | 0.00000000 | 0.00000000 | 0.00000000 |
 | rest-week seed 0 | 10 | 10 | 100.0% | 0.00000000 | 0.00000000 | 0.00000000 |
 | rest-week seed 1 | 13 | 13 | 100.0% | 0.00000000 | 0.00000000 | 0.00000000 |
-| rest-week seed 2 | 11 | 10 | 90.9% | 0.00038253 | 0.00420782 | 0.00420782 |
+| rest-week seed 2 | 11 | 10 | 90.9% | 0.00036633 | 0.00402967 | 0.00402967 |
 
 ## Source A rows: every simulated run
 
@@ -222,7 +222,7 @@ Synthetic. Every course of an instance has p rows of one kind. Concave rows have
 | rest-week seed 2 day 1 night | ECON 101, MATH 101 | 0.4 | 6 | 3/3 | 3/3 | yes | 0.00000000 |
 | rest-week seed 2 day 1 on-demand | ECON 101, MATH 101 | 0.4 | 6 | 3/3 | 3/3 | yes | 0.00000000 |
 | rest-week seed 2 day 2 night | ECON 101, MATH 101 | 0.4 | 6 | 3/3 | 3/3 | yes | 0.00000000 |
-| rest-week seed 2 day 2 on-demand | ECON 101, MATH 101 | 0.4 | 6 | 3/3 | 2/2 | no | 0.00420782 |
+| rest-week seed 2 day 2 on-demand | ECON 101, MATH 101 | 0.4 | 6 | 3/3 | 2/2 | no | 0.00402967 |
 | rest-week seed 2 day 3 night | ECON 101, MATH 101 | 0.4 | 6 | 3/3 | 3/3 | yes | 0.00000000 |
 | rest-week seed 2 day 4 night | ECON 101, MATH 101 | 0.4 | 6 | 1/3 | 1/3 | yes | 0.00000000 |
 | rest-week seed 2 day 4 on-demand | ECON 101, MATH 101 | 0.4 | 6 | 0/0 | 0/0 | yes | 0.00000000 |
@@ -250,7 +250,7 @@ Synthetic. Every course of an instance has p rows of one kind. Concave rows have
 | difficulty-struggling-easy-all | MATH 100, CHEM 121, ECON 101 | 0.4 | 6 | 2/2/2 | 2/2/2 | yes | 0.00000000 |
 | difficulty-struggling-easy-graded | MATH 100, CHEM 121, ECON 101 | 0.4 | 6 | 2/2/2 | 2/2/2 | yes | 0.00000000 |
 | difficulty-struggling-easy-ungraded | MATH 100, CHEM 121, ECON 101 | 0.4 | 6 | 2/2/2 | 2/2/2 | yes | 0.00000000 |
-| difficulty-struggling-hard-all | MATH 100, CHEM 121, ECON 101 | 0.4 | 6 | 2/2/2 | 2/2/2 | yes | 0.00000000 |
+| difficulty-struggling-hard-all | MATH 100, CHEM 121, ECON 101 | 0.4 | 6 | 1/3/2 | 1/3/2 | yes | 0.00000000 |
 | difficulty-struggling-hard-graded | MATH 100, CHEM 121, ECON 101 | 0.4 | 6 | 2/2/2 | 2/2/2 | yes | 0.00000000 |
 | difficulty-struggling-hard-ungraded | MATH 100, CHEM 121, ECON 101 | 0.4 | 6 | 2/2/2 | 2/2/2 | yes | 0.00000000 |
 | difficulty-typical-easy-all | MATH 200, COSC 111, MATH 221 | 0.4 | 5 | 2/1/2 | 2/1/2 | yes | 0.00000000 |
@@ -276,7 +276,7 @@ Synthetic. Every course of an instance has p rows of one kind. Concave rows have
 | days-left-advanced-le2 | MATH 101 | 0.4 | 6 | 2 | 2 | yes | 0.00000000 |
 | far-below-grades | MATH 100 | 0.1 | 6 | 5 | 5 | yes | 0.00000000 |
 | far-below-balanced | MATH 100 | 0.4 | 6 | 5 | 5 | yes | 0.00000000 |
-| far-below-wellbeing | MATH 100 | 1 | 6 | 4 | 4 | yes | 0.00000000 |
+| far-below-wellbeing | MATH 100 | 1 | 6 | 5 | 5 | yes | 0.00000000 |
 | unreachable-in-network-grades | MATH 100 | 0.1 | 6 | 0 | 0 | yes | 0.00000000 |
 | unreachable-in-network-wellbeing | MATH 100 | 1 | 6 | 0 | 0 | yes | 0.00000000 |
 | multi-course-mixed | MATH 101, MATH 200, CHEM 121 | 0.4 | 6 | 1/2/3 | 1/2/3 | yes | 0.00000000 |

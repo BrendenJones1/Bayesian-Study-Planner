@@ -6,14 +6,14 @@
 
 - mastery (#6): the model is clearly better than the marginal baseline (beyond 2 se) on both metrics: Brier -0.0346 (se 0.0011), log-loss -0.0528 (se 0.0017). Rows of one student are correlated; clustered by student, Brier se 0.0016 (1.4 times the per-row se), log-loss se 0.0024 (1.4 times the per-row se), so the difference stays beyond 2 se.
 - mastery (#6): the model is clearly better than the study-so-far-only baseline (beyond 2 se) on both metrics: Brier -0.0181 (se 0.0008), log-loss -0.0282 (se 0.0012). Rows of one student are correlated; clustered by student, Brier se 0.0007 (0.9 times the per-row se), log-loss se 0.0011 (0.9 times the per-row se), so the difference stays beyond 2 se.
-- exam_standing (#10): the model is clearly better than the marginal baseline (beyond 2 se) on both metrics: Brier -0.0343 (se 0.0008), log-loss -0.1726 (se 0.0033).
-- exam_standing (#10): the model is clearly better than the coursework-only baseline (beyond 2 se) on both metrics: Brier -0.0144 (se 0.0006), log-loss -0.0610 (se 0.0020).
-- exam_standing_real_exams (#10): the model is clearly better than the marginal baseline (beyond 2 se) on both metrics: Brier -0.0352 (se 0.0032), log-loss -0.1877 (se 0.0147).
-- exam_standing_real_exams (#10): the model is clearly worse than the coursework-only baseline (beyond 2 se) on both metrics: Brier +0.0163 (se 0.0029), log-loss +0.0648 (se 0.0125).
-- P(exam standing in deciles 6 to 10): the model is clearly worse than the coursework-only baseline (beyond 2 se) on both metrics: Brier +0.0066 (se 0.0025), log-loss +0.0198 (se 0.0074).
-- P(exam standing in deciles 6 to 10): the model is clearly better than the marginal baseline (beyond 2 se) on both metrics: Brier -0.0683 (se 0.0047), log-loss -0.1498 (se 0.0105).
-- P(exam standing in deciles 8 to 10): the model is clearly worse than the coursework-only baseline (beyond 2 se) on both metrics: Brier +0.0091 (se 0.0033), log-loss +0.0279 (se 0.0080).
-- P(exam standing in deciles 8 to 10): the model is clearly better than the marginal baseline (beyond 2 se) on both metrics: Brier -0.0495 (se 0.0040), log-loss -0.1208 (se 0.0090).
+- exam_standing (#10): the model is clearly better than the marginal baseline (beyond 2 se) on both metrics: Brier -0.0350 (se 0.0008), log-loss -0.1708 (se 0.0032).
+- exam_standing (#10): the model is clearly better than the coursework-only baseline (beyond 2 se) on both metrics: Brier -0.0124 (se 0.0005), log-loss -0.0550 (se 0.0019).
+- exam_standing_real_exams (#10): the model is clearly better than the marginal baseline (beyond 2 se) on both metrics: Brier -0.0354 (se 0.0035), log-loss -0.1854 (se 0.0151).
+- exam_standing_real_exams (#10): the model is clearly worse than the coursework-only baseline (beyond 2 se) on both metrics: Brier +0.0161 (se 0.0030), log-loss +0.0670 (se 0.0130).
+- P(exam standing in deciles 6 to 10): the model is clearly worse than the coursework-only baseline (beyond 2 se) on both metrics: Brier +0.0077 (se 0.0025), log-loss +0.0223 (se 0.0075).
+- P(exam standing in deciles 6 to 10): the model is clearly better than the marginal baseline (beyond 2 se) on both metrics: Brier -0.0671 (se 0.0047), log-loss -0.1473 (se 0.0107).
+- P(exam standing in deciles 8 to 10): the model is clearly worse than the coursework-only baseline (beyond 2 se) on both metrics: Brier +0.0098 (se 0.0036), log-loss +0.0260 (se 0.0083).
+- P(exam standing in deciles 8 to 10): the model is clearly better than the marginal baseline (beyond 2 se) on both metrics: Brier -0.0487 (se 0.0037), log-loss -0.1227 (se 0.0087).
 
 **Reading the numbers.** Brier score = the mean over rows of the sum over classes of (p_c - 1[y = c])^2, so for the 3-class and 10-class tables it runs from 0 (perfect) to 2; for the binary end-to-end outcomes it is the mean of (p - y)^2, 0 to 1. Log-loss is the mean of -ln p(y), natural log. Lower is better for both. `se` is the standard error of the mean per-row difference between the model and the baseline. Thirds, deciles and difficulty labels are ranks within a class computed over all its students, test students included, by design (invariant 5c); the model and every baseline share those labels, and no test row is counted into any table.
 
@@ -40,9 +40,9 @@ The model's scores under the previous default tables and under the published one
 | scored on | Brier before | Brier after | log-loss before | log-loss after |
 | --- | --- | --- | --- | --- |
 | #6 Mastery, test rows of `oulad_mastery.csv` (outcome: `mastery` before, `mastery_course` after) | 0.6446 | 0.6321 | 1.0659 | 1.0458 |
-| #10 Exam standing, test rows of the real final exams | 0.8487 | 0.8651 | 2.0422 | 2.1166 |
-| End to end: P(exam standing in deciles 6 to 10), real final exams | 0.1686 | 0.1817 | 0.5086 | 0.5433 |
-| End to end: P(exam standing in deciles 8 to 10), real final exams | 0.1483 | 0.1579 | 0.4520 | 0.4845 |
+| #10 Exam standing, test rows of the real final exams | 0.8487 | 0.8649 | 2.0422 | 2.1188 |
+| End to end: P(exam standing in deciles 6 to 10), real final exams | 0.1686 | 0.1828 | 0.5086 | 0.5457 |
+| End to end: P(exam standing in deciles 8 to 10), real final exams | 0.1483 | 0.1587 | 0.4520 | 0.4826 |
 
 ## Mastery (#6) and Exam standing (#10), multi-class
 
@@ -53,10 +53,10 @@ The model's scores under the previous default tables and under the published one
 | mastery (n test = 31,029, n train = 124,729) | model | study_so_far, module_difficulty | 0.6321 | 1.0458 |
 | mastery (n test = 31,029, n train = 124,729) | marginal | none | 0.6666 | 1.0986 |
 | mastery (n test = 31,029, n train = 124,729) | study_so_far_only | study_so_far | 0.6502 | 1.0740 |
-| exam_standing (n test = 26,808, n train = 107,775) | model | overall_mastery, preparation, exam_difficulty | 0.8587 | 2.0993 |
+| exam_standing (n test = 26,808, n train = 107,775) | model | overall_mastery, preparation, exam_difficulty | 0.8580 | 2.1011 |
 | exam_standing (n test = 26,808, n train = 107,775) | marginal | none | 0.8930 | 2.2719 |
-| exam_standing (n test = 26,808, n train = 107,775) | coursework_only | overall_mastery | 0.8732 | 2.1603 |
-| exam_standing_real_exams (n test = 1,013, n train = 107,775 exam-proxy rows for the model, 3,941 for the baselines) | model | overall_mastery, preparation, exam_difficulty | 0.8651 | 2.1166 |
+| exam_standing (n test = 26,808, n train = 107,775) | coursework_only | overall_mastery | 0.8704 | 2.1561 |
+| exam_standing_real_exams (n test = 1,013, n train = 107,775 exam-proxy rows for the model, 3,941 for the baselines) | model | overall_mastery, preparation, exam_difficulty | 0.8649 | 2.1188 |
 | exam_standing_real_exams (n test = 1,013, n train = 3,941) | marginal | none | 0.9003 | 2.3043 |
 | exam_standing_real_exams (n test = 1,013, n train = 3,941) | coursework_only | overall_mastery | 0.8489 | 2.0518 |
 
@@ -66,10 +66,10 @@ Model minus baseline (negative = model better):
 | --- | --- | --- | --- |
 | mastery | marginal | -0.0346 (0.0011) | -0.0528 (0.0017) |
 | mastery | study_so_far_only | -0.0181 (0.0008) | -0.0282 (0.0012) |
-| exam_standing | marginal | -0.0343 (0.0008) | -0.1726 (0.0033) |
-| exam_standing | coursework_only | -0.0144 (0.0006) | -0.0610 (0.0020) |
-| exam_standing_real_exams | marginal | -0.0352 (0.0032) | -0.1877 (0.0147) |
-| exam_standing_real_exams | coursework_only | +0.0163 (0.0029) | +0.0648 (0.0125) |
+| exam_standing | marginal | -0.0350 (0.0008) | -0.1708 (0.0032) |
+| exam_standing | coursework_only | -0.0124 (0.0005) | -0.0550 (0.0019) |
+| exam_standing_real_exams | marginal | -0.0354 (0.0035) | -0.1854 (0.0151) |
+| exam_standing_real_exams | coursework_only | +0.0161 (0.0030) | +0.0670 (0.0130) |
 
 ## End to end: P(exam standing in the top k deciles)
 
@@ -79,32 +79,32 @@ Model minus baseline (negative = model better):
 
 | predictor | Brier | log-loss | ECE |
 | --- | --- | --- | --- |
-| model | 0.1817 | 0.5433 | 0.0715 |
+| model | 0.1828 | 0.5457 | 0.0727 |
 | coursework_only | 0.1751 | 0.5234 | 0.0111 |
 | marginal | 0.2499 | 0.6930 | 0.0164 |
 
 | baseline | Brier diff (se) | log-loss diff (se) |
 | --- | --- | --- |
-| coursework_only | +0.0066 (0.0025) | +0.0198 (0.0074) |
-| marginal | -0.0683 (0.0047) | -0.1498 (0.0105) |
+| coursework_only | +0.0077 (0.0025) | +0.0223 (0.0075) |
+| marginal | -0.0671 (0.0047) | -0.1473 (0.0107) |
 
-ECE (expected calibration error) is the n-weighted mean over the 10 bins of |observed frequency - mean predicted probability|, 0 being perfectly calibrated. The model's ECE (0.0715) is higher than coursework_only's (0.0111) and higher than marginal's (0.0164). ECE has no standard error here and is not comparable across predictors with different numbers of distinct predictions: the marginal makes one prediction for every student, so its ECE is only the gap between the train and test base rates.
+ECE (expected calibration error) is the n-weighted mean over the 10 bins of |observed frequency - mean predicted probability|, 0 being perfectly calibrated. The model's ECE (0.0727) is higher than coursework_only's (0.0111) and higher than marginal's (0.0164). ECE has no standard error here and is not comparable across predictors with different numbers of distinct predictions: the marginal makes one prediction for every student, so its ECE is only the gap between the train and test base rates.
 
-In the model's populated bins it over-predicts in [0.1, 0.2) (n = 115, predicted 0.1729, observed 0.0783, by 0.0947); [0.2, 0.3) (n = 79, predicted 0.2326, observed 0.1266, by 0.1060); [0.4, 0.5) (n = 130, predicted 0.4493, observed 0.4308, by 0.0185); [0.5, 0.6) (n = 200, predicted 0.5054, observed 0.4950, by 0.0104), and under-predicts in [0.3, 0.4) (n = 171, predicted 0.3768, observed 0.4327, by 0.0559); [0.6, 0.7) (n = 84, predicted 0.6357, observed 0.8214, by 0.1857); [0.7, 0.8) (n = 69, predicted 0.7492, observed 0.8551, by 0.1059); [0.8, 0.9) (n = 165, predicted 0.8051, observed 0.9030, by 0.0980).
+In the model's populated bins it over-predicts in [0.1, 0.2) (n = 115, predicted 0.1440, observed 0.0783, by 0.0657); [0.2, 0.3) (n = 79, predicted 0.2051, observed 0.1266, by 0.0785), and under-predicts in [0.3, 0.4) (n = 171, predicted 0.3633, observed 0.4327, by 0.0694); [0.4, 0.5) (n = 330, predicted 0.4656, observed 0.4697, by 0.0041); [0.6, 0.7) (n = 84, predicted 0.6268, observed 0.8214, by 0.1947); [0.7, 0.8) (n = 234, predicted 0.7594, observed 0.8889, by 0.1294).
 
 Calibration, model (10 equal-width bins of the predicted probability):
 
 | predicted bin | n | mean predicted | observed |
 | --- | --- | --- | --- |
 | [0.0, 0.1) | 0 | n/a | n/a |
-| [0.1, 0.2) | 115 | 0.1729 | 0.0783 |
-| [0.2, 0.3) | 79 | 0.2326 | 0.1266 |
-| [0.3, 0.4) | 171 | 0.3768 | 0.4327 |
-| [0.4, 0.5) | 130 | 0.4493 | 0.4308 |
-| [0.5, 0.6) | 200 | 0.5054 | 0.4950 |
-| [0.6, 0.7) | 84 | 0.6357 | 0.8214 |
-| [0.7, 0.8) | 69 | 0.7492 | 0.8551 |
-| [0.8, 0.9) | 165 | 0.8051 | 0.9030 |
+| [0.1, 0.2) | 115 | 0.1440 | 0.0783 |
+| [0.2, 0.3) | 79 | 0.2051 | 0.1266 |
+| [0.3, 0.4) | 171 | 0.3633 | 0.4327 |
+| [0.4, 0.5) | 330 | 0.4656 | 0.4697 |
+| [0.5, 0.6) | 0 | n/a | n/a |
+| [0.6, 0.7) | 84 | 0.6268 | 0.8214 |
+| [0.7, 0.8) | 234 | 0.7594 | 0.8889 |
+| [0.8, 0.9) | 0 | n/a | n/a |
 | [0.9, 1.0] | 0 | n/a | n/a |
 
 Calibration, coursework_only (10 equal-width bins of the predicted probability):
@@ -126,29 +126,29 @@ Calibration, coursework_only (10 equal-width bins of the predicted probability):
 
 | predictor | Brier | log-loss | ECE |
 | --- | --- | --- | --- |
-| model | 0.1579 | 0.4845 | 0.0873 |
+| model | 0.1587 | 0.4826 | 0.0868 |
 | coursework_only | 0.1488 | 0.4566 | 0.0168 |
 | marginal | 0.2074 | 0.6053 | 0.0119 |
 
 | baseline | Brier diff (se) | log-loss diff (se) |
 | --- | --- | --- |
-| coursework_only | +0.0091 (0.0033) | +0.0279 (0.0080) |
-| marginal | -0.0495 (0.0040) | -0.1208 (0.0090) |
+| coursework_only | +0.0098 (0.0036) | +0.0260 (0.0083) |
+| marginal | -0.0487 (0.0037) | -0.1227 (0.0087) |
 
-ECE (expected calibration error) is the n-weighted mean over the 10 bins of |observed frequency - mean predicted probability|, 0 being perfectly calibrated. The model's ECE (0.0873) is higher than coursework_only's (0.0168) and higher than marginal's (0.0119). ECE has no standard error here and is not comparable across predictors with different numbers of distinct predictions: the marginal makes one prediction for every student, so its ECE is only the gap between the train and test base rates.
+ECE (expected calibration error) is the n-weighted mean over the 10 bins of |observed frequency - mean predicted probability|, 0 being perfectly calibrated. The model's ECE (0.0868) is higher than coursework_only's (0.0168) and higher than marginal's (0.0119). ECE has no standard error here and is not comparable across predictors with different numbers of distinct predictions: the marginal makes one prediction for every student, so its ECE is only the gap between the train and test base rates.
 
-In the model's populated bins it over-predicts in [0.0, 0.1) (n = 64, predicted 0.0829, observed 0.0156, by 0.0672); [0.1, 0.2) (n = 301, predicted 0.1629, observed 0.0997, by 0.0632); [0.2, 0.3) (n = 330, predicted 0.2556, observed 0.1879, by 0.0677), and under-predicts in [0.4, 0.5) (n = 84, predicted 0.4116, observed 0.6190, by 0.2075); [0.5, 0.6) (n = 234, predicted 0.5414, observed 0.6496, by 0.1081).
+In the model's populated bins it over-predicts in [0.0, 0.1) (n = 115, predicted 0.0673, observed 0.0174, by 0.0499); [0.1, 0.2) (n = 250, predicted 0.1608, observed 0.1160, by 0.0448); [0.2, 0.3) (n = 330, predicted 0.2503, observed 0.1879, by 0.0624), and under-predicts in [0.3, 0.4) (n = 84, predicted 0.3990, observed 0.6190, by 0.2200); [0.4, 0.5) (n = 69, predicted 0.4787, observed 0.6667, by 0.1880); [0.5, 0.6) (n = 165, predicted 0.5274, observed 0.6424, by 0.1150).
 
 Calibration, model (10 equal-width bins of the predicted probability):
 
 | predicted bin | n | mean predicted | observed |
 | --- | --- | --- | --- |
-| [0.0, 0.1) | 64 | 0.0829 | 0.0156 |
-| [0.1, 0.2) | 301 | 0.1629 | 0.0997 |
-| [0.2, 0.3) | 330 | 0.2556 | 0.1879 |
-| [0.3, 0.4) | 0 | n/a | n/a |
-| [0.4, 0.5) | 84 | 0.4116 | 0.6190 |
-| [0.5, 0.6) | 234 | 0.5414 | 0.6496 |
+| [0.0, 0.1) | 115 | 0.0673 | 0.0174 |
+| [0.1, 0.2) | 250 | 0.1608 | 0.1160 |
+| [0.2, 0.3) | 330 | 0.2503 | 0.1879 |
+| [0.3, 0.4) | 84 | 0.3990 | 0.6190 |
+| [0.4, 0.5) | 69 | 0.4787 | 0.6667 |
+| [0.5, 0.6) | 165 | 0.5274 | 0.6424 |
 | [0.6, 0.7) | 0 | n/a | n/a |
 | [0.7, 0.8) | 0 | n/a | n/a |
 | [0.8, 0.9) | 0 | n/a | n/a |

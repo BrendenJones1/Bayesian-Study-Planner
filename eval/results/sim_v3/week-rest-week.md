@@ -6,9 +6,9 @@ Lambda: balanced (0.4). Each night plans tomorrow from events dated before it; o
 
 | Day | Date | Days left | Study so far | Load now / base tomorrow | H (source) | Hours per course | Total | P(final>=t) at chosen hours | E[stress next] | Re-plan | Evidence revealed | Why the hours changed |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 2026-12-07 Mon | ECON 101 7 (d3_7), MATH 101 9 (gt7) | ECON 101 med, MATH 101 med | low / low | 6 (manual hours) | ECON 101 3, MATH 101 3 | 6 | ECON 101 0.966, MATH 101 0.258 | 0.507 | night + on demand, hours unchanged | MATH 101 module 5 graded: low; timer: ECON 101 3 h; timer: MATH 101 3 h | - |
-| 2 | 2026-12-08 Tue | ECON 101 6 (d3_7), MATH 101 8 (gt7) | ECON 101 med, MATH 101 med | low / low | 6 (manual hours) | ECON 101 3, MATH 101 3 | 6 | ECON 101 0.966, MATH 101 0.258 | 0.507 | night only | timer: MATH 101 3 h | - |
-| 3 | 2026-12-09 Wed | ECON 101 5 (d3_7), MATH 101 7 (d3_7) | ECON 101 med, MATH 101 med | low / low | 6 (manual hours) | ECON 101 3, MATH 101 3 | 6 | ECON 101 0.966, MATH 101 0.256 | 0.507 | night only | timer: ECON 101 3 h; timer: MATH 101 3 h | - |
+| 1 | 2026-12-07 Mon | ECON 101 7 (d3_7), MATH 101 9 (gt7) | ECON 101 med, MATH 101 med | low / low | 6 (manual hours) | ECON 101 3, MATH 101 3 | 6 | ECON 101 0.965, MATH 101 0.247 | 0.507 | night + on demand, hours unchanged | MATH 101 module 5 graded: low; timer: ECON 101 3 h; timer: MATH 101 3 h | - |
+| 2 | 2026-12-08 Tue | ECON 101 6 (d3_7), MATH 101 8 (gt7) | ECON 101 med, MATH 101 med | low / low | 6 (manual hours) | ECON 101 3, MATH 101 3 | 6 | ECON 101 0.965, MATH 101 0.247 | 0.507 | night only | timer: MATH 101 3 h | - |
+| 3 | 2026-12-09 Wed | ECON 101 5 (d3_7), MATH 101 7 (d3_7) | ECON 101 med, MATH 101 med | low / low | 6 (manual hours) | ECON 101 3, MATH 101 3 | 6 | ECON 101 0.965, MATH 101 0.245 | 0.507 | night only | timer: ECON 101 3 h; timer: MATH 101 3 h | - |
 | 4 | 2026-12-10 Thu | ECON 101 4 (d3_7), MATH 101 6 (d3_7) | ECON 101 bounds, MATH 101 bounds | low / low | 6 (manual hours) | ECON 101 0 (bounds), MATH 101 0 (bounds) | 0 | ECON 101 1.000, MATH 101 0.000 | 0.454 | night + on demand, hours changed | coursework marks: ECON 101 now 78% on 80% graded; coursework marks: MATH 101 now 56% on 60% graded; ECON 101 module 4 graded: high; MATH 101 module 4 graded: high | ECON 101 3 to 0, MATH 101 3 to 0; evidence that differs from the day before: ECON 101 settled by bounds; MATH 101 settled by bounds |
 | 5 | 2026-12-11 Fri | ECON 101 3 (d3_7), MATH 101 5 (d3_7) | ECON 101 bounds, MATH 101 bounds | low / med | 6 (manual hours) | ECON 101 0 (bounds), MATH 101 0 (bounds) | 0 | ECON 101 1.000, MATH 101 0.000 | 0.507 | night only | none | - |
 | 6 | 2026-12-12 Sat | ECON 101 2 (le2), MATH 101 4 (d3_7) | ECON 101 bounds, MATH 101 bounds | med / med | 6 (manual hours) | ECON 101 0 (bounds), MATH 101 0 (bounds) | 0 | ECON 101 1.000, MATH 101 0.000 | 0.530 | night only | none | - |
@@ -55,55 +55,55 @@ Lambda: balanced (0.4). Each night plans tomorrow from events dated before it; o
 Day 1 (2026-12-07), lambda 0.4
 ```
 course    hours  P(final>=t)  E[stress next]       EU
-ECON 101      0       0.9424          0.4541   0.7607
-ECON 101      1       0.9554          0.4647   0.7696
-ECON 101      2       0.9619          0.4752   0.7718
-ECON 101      3       0.9664          0.4857   0.7721  <- chosen
-ECON 101      4       0.9675          0.4963   0.7690
-ECON 101      5       0.9675          0.5068   0.7648
-MATH 101      0       0.2151          0.4541   0.0335
-MATH 101      1       0.2386          0.4647   0.0528
-MATH 101      2       0.2532          0.4752   0.0631
-MATH 101      3       0.2579          0.4857   0.0636  <- chosen
-MATH 101      4       0.2579          0.4963   0.0594
-MATH 101      5       0.2579          0.5068   0.0552
-plan: 6 h in total, E[stress next] 0.5068, EU 1.0216
+ECON 101      0       0.9416          0.4541   0.7599
+ECON 101      1       0.9543          0.4647   0.7685
+ECON 101      2       0.9608          0.4752   0.7708
+ECON 101      3       0.9654          0.4857   0.7711  <- chosen
+ECON 101      4       0.9665          0.4963   0.7680
+ECON 101      5       0.9665          0.5068   0.7638
+MATH 101      0       0.2058          0.4541   0.0241
+MATH 101      1       0.2282          0.4647   0.0423
+MATH 101      2       0.2423          0.4752   0.0522
+MATH 101      3       0.2469          0.4857   0.0526  <- chosen
+MATH 101      4       0.2469          0.4963   0.0484
+MATH 101      5       0.2469          0.5068   0.0442
+plan: 6 h in total, E[stress next] 0.5068, EU 1.0095
 ```
 
 Day 2 (2026-12-08), lambda 0.4
 ```
 course    hours  P(final>=t)  E[stress next]       EU
-ECON 101      0       0.9424          0.4541   0.7607
-ECON 101      1       0.9554          0.4647   0.7696
-ECON 101      2       0.9619          0.4752   0.7718
-ECON 101      3       0.9664          0.4857   0.7721  <- chosen
-ECON 101      4       0.9675          0.4963   0.7690
-ECON 101      5       0.9675          0.5068   0.7648
-MATH 101      0       0.2151          0.4541   0.0335
-MATH 101      1       0.2386          0.4647   0.0528
-MATH 101      2       0.2532          0.4752   0.0631
-MATH 101      3       0.2579          0.4857   0.0636  <- chosen
-MATH 101      4       0.2579          0.4963   0.0594
-MATH 101      5       0.2579          0.5068   0.0552
-plan: 6 h in total, E[stress next] 0.5068, EU 1.0216
+ECON 101      0       0.9416          0.4541   0.7599
+ECON 101      1       0.9543          0.4647   0.7685
+ECON 101      2       0.9608          0.4752   0.7708
+ECON 101      3       0.9654          0.4857   0.7711  <- chosen
+ECON 101      4       0.9665          0.4963   0.7680
+ECON 101      5       0.9665          0.5068   0.7638
+MATH 101      0       0.2058          0.4541   0.0241
+MATH 101      1       0.2282          0.4647   0.0423
+MATH 101      2       0.2423          0.4752   0.0522
+MATH 101      3       0.2469          0.4857   0.0526  <- chosen
+MATH 101      4       0.2469          0.4963   0.0484
+MATH 101      5       0.2469          0.5068   0.0442
+plan: 6 h in total, E[stress next] 0.5068, EU 1.0095
 ```
 
 Day 3 (2026-12-09), lambda 0.4
 ```
 course    hours  P(final>=t)  E[stress next]       EU
-ECON 101      0       0.9424          0.4541   0.7607
-ECON 101      1       0.9554          0.4647   0.7696
-ECON 101      2       0.9619          0.4752   0.7718
-ECON 101      3       0.9664          0.4857   0.7721  <- chosen
-ECON 101      4       0.9675          0.4963   0.7690
-ECON 101      5       0.9675          0.5068   0.7648
-MATH 101      0       0.2151          0.4541   0.0335
-MATH 101      1       0.2352          0.4647   0.0493
-MATH 101      2       0.2473          0.4752   0.0572
-MATH 101      3       0.2558          0.4857   0.0615  <- chosen
-MATH 101      4       0.2579          0.4963   0.0594
-MATH 101      5       0.2579          0.5068   0.0552
-plan: 6 h in total, E[stress next] 0.5068, EU 1.0195
+ECON 101      0       0.9416          0.4541   0.7599
+ECON 101      1       0.9543          0.4647   0.7685
+ECON 101      2       0.9608          0.4752   0.7708
+ECON 101      3       0.9654          0.4857   0.7711  <- chosen
+ECON 101      4       0.9665          0.4963   0.7680
+ECON 101      5       0.9665          0.5068   0.7638
+MATH 101      0       0.2058          0.4541   0.0241
+MATH 101      1       0.2248          0.4647   0.0390
+MATH 101      2       0.2366          0.4752   0.0465
+MATH 101      3       0.2448          0.4857   0.0505  <- chosen
+MATH 101      4       0.2469          0.4963   0.0484
+MATH 101      5       0.2469          0.5068   0.0442
+plan: 6 h in total, E[stress next] 0.5068, EU 1.0075
 ```
 
 Day 4 (2026-12-10), lambda 0.4

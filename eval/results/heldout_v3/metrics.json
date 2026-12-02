@@ -71,43 +71,43 @@
     ],
     "scores": {
       "model": {
-        "brier": 0.858737801,
-        "log_loss": 2.0993104
+        "brier": 0.858006721,
+        "log_loss": 2.1010607
       },
       "marginal": {
         "brier": 0.893042138,
         "log_loss": 2.271861189
       },
       "coursework_only": {
-        "brier": 0.873162278,
-        "log_loss": 2.16033778
+        "brier": 0.870383985,
+        "log_loss": 2.156099222
       }
     },
     "model_minus": {
       "marginal": {
         "brier": {
-          "diff": -0.034304337,
-          "se": 0.000789364,
+          "diff": -0.035035417,
+          "se": 0.000774264,
           "beats": true,
           "clearly": true
         },
         "log_loss": {
-          "diff": -0.172550789,
-          "se": 0.003277893,
+          "diff": -0.170800489,
+          "se": 0.003238078,
           "beats": true,
           "clearly": true
         }
       },
       "coursework_only": {
         "brier": {
-          "diff": -0.014424477,
-          "se": 0.000578463,
+          "diff": -0.012377264,
+          "se": 0.000511008,
           "beats": true,
           "clearly": true
         },
         "log_loss": {
-          "diff": -0.06102738,
-          "se": 0.002032898,
+          "diff": -0.055038522,
+          "se": 0.001936796,
           "beats": true,
           "clearly": true
         }
@@ -130,9 +130,9 @@
       "base_rate_test": 0.518262586,
       "scores": {
         "model": {
-          "brier": 0.181664699,
-          "log_loss": 0.543262227,
-          "ece": 0.071452402
+          "brier": 0.182788639,
+          "log_loss": 0.545694911,
+          "ece": 0.072685858
         },
         "coursework_only": {
           "brier": 0.17507156,
@@ -148,28 +148,28 @@
       "model_minus": {
         "coursework_only": {
           "brier": {
-            "diff": 0.006593139,
-            "se": 0.002456193,
+            "diff": 0.007717079,
+            "se": 0.002512897,
             "beats": false,
             "clearly": false
           },
           "log_loss": {
-            "diff": 0.019836873,
-            "se": 0.007407054,
+            "diff": 0.022269557,
+            "se": 0.00748899,
             "beats": false,
             "clearly": false
           }
         },
         "marginal": {
           "brier": {
-            "diff": -0.068269445,
-            "se": 0.004674086,
+            "diff": -0.067145504,
+            "se": 0.004727871,
             "beats": true,
             "clearly": true
           },
           "log_loss": {
-            "diff": -0.149753239,
-            "se": 0.010505221,
+            "diff": -0.147320555,
+            "se": 0.010676289,
             "beats": true,
             "clearly": true
           }
@@ -186,50 +186,50 @@
           {
             "bin": "[0.1, 0.2)",
             "n": 115,
-            "mean_predicted": 0.172913921,
+            "mean_predicted": 0.143991828,
             "observed": 0.07826087
           },
           {
             "bin": "[0.2, 0.3)",
             "n": 79,
-            "mean_predicted": 0.23255814,
+            "mean_predicted": 0.205099423,
             "observed": 0.126582278
           },
           {
             "bin": "[0.3, 0.4)",
             "n": 171,
-            "mean_predicted": 0.376813541,
+            "mean_predicted": 0.363302503,
             "observed": 0.432748538
           },
           {
             "bin": "[0.4, 0.5)",
-            "n": 130,
-            "mean_predicted": 0.449314771,
-            "observed": 0.430769231
+            "n": 330,
+            "mean_predicted": 0.465594729,
+            "observed": 0.46969697
           },
           {
             "bin": "[0.5, 0.6)",
-            "n": 200,
-            "mean_predicted": 0.505390982,
-            "observed": 0.495
+            "n": 0,
+            "mean_predicted": null,
+            "observed": null
           },
           {
             "bin": "[0.6, 0.7)",
             "n": 84,
-            "mean_predicted": 0.63570939,
+            "mean_predicted": 0.626774848,
             "observed": 0.821428571
           },
           {
             "bin": "[0.7, 0.8)",
-            "n": 69,
-            "mean_predicted": 0.749222153,
-            "observed": 0.855072464
+            "n": 234,
+            "mean_predicted": 0.759448993,
+            "observed": 0.888888889
           },
           {
             "bin": "[0.8, 0.9)",
-            "n": 165,
-            "mean_predicted": 0.805054509,
-            "observed": 0.903030303
+            "n": 0,
+            "mean_predicted": null,
+            "observed": null
           },
           {
             "bin": "[0.9, 1.0]",
@@ -379,9 +379,9 @@
       "base_rate_test": 0.293188549,
       "scores": {
         "model": {
-          "brier": 0.157868655,
-          "log_loss": 0.48447518,
-          "ece": 0.087271098
+          "brier": 0.158657039,
+          "log_loss": 0.482598913,
+          "ece": 0.086831571
         },
         "coursework_only": {
           "brier": 0.148807219,
@@ -397,28 +397,28 @@
       "model_minus": {
         "coursework_only": {
           "brier": {
-            "diff": 0.009061436,
-            "se": 0.003300683,
+            "diff": 0.00984982,
+            "se": 0.003608407,
             "beats": false,
             "clearly": false
           },
           "log_loss": {
-            "diff": 0.027862526,
-            "se": 0.008009066,
+            "diff": 0.025986259,
+            "se": 0.008270169,
             "beats": false,
             "clearly": false
           }
         },
         "marginal": {
           "brier": {
-            "diff": -0.049502195,
-            "se": 0.004047537,
+            "diff": -0.048713811,
+            "se": 0.003704256,
             "beats": true,
             "clearly": true
           },
           "log_loss": {
-            "diff": -0.120843825,
-            "se": 0.009045637,
+            "diff": -0.122720092,
+            "se": 0.008655546,
             "beats": true,
             "clearly": true
           }
@@ -428,39 +428,39 @@
         "model": [
           {
             "bin": "[0.0, 0.1)",
-            "n": 64,
-            "mean_predicted": 0.082864561,
-            "observed": 0.015625
+            "n": 115,
+            "mean_predicted": 0.067253356,
+            "observed": 0.017391304
           },
           {
             "bin": "[0.1, 0.2)",
-            "n": 301,
-            "mean_predicted": 0.162907705,
-            "observed": 0.099667774
+            "n": 250,
+            "mean_predicted": 0.16080075,
+            "observed": 0.116
           },
           {
             "bin": "[0.2, 0.3)",
             "n": 330,
-            "mean_predicted": 0.255571974,
+            "mean_predicted": 0.250268224,
             "observed": 0.187878788
           },
           {
             "bin": "[0.3, 0.4)",
-            "n": 0,
-            "mean_predicted": null,
-            "observed": null
-          },
-          {
-            "bin": "[0.4, 0.5)",
             "n": 84,
-            "mean_predicted": 0.411583276,
+            "mean_predicted": 0.399014778,
             "observed": 0.619047619
           },
           {
+            "bin": "[0.4, 0.5)",
+            "n": 69,
+            "mean_predicted": 0.478662652,
+            "observed": 0.666666667
+          },
+          {
             "bin": "[0.5, 0.6)",
-            "n": 234,
-            "mean_predicted": 0.541447374,
-            "observed": 0.64957265
+            "n": 165,
+            "mean_predicted": 0.527378739,
+            "observed": 0.642424242
           },
           {
             "bin": "[0.6, 0.7)",
@@ -625,8 +625,8 @@
     ],
     "scores": {
       "model": {
-        "brier": 0.865133377,
-        "log_loss": 2.116598964
+        "brier": 0.864937701,
+        "log_loss": 2.118833275
       },
       "marginal": {
         "brier": 0.900300231,
@@ -640,28 +640,28 @@
     "model_minus": {
       "marginal": {
         "brier": {
-          "diff": -0.035166854,
-          "se": 0.003174763,
+          "diff": -0.03536253,
+          "se": 0.003483479,
           "beats": true,
           "clearly": true
         },
         "log_loss": {
-          "diff": -0.187651771,
-          "se": 0.014687815,
+          "diff": -0.18541746,
+          "se": 0.015082381,
           "beats": true,
           "clearly": true
         }
       },
       "coursework_only": {
         "brier": {
-          "diff": 0.016262827,
-          "se": 0.002869491,
+          "diff": 0.016067151,
+          "se": 0.003043102,
           "beats": false,
           "clearly": false
         },
         "log_loss": {
-          "diff": 0.064809518,
-          "se": 0.012467205,
+          "diff": 0.067043829,
+          "se": 0.013015615,
           "beats": false,
           "clearly": false
         }
