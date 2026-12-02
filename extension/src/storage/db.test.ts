@@ -10,7 +10,7 @@ describe("storage layer", () => {
     const db = await openDb(fresh());
     const s = stores(db);
     expect(Array.from(db.objectStoreNames).sort()).toEqual(Object.keys(s).sort());
-    expect(Object.keys(s)).toHaveLength(13);
+    expect(Object.keys(s)).toHaveLength(14);
 
     await s.course_cache.put({
       canvas_course_id: 1, course_code: "COSC 111", term: null, instructor: null, events: null, syllabus: null, announcements: null, modules: [], items: [],
@@ -57,6 +57,22 @@ describe("storage layer", () => {
     expect((await stores(v2).quiz_answer.get("q"))?.correct).toBe(false);
     expect(v2.transaction("quiz_answer").objectStore("quiz_answer").indexNames.contains("by_time")).toBe(true);
     v2.close();
+  });
+
+  it("issue 205: the plan_run store is an appended migration that keeps existing data", async () => {
+    const name = fresh();
+    // A database at the previous version, made before plan_run existed: it holds one planner block.
+    const before = MIGRATIONS.slice(1).map(() => () => {});
+    const old = await openDb(name, [(db) => void db.createObjectStore("own_block", { keyPath: "eventId" }), ...before.slice(0, -1)]);
+    expect(old.version).toBe(SCHEMA_VERSION - 1);
+    expect(old.objectStoreNames.contains("plan_run")).toBe(false);
+    old.transaction("own_block", "readwrite").objectStore("own_block").put({ eventId: "e1", course: "MATH 100", date: "2026-12-04", start: "s", end: "e", hoursAction: 1 });
+    await new Promise((r) => (old.transaction("own_block").oncomplete = r));
+    old.close();
+    const db = await openDb(name);
+    expect(db.objectStoreNames.contains("plan_run")).toBe(true);
+    expect((await stores(db).own_block.get("e1"))?.course).toBe("MATH 100");
+    db.close();
   });
 
   it("the late/missing migration is appended and keeps existing submissions", async () => {
