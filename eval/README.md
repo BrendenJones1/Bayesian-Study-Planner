@@ -102,28 +102,28 @@ MATH 221: exam in 10 days, K = 6, w = 50%, target 68%, coursework 75% on 35% gra
   grade evidence: days_left=gt7, coursework_pct=72-75, course_difficulty=med, mastery_1=med, mastery_2=med
 
 course    hours  P(final>=t)  E[stress next]       EU
-MATH 200      0       0.6840          0.5384  -2.0080
-MATH 200      1       0.6963          0.5384  -1.9958
-MATH 200      2       0.7122          0.5384  -1.9798  <- chosen
-MATH 200      3       0.7234          0.5384  -1.9687
-MATH 200      4       0.7261          0.5384  -1.9659
-MATH 200      5       0.7261          0.5384  -1.9659
-COSC 111      0       0.4419          0.5384  -2.2501
-COSC 111      1       0.4545          0.5384  -2.2376
-COSC 111      2       0.4715          0.5384  -2.2205  <- chosen
-COSC 111      3       0.4835          0.5384  -2.2086
-COSC 111      4       0.4864          0.5384  -2.2056
-COSC 111      5       0.4864          0.5384  -2.2056
-MATH 221      0       0.7601          0.5384  -1.9320
-MATH 221      1       0.7750          0.5384  -1.9171  <- chosen
-MATH 221      2       0.7830          0.5384  -1.9091
-MATH 221      3       0.7870          0.5384  -1.9050
-MATH 221      4       0.7884          0.5384  -1.9036
-MATH 221      5       0.7894          0.5384  -1.9026
-plan: 5 h in total, E[stress next] 0.5384, EU -0.7333
+MATH 200      0       0.6411          0.5384  -2.0509
+MATH 200      1       0.6739          0.5384  -2.0182
+MATH 200      2       0.6918          0.5384  -2.0002  <- chosen
+MATH 200      3       0.7044          0.5384  -1.9877
+MATH 200      4       0.7075          0.5384  -1.9846
+MATH 200      5       0.7075          0.5384  -1.9846
+COSC 111      0       0.4335          0.5384  -2.2586
+COSC 111      1       0.4659          0.5384  -2.2261
+COSC 111      2       0.4858          0.5384  -2.2062  <- chosen
+COSC 111      3       0.4997          0.5384  -2.1923
+COSC 111      4       0.5032          0.5384  -2.1889
+COSC 111      5       0.5032          0.5384  -2.1889
+MATH 221      0       0.7228          0.5384  -1.9692
+MATH 221      1       0.7568          0.5384  -1.9352  <- chosen
+MATH 221      2       0.7719          0.5384  -1.9201
+MATH 221      3       0.7780          0.5384  -1.9140
+MATH 221      4       0.7802          0.5384  -1.9119
+MATH 221      5       0.7817          0.5384  -1.9104
+plan: 5 h in total, E[stress next] 0.5384, EU -0.7576
 
-DP plan:     MATH 200 = 2 h, COSC 111 = 2 h, MATH 221 = 1 h  (EU -0.7333)
-Greedy plan: MATH 200 = 2 h, COSC 111 = 2 h, MATH 221 = 1 h  (EU -0.7333)
+DP plan:     MATH 200 = 2 h, COSC 111 = 2 h, MATH 221 = 1 h  (EU -0.7576)
+Greedy plan: MATH 200 = 2 h, COSC 111 = 2 h, MATH 221 = 1 h  (EU -0.7576)
 EU difference (DP - greedy): 0.0000
 
 DRY RUN: the Google Calendar API requests --live would send (nothing is sent):
@@ -164,20 +164,20 @@ the whole day, with stress taken at the day's total hours. A re-plan prints `PAT
 that moved and `DELETE .../events/<id>` for one no longer in the plan, addressed by the stored id. In a dry run the
 calendar id is `BSP_GOOGLE_CALENDAR_ID` when set, else `test-calendar`.
 
-Plans on the default day at the three presets, Grades first (lambda 1) / Balanced (5) / Well-being first (20):
-struggling 6 h / 1 h / 0 h (Balanced: MATH 100 = 0 h, CHEM 121 = 0 h, ECON 101 = 1 h); typical 5 h at all three
-(MATH 200 = 2 h, COSC 111 = 2 h, MATH 221 = 1 h); advanced 2 h / 2 h / 0 h (Balanced: MATH 101 = 1 h, ECON 101 = 1 h);
-rest-day scenario 0 h everywhere (both courses settled by bounds), which prints the freeBusy query and two deletes.
-Every number is in `eval/results/personas_v3.md`.
+Plans on the default day at the three presets, Grades first (lambda 1) / Balanced (5) / Well-being first (20), on the
+committed `course_relative` tables: struggling 6 h / 6 h / 0 h (Balanced: MATH 100 = 2 h, CHEM 121 = 2 h, ECON 101 = 2 h);
+typical 5 h at all three (MATH 200 = 2 h, COSC 111 = 2 h, MATH 221 = 1 h); advanced 2 h / 2 h / 0 h (Balanced:
+MATH 101 = 1 h, ECON 101 = 1 h); rest-day scenario 0 h everywhere (both courses settled by bounds), which prints the
+freeBusy query and two deletes. Every number is in `eval/results/personas_v3.md`.
 
 When the day's plan is all zeros, the report ends with one more line saying what produced the rest day: every course
 settled by bounds (with each reason), or expected utility choosing 0 h for a course the network was asked about.
 
 **Plainly:** with the current tables and the presets 1 / 5 / 20, the three lambda presets give the same plan for the
 typical persona and different plans for the struggling and advanced personas, who get fewer hours as lambda rises
-(struggling 6 / 1 / 0 h, advanced 2 / 2 / 0 h). The presets are large because StudentLife shows only a weak link between
+(struggling 6 / 6 / 0 h, advanced 2 / 2 / 0 h, on the committed `course_relative` tables). The presets are large because StudentLife shows only a weak link between
 deadline load and stress: E[stress next] moves by at most 0.0134 over 0 to 5 h, so a small lambda does not outweigh a grade
-gain for the three personas (the far-below student does rest from lambda 1; the figures are in `eval/results/sensitivity_v3.md`). Lambda changes the plan where an extra hour of study raises
+gain for the three personas (the far-below student rests from lambda 5; the figures are in `eval/results/sensitivity_v3.md`). Lambda changes the plan where an extra hour of study raises
 E[stress next] by more than it raises P(final >= t), scaled by lambda. And the rest-day scenario comes from the bounds
 (the targets are settled by arithmetic on the coursework scores, before any inference), not from the expected utility
 trading grades against stress.
@@ -185,19 +185,20 @@ trading grades against stress.
 What drives these plans, with the learned tables: the whole 0 -> 5 h gain in P(final >= t) is a few points per
 course, and E[stress next] rises little with hours (it is flat when tomorrow's load is already high), so the plan
 mostly follows where P stops rising (sooner for higher study so far: the advanced student's P is flat after 1 h)
-and which course an hour buys the most for. At Grades first the struggling student's MATH 100, furthest below its
-target, gains less from its first hours than the other two courses gain from their third, and gets 0 h while the other
-two courses get 3 h each.
+and which course an hour buys the most for. On the committed `course_relative` tables (issue #270) the struggling
+student's three courses get 2 h each at Grades first and Balanced; on the previous `within_assessment` tables its
+MATH 100, furthest below its target, got 0 h at Grades first while the other two courses got 3 h each
+(`eval/results/personas_v3.md` shows both).
 
 ## Video sequence: every action on a calendar
 
 Four commands, each the model's own plan for a named scenario (no flag sets or overrides a plan), show all six actions
 A = {0, 1, 2, 3, 4, 5} hours, a multi-course day with different hours per course, and a rest day. They were found by
-running the scenarios of `eval/results/personas_v3.md`, on the committed default tables, planned day 2026-12-07:
+running the scenarios of `eval/results/personas_v3.md`, on the committed `course_relative` tables, planned day 2026-12-07:
 
 ```sh
 python -m bsp_eval.demo --scenario days-left-struggling-le2 --out /tmp/bsp  # MATH 100 = 5 h, "(mandatory)", opaque
-python -m bsp_eval.demo --scenario multi-course-mixed --out /tmp/bsp    # MATH 101 = 1 h, MATH 200 = 3 h, CHEM 121 = 2 h
+python -m bsp_eval.demo --scenario multi-course-mixed --out /tmp/bsp    # MATH 101 = 1 h, MATH 200 = 2 h, CHEM 121 = 3 h
 python -m bsp_eval.demo --scenario days-left-typical-d3_7 --lambda grades --out /tmp/bsp  # MATH 200 = 4 h
 python -m bsp_eval.demo --scenario far-below-wellbeing --out /tmp/bsp   # rest day, chosen by expected utility
 ```
@@ -206,13 +207,13 @@ The 0 h of the last command is a plan of 0 h, so it writes no event and no `.ics
 already holds blocks shows as deletes). Add `--live` to any of them to write to the test calendar instead.
 
 The far-below student is a constructed scenario, not one of the personas: one course (MATH 100), target 70%, coursework
-at 50% (on 30% graded). It is run at each lambda preset: `far-below-grades` (1), `far-below-balanced` (5) and
-`far-below-wellbeing` (20) each give 0 h on the default tables, a rest day chosen by the EU table (the sweep in
-`eval/results/personas_v3.md` shows 5 h at lambda 0.1 and 2 h at 0.4, so lambda is what sends it to rest). The names
-encode the preset and `--lambda` overrides it. The rest day of the `rest-day` scenario comes from the bounds, while
-this one comes from the EU table: the report's last line says which. The 5 h day of the sequence is the struggling
-persona's first course alone with the exam two days away (`days-left-struggling-le2`), and the 4 h day is the typical
-persona's first course alone with the exam five days away, at Grades first.
+at 50% (on 30% graded). It is run at each lambda preset: on the committed `course_relative` tables
+`far-below-grades` (1) gives 5 h, and `far-below-balanced` (5) and `far-below-wellbeing` (20) give 0 h, a rest day
+chosen by the EU table (on the previous `within_assessment` tables it rests at all three presets). The names encode
+the preset and `--lambda` overrides it. The rest day of the `rest-day` scenario comes from the bounds, while this one
+comes from the EU table: the report's last line says which. The 5 h day of the sequence is the struggling persona's
+first course alone with the exam two days away (`days-left-struggling-le2`), and the 4 h day is the typical persona's
+first course alone with the exam five days away, at Grades first.
 
 # Seven-day simulation
 

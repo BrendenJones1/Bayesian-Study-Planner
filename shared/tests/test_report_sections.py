@@ -140,7 +140,7 @@ def test_no_file_describes_the_action_set_as_three_actions():
 LEARNED = {
     5: ("OULAD", "oulad_module_difficulty.csv", "#5 Module difficulty", "#5 Module difficulty given"),
     6: ("OULAD", "oulad_mastery.csv", "#6 Mastery", "#6 Mastery given"),
-    10: ("OULAD", "oulad_exam_standing.csv", "#10 Exam standing", "#10 Exam standing, as built"),
+    10: ("OULAD", "oulad_exam_standing_proxy.csv", "#10 Exam standing", "#10 Exam standing given"),
     16: ("StudentLife", "studentlife_stress_now_counts.csv", "#16 Stress now", "#16 Stress now given"),
     18: ("StudentLife", "studentlife_stress_next_counts.csv", "#18 Stress next", "#18 Stress next given"),
     11: ("UBC Grades", "ubc_linking_counts.csv", "#11 Exam % (the linking table)", "#11 Exam % given Exam standing, pooled"),
@@ -168,10 +168,10 @@ def test_learning_md_names_each_variable_of_interest_with_source_csv_row_unit_sm
 def test_learning_md_states_the_flagged_counts_and_the_held_out_result_plainly():
     text = read("learning.md")
     flagged = section(text, "Flagged items")
-    assert "18 of 27" in flagged and "225 of 305" in flagged
+    assert "225 of 305" in flagged and "no longer flagged" in flagged  # #10 counted on the exam proxies (#270)
     heldout = section(text, "Held-out evaluation")
-    assert "no clear difference from the coursework-only baseline" in heldout
-    assert "no clear difference from the coursework-only baseline" in (
+    assert "clearly worse than a coursework-only predictor learned on the real exams" in heldout
+    assert "clearly worse than a coursework-only predictor learned on the real exams" in (
         REPO / "eval/results/heldout_v3/README.md").read_text()
 
 
@@ -196,15 +196,15 @@ def test_limitations_md_states_each_evaluation_finding_and_the_live_run_status()
     text = read("limitations.md")
     findings = section(text, "Findings from the evaluation")
     for title in (
-        "Module difficulty does not change the plan under the shipped tables",
+        "Module difficulty changes the plan of every persona at Balanced, partly by construction",
         "The three λ presets change the plan for two of the three personas",
         "Expected utility now chooses rest days, and the rest-week scenario no longer shows the bounds deleting a block",
         "P(final ≥ t) is not monotone in hours for some evidence",
         "The learned stress table is not monotone in load",
-        "The simulation shows rest days from expected utility but not front-loading",
-        "Preparation adds no measurable gain over coursework on held-out data",
+        "The simulation shows rest days from expected utility but not front-loading or more rest for the advanced student",
+        "On real exams the published Exam standing table is less accurate than coursework alone",
         "W is a default, not validated",
-        "Exam standing has data for one exam-difficulty level and is tied across it",
+        "Exam standing is learned from exam proxies",
         "The linking table uses final-grade distributions",
     ):
         assert f"### {title}\n" in findings, title
@@ -291,7 +291,7 @@ def test_every_figure_with_a_source_marker_is_in_the_named_file(name):
         assert figure in tokens or figure.replace(",", "") in tokens, (name, figure, m.group(1))
 
 
-@pytest.mark.parametrize("variant, hard_marker", [("default", "0.6656"), ("course_relative", "0.8740")])
+@pytest.mark.parametrize("variant, hard_marker", [("within_assessment", "0.6656"), ("course_relative", "0.8757")])
 def test_difficulty_figures_in_limitations_are_the_source_values_in_the_right_sentence(variant, hard_marker):
     """A figure that occurs elsewhere in the source file (0.6862 for 0.6861) must not pass: take both values from the
     MATH 200 row of each scenario and require them in the sentence that says easy modules and hard modules."""

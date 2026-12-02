@@ -211,8 +211,8 @@ def test_numbers_that_need_the_raw_oulad_files_are_said_to_be_not_swept_with_the
 
 def test_learned_tables_that_the_committed_csvs_can_rebuild_are_rebuilt_in_memory(report, base):
     mastery = sweep(report, "MASTERY_RANK_SCOPE")
-    assert labels(mastery) == ['"assessment" (committed)', '"course_relative"']
-    assert mastery.rows[1][1] == {n: sv.plan_cell(p, sc.build_cpts(variant="course_relative"))
+    assert labels(mastery) == ['"course_relative" (committed)', '"within_assessment"']
+    assert mastery.rows[1][1] == {n: sv.plan_cell(p, sc.build_cpts(variant="within_assessment"))
                                   for n, p in sv.STUDENTS.items()}
     linking = sweep(report, "LINKING_MIN_STUDENTS")
     assert labels(linking) == ["100", "300 (committed)", "1000"]
@@ -421,15 +421,16 @@ def test_a_sweep_that_could_not_move_the_evidence_is_not_reported_as_a_plain_no(
     notes = " ".join(cuts.notes)
     assert f"The load evidence itself changed for {len(moved)} of {len(sv.STUDENTS)} students ({', '.join(moved)})" in notes
     assert cuts.vacuous in summary["LOAD_CUTS (how deadlines are counted)"]
-    # PREP_SPACING was a real null at the old presets; at Balanced = 5 (#269) it moves the struggling student's plan.
+    # PREP_SPACING: on the committed course_relative tables at 1 / 5 / 20 (#270 with #269) it is a real null again:
+    # the table changes and no plan does (on the within_assessment tables at Balanced = 5 it moved struggling).
     spacing = sweep(report, "PREP_SPACING")
-    assert sv.differing(spacing) == [("struggling", "1 / 1 / 1 (all 1.0)")] and not spacing.vacuous
+    assert not sv.differing(spacing) and not spacing.vacuous
     flat = sv.with_preparation(base, spacing=dict.fromkeys(constants.PREP_SPACING, 1.0))
     assert flat["tables"]["preparation"]["values"] != base["tables"]["preparation"]["values"]
-    assert "yes: struggling" in summary["PREP_SPACING"] and "could not move" not in summary["PREP_SPACING"]
-    # The headline names the two that could not move a plan, apart.
+    assert "real null" in summary["PREP_SPACING"] and "could not move" not in summary["PREP_SPACING"]
+    # The headline names the two that could not move a plan apart from the real null.
     first = sv.findings(report)[0]
-    assert f"LOAD_CUTS ({cuts.vacuous})" in first and "PREP_SPACING (real null" not in first
+    assert f"LOAD_CUTS ({cuts.vacuous})" in first and "PREP_SPACING (real null" in first
     assert f"LINKING_MIN_STUDENTS ({linking.vacuous})" in first
     assert len({sv.null_text(sw) for sw in (linking, cuts)}) == 2
 
@@ -442,14 +443,15 @@ def test_the_w_and_mastery_caveats_are_in_the_summary_rows_and_the_lambda_findin
     assert "persona-side load counting only" in w and "stay as learned at W = 3" in w and "issue #185" in w
     assert sv.differing(sweep(report, "LOAD_WINDOW_DAYS (W)"))  # a caveat is printed beside a result that changes
     mastery = summary["MASTERY_RANK_SCOPE"]
-    assert "also swaps the exam-standing table to the proxy CSV" in mastery
-    # The presets move struggling and advanced; the hours at the three presets are computed from the pipeline.
+    assert "also swaps the exam-standing table to the real exams" in mastery
+    # Measured on the committed course_relative tables at 1 / 5 / 20 (#270 with #269): the presets move struggling,
+    # advanced and far-below; the hours at the three presets are computed from the pipeline.
     totals = {n: [sc.plan_day(replace(p, lam=preset), base).result.dp.hours for preset in constants.LAMBDA_PRESETS]
               for n, p in sv.STUDENTS.items()}
     moved = [n for n, plans in totals.items() if len(set(plans)) > 1]
-    assert moved == ["struggling", "advanced"]  # far-below rests at all three presets (0 h), so it is not moved
+    assert moved == ["struggling", "advanced", "far-below"]
     line = next(f for f in sv.findings(report) if f.startswith("The three lambda presets"))
-    for n, want in (("struggling", "6 h / 1 h / 0 h"), ("advanced", "2 h / 2 h / 0 h")):
+    for n, want in (("struggling", "6 h / 6 h / 0 h"), ("advanced", "2 h / 2 h / 0 h"), ("far-below", "5 h / 0 h / 0 h")):
         hours = " / ".join(f"{sum(h)} h" for h in totals[n])
         assert hours == want
         assert f"{n} ({hours} at Grades first / Balanced / Well-being first)" in line

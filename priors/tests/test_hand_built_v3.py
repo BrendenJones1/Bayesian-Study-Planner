@@ -52,7 +52,7 @@ def test_criterion_1_constants_hold_every_assumed_number_each_with_a_sensitivity
         "MODULE_DIFFICULTY_POINTS": 5,
         "STUDY_SPACING_CUTS": {"low_max": 2, "med_max": 4},
         "LINKING_MIN_STUDENTS": 300,
-        "MASTERY_RANK_SCOPE": "assessment",
+        "MASTERY_RANK_SCOPE": "course_relative",
     }
     assert set(c.ASSUMED_CONSTANTS) == set(want) and len(c.ASSUMED_CONSTANTS) == len(want)
     for name, value in want.items():

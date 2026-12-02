@@ -113,23 +113,26 @@ LEARNING: dict[str, dict] = {
         "unit": "one non-withdrawn student's score on one scored non-exam assessment",
         "counted": "the rows of the train students of the 80/20 split by student",
         "columns": [
-            "`mastery` (child): the third of the score's rank within that assessment of that presentation.",
+            ("`mastery_course` (child): the third of the score's rank among all the non-exam assessment scores of "
+            "that presentation, so a hard assessment lowers it. (`mastery`, the rank within the assessment alone, is "
+            "the child of the `within_assessment` variant, the default before issue #270.)"),
             ("`study_so_far` (parent): the third, within the presentation, of the student's total VLE clicks "
             "dated strictly before the assessment date; a student with no clicks counts as zero."),
             "`module_difficulty` (parent): the assessment's label from the #5 CSV."],
     },
     "exam_standing": {
-        "csv": "oulad_exam_standing.csv",
-        "unit": "one non-withdrawn student's final-exam score (6 presentations have exam scores)",
+        "csv": "oulad_exam_standing_proxy.csv",
+        "unit": ("one non-withdrawn student's score on one scored non-exam assessment, treated as an exam (an exam "
+                 "proxy: only 6 presentations have real exam scores, all of Exam difficulty med)"),
         "counted": "the rows of the train students of the 80/20 split by student",
         "columns": [
-            "`exam_standing` (child): the decile, 1 to 10, of the exam score's rank within the presentation.",
-            ("`overall_mastery` (parent): the mean of the student's `mastery` levels over the non-exam "
-            "assessments dated before the exam that the student has a score for, rounded half up."),
+            ("`exam_standing` (child): the decile, 1 to 10, of the score's rank among all the non-exam assessment "
+            "scores of the presentation."),
+            ("`overall_mastery` (parent): the mean of the student's `mastery_course` levels over the non-exam "
+            "assessments dated before this one that the student has a score for, rounded half up."),
             ("`preparation` (parent): the third, within the presentation, of the student's VLE clicks in the "
-            "14 days before the exam date. A proxy: OULAD has no study hours."),
-            ("`exam_difficulty` (parent in the network, not counted): the mean of the `module_difficulty` levels "
-            "of those assessments, rounded half up.")],
+            "14 days before the assessment date. A proxy: OULAD has no study hours."),
+            "`exam_difficulty` (parent): the assessment's own `module_difficulty` label from the #5 CSV."],
     },
     "exam_pct": {
         "csv": "ubc_linking_counts.csv",
@@ -185,9 +188,11 @@ ASSUMED: dict[str, tuple[str, str, str]] = {
                              "which has no study hours."), "7, 28"),
     "MODULE_DIFFICULTY_POINTS": ("", ("A module is `easy` or `hard` when its class mean is more than this many "
                                      "points above or below the course mean, otherwise `med`."), "3 and 8 points"),
-    "MASTERY_RANK_SCOPE": ("", ("Which rank defines the Mastery column: `assessment` ranks a score within its own "
-                               "assessment; the alternative ranks it among all the presentation's assessment "
-                               "scores."), "the `course_relative` variant of `publish_v3`"),
+    "MASTERY_RANK_SCOPE": ("", ("Which rank defines the Mastery column, named as the `publish_v3` variant it "
+                               "selects: `course_relative` ranks a score among all the presentation's non-exam "
+                               "scores and counts #10 from every assessment as an exam proxy; `within_assessment` "
+                               "ranks it within its own assessment and counts #10 from the real exams."),
+                           "the `within_assessment` variant of `publish_v3`"),
     "LOAD_WINDOW_DAYS": ("W", ("Deadlines are counted in [day, day + W - 1] for Load now and Base load tomorrow. A "
                               "default; not yet validated on real data."), "1, 2, 3, 5, 7"),
     "LOAD_CUTS": ("", ("Load level from the unweighted count of deadlines in the window: at most `low_max` is low, "
@@ -280,13 +285,10 @@ def _combos(parent_states: dict[str, list]) -> list[tuple[int, ...]]:
 # --- Table printers ----------------------------------------------------------------------------------
 
 
-def dist_tables(t: dict, with_counts: bool, fix_last_parent: bool = False,
-                drop_last_parent: bool = False) -> list[str]:
+def dist_tables(t: dict, with_counts: bool, fix_last_parent: bool = False) -> list[str]:
     """Probabilities (and, for counted tables, the counts) of one table, one row per parent combination.
 
     `fix_last_parent` prints one table per state of the last parent (Days left for #7 and #17).
-    `drop_last_parent` prints the table once, for the first state of the last parent, and drops that parent
-    from the counts (#10: counted without Exam difficulty, so every level carries the same rows).
     """
     parents = list(t["parent_states"])
     pstates = t["parent_states"]
@@ -303,9 +305,6 @@ def dist_tables(t: dict, with_counts: bool, fix_last_parent: bool = False,
         groups = [(f"{_node(last)} = {s}" + (f" ({DAYS_TEXT[s]})" if s in DAYS_TEXT else ""), [i])
                   for i, s in enumerate(pstates[last])]
         shown = parents[:-1]
-    elif drop_last_parent:
-        groups = [("", [0])]
-        shown = parents[:-1]
     else:
         groups = [("", [])]
         shown = parents
@@ -319,26 +318,22 @@ def dist_tables(t: dict, with_counts: bool, fix_last_parent: bool = False,
         header = [*[_node(p) for p in shown], *[f"P({s})" for s in states]]
         blocks.append((f"**{title}**\n\n" if title else "") + md_table(header, rows))
     if with_counts:
-        cp = parents[:-1] if drop_last_parent else parents
         rows = []
-        for combo in itertools.product(*(range(len(pstates[p])) for p in cp)):
-            idx = (*combo, *([0] if drop_last_parent else []))
-            c = _get(t["counts"], idx)
-            rows.append([*[pstates[p][i] for p, i in zip(cp, combo)], *[count_str(x) for x in c],
+        for combo in itertools.product(*(range(len(pstates[p])) for p in parents)):
+            c = _get(t["counts"], combo)
+            rows.append([*[pstates[p][i] for p, i in zip(parents, combo)], *[count_str(x) for x in c],
                          count_str(sum(c))])
         blocks.append("**Counts N(x, u) before smoothing**, with N(u) the row total:\n\n"
-                      + md_table([*[_node(p) for p in cp], *[f"N({s})" for s in states], "N(u)"], rows))
+                      + md_table([*[_node(p) for p in parents], *[f"N({s})" for s in states], "N(u)"], rows))
     return blocks
 
 
-def learned_from_json(t: dict, drop_last_parent: bool = False) -> Learned:
+def learned_from_json(t: dict) -> Learned:
     """The counts of a published table as a `Learned`, so that `counts_report.measure` can measure it."""
     parents = {p: s for p, s in t["parent_states"].items()}
-    if drop_last_parent:
-        parents.popitem()
     counts = {}
     for combo in _combos(parents):
-        row = _get(t["counts"], (*combo, *([0] if drop_last_parent else [])))
+        row = _get(t["counts"], combo)
         counts[tuple(parents[p][i] for p, i in zip(parents, combo))] = Counter(dict(zip(t["states"], row)))
     return Learned(parents, t["states"], counts)
 
@@ -421,26 +416,21 @@ def counted_section(key: str, t: dict, cpts: dict, courses: int) -> str:
                     "(n + 1) / (N/10 + 11).")]
     if key in OBSERVED:
         out += ["", "**Observed or not.** " + OBSERVED[key]]
-    drop = key == "exam_standing"
-    if drop and any(row[0] != row[i] for grid in t["counts"] for row in grid for i in (1, 2)):
-        raise ValueError("exam_standing counts differ across Exam difficulty; the appendix text assumes they are tied")
-    r = measure(f"{_node(key)}", info["csv"], learned_from_json(t, drop_last_parent=drop))
+    if key == "exam_standing" and all(row[0] == row[i] for grid in t["counts"] for row in grid for i in (1, 2)):
+        raise ValueError("exam_standing counts are tied across Exam difficulty; the appendix text assumes the "
+                         "course_relative tables, counted on all 27 parent combinations")
+    r = measure(f"{_node(key)}", info["csv"], learned_from_json(t))
     out += ["", "**Data points per free parameter** (`bsp_priors.counts_report.measure`, the figures of "
                 "`docs/v3-data-counts.md`): " + data_points_line(r)]
     if key == "exam_standing":
-        rows = r.rows
-        out += ["", ("**Why 9 counted rows, not 27.** The network gives this node three parents (Overall mastery, "
-                    "Preparation, Exam difficulty), a table of 27 rows. All six real OULAD exams have Exam "
-                    "difficulty = med, so only the 9 rows with Exam difficulty = med can be counted; the other 18 "
-                    "have no data. Counted as built, on Overall mastery and Preparation only, the table has 9 x 9 "
-                    f"= 81 free parameters. Counted as a full 27-row table it would have 27 x 9 = 243, or "
-                    f"{rows / 243:,.1f} data points per free parameter, with 18 of 27 rows empty, which is "
-                    "flagged in `docs/v3-data-counts.md`. The 9 counted rows are printed once below. **The same "
-                    "rows apply to every Exam difficulty level** (easy, med and hard): the published table "
-                    "repeats them, and Exam difficulty therefore does not change this node's distribution.")]
-    out += ["", "**Table.** Each row is one parent combination u; the probabilities in a row sum to 1."
-            + (" Parents: Overall mastery and Preparation." if key == "exam_standing" else ""), ""]
-    out += [b + "\n" for b in dist_tables(t, True, drop_last_parent=drop)]
+        out += ["", ("**Why an exam proxy.** Only six OULAD presentations have exam scores, and all six have Exam "
+                    "difficulty = med, so real exams would fill only 9 of the 27 parent combinations. Every scored "
+                    "non-exam assessment is therefore counted as if it were an exam, with its own module difficulty "
+                    "as Exam difficulty, which fills all 27 rows, so Exam difficulty changes this node's "
+                    "distribution (the edge #8 -> #10 is active). The limitation: exam behaviour is approximated "
+                    "by assessment behaviour. Brenden chose these tables on issue #218 (Q1 and Q2, Dec 2).")]
+    out += ["", "**Table.** Each row is one parent combination u; the probabilities in a row sum to 1.", ""]
+    out += [b + "\n" for b in dist_tables(t, True)]
     if key == "exam_pct":
         low = min(x for row in t["values"] for x in row)
         per = [measure("", "", learned_from_json({**t, **v})) for v in t["by_course"].values()]

@@ -509,7 +509,8 @@ def test_readme_states_which_personas_the_three_lambda_presets_change_and_it_is_
                  for lam in ("grades", "balanced", "wellbeing")]
         totals[name] = [sum(p.values()) for p in plans]
         assert (plans[0] == plans[1] == plans[2]) == (name == "typical"), name
-    assert totals == {"struggling": [6, 1, 0], "typical": [5, 5, 5], "advanced": [2, 2, 0]}
+    # measured on the committed course_relative tables (#270); on the within_assessment tables struggling was 6 / 1 / 0
+    assert totals == {"struggling": [6, 6, 0], "typical": [5, 5, 5], "advanced": [2, 2, 0]}
     day = pipeline.decide(SCENARIOS["rest-day"], CPTS, pipeline.DEFAULT_DATE, 6, "balanced", "manual")
     assert all(b is not None for b in day.bounds) and set(day.plan.values()) == {0}  # bounds, not the EU
     text = " ".join((ROOT / "eval" / "README.md").read_text().split())

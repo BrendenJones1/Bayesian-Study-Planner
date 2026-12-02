@@ -14,7 +14,7 @@ FILES = {"info": "studentInfo", "courses": "courses", "assessments": "assessment
          "student_assessment": "studentAssessment", "student_vle": "studentVle"}
 V3 = Path(v.__file__).resolve().parents[1] / "tables" / "v3"
 RANKS = {"oulad_mastery": ["mastery", "mastery_course", "study_so_far"],
-         "oulad_exam_standing": ["exam_standing", "overall_mastery", "preparation"],
+         "oulad_exam_standing": ["exam_standing", "overall_mastery", "preparation", "overall_mastery_course"],
          "oulad_exam_standing_proxy": ["exam_standing", "overall_mastery", "preparation"]}
 
 
@@ -110,9 +110,9 @@ def test_cli_writes_the_csvs_with_the_design_columns(tmp_path: Path, capsys):
         "oulad_mastery": ["code_module", "code_presentation", "id_assessment", "split", "study_so_far",
                           "module_difficulty", "mastery", "mastery_course"],
         "oulad_exam_standing": ["code_module", "code_presentation", "id_assessment", "split", "overall_mastery",
-                                "preparation", "exam_difficulty", "exam_standing"],
+                                "preparation", "exam_difficulty", "exam_standing", "overall_mastery_course"],
     }
-    design["oulad_exam_standing_proxy"] = design["oulad_exam_standing"]
+    design["oulad_exam_standing_proxy"] = design["oulad_exam_standing"][:-1]
     for name, columns in design.items():
         df = pd.read_csv(out / f"{name}.csv")
         assert list(df.columns) == columns and len(df) > 0, name
@@ -201,6 +201,52 @@ def poisoned(d, t):
     return d
 
 
+def shifted(d, t, by=30.0):
+    """Every score of every assessment dated on or after day t raised by `by` points (issue #270 review).
+
+    Unlike `poisoned`, which permutes scores within an assessment and so keeps every rank in the presentation's
+    pool, a shift moves later scores up against earlier ones: a parent ranked against the whole presentation's
+    pool, later scores included, changes.
+    """
+    d = {k: f.copy() for k, f in d.items()}
+    sa = d["student_assessment"]
+    dates = v.with_dates(d["assessments"], d["courses"])
+    later = sa.id_assessment.isin(dates[dates.date >= t].id_assessment)
+    sa.loc[later, "score"] = sa.loc[later, "score"] + by
+    return d
+
+
+# Student-level parents built from ranks or clicks (5b); the class-level difficulty labels are class means, tested
+# with the permutation poison above (see docs/design-v3.md, #5 and #10).
+STUDENT_PARENTS = {"oulad_mastery": ["study_so_far"], "oulad_exam_standing": ["overall_mastery", "preparation",
+                                                                              "overall_mastery_course"],
+                   "oulad_exam_standing_proxy": ["overall_mastery", "preparation"]}
+
+
+def test_issue_270_no_leakage_a_shift_of_later_scores_changes_no_student_level_parent():
+    """Scores dated on or after day t moved up by 30 points: no student-level parent of a row dated on or before t
+    may change, including the row's own score (the parent ranks only scores dated strictly before the row)."""
+    key = ["id_assessment", "id_student"]
+
+    def build(d):
+        tables = v.build_tables(**d)
+        return {name: tables[name].sort_values(key).reset_index(drop=True) for name in STUDENT_PARENTS}
+
+    base = build(make())
+    for t in (30, 40, 100):
+        after = build(shifted(make(), t))
+        for name, parents in STUDENT_PARENTS.items():
+            b, a = base[name], after[name]
+            assert b[key].equals(a[key])
+            upto = b.date <= t
+            if not upto.any():
+                continue
+            assert b[upto][parents].equals(a[upto][parents]), (name, t)
+    # the shift had an effect: later rows' mastery_course (an outcome, allowed to use the whole pool) moved
+    after = build(shifted(make(), 40))
+    assert not base["oulad_mastery"].mastery_course.equals(after["oulad_mastery"].mastery_course)
+
+
 def test_no_leakage_event_on_or_after_the_assessment_changes_no_parent_column():
     key = ["id_assessment", "id_student"]
 
@@ -214,6 +260,8 @@ def test_no_leakage_event_on_or_after_the_assessment_changes_no_parent_column():
     for t, names in ((40, ["oulad_mastery", "oulad_exam_standing_proxy"]), (100, list(RANKS))):
         for name in names:
             b, a, parents = base[name], after[t][name], v.PARENTS[name]
+            if name == "oulad_exam_standing":  # the held-out evidence column (#270) obeys 5b like a parent
+                parents = [*parents, "overall_mastery_course"]
             assert b[key].equals(a[key])
             upto = b.date <= t
             assert upto.any() and b[upto][parents].equals(a[upto][parents]), (name, t)
@@ -306,7 +354,7 @@ def test_question_mark_is_read_as_missing_and_a_missing_exam_date_is_the_last_da
     assert set(tables["oulad_exam_standing"].preparation) == {"low", "med", "high"}
 
 
-def test_pending_question_mastery_course_and_exam_standing_proxy_not_used_by_the_default_tables(tmp_path: Path):
+def test_mastery_course_and_exam_standing_proxy_rank_against_the_whole_presentation(tmp_path: Path):
     tables = v.build_tables(**scale_frames())
     m, proxy, exam = tables["oulad_mastery"], tables["oulad_exam_standing_proxy"], tables["oulad_exam_standing"]
     thirds = {1: "low", 2: "low", 3: "med", 4: "med", 5: "high", 6: "high"}
@@ -318,10 +366,13 @@ def test_pending_question_mastery_course_and_exam_standing_proxy_not_used_by_the
     assert set(proxy.id_assessment) == {2} and len(proxy) == 6
     assert set(proxy.exam_difficulty) == {"easy"}  # its own module difficulty: 50 points above the TMA mean
     assert col(proxy, "exam_standing", 2) == {1: 6, 2: 7, 3: 8, 4: 8, 5: 9, 6: 10}  # decile among all 12 scores
-    assert col(proxy, "overall_mastery", 2) == col(m, "mastery_course", 1)  # earlier levels, with mastery_course
+    # earlier levels ranked among the scores dated before the row only (5b, #270): on day 20 that is the first TMA alone
+    assert col(proxy, "overall_mastery", 2) == thirds != col(m, "mastery_course", 1)
     assert col(proxy, "preparation", 2) == thirds  # clicks on day 15, in the 14 days before day 20
-    # the default table #10 uses neither: overall mastery from `mastery`, standing within the exam
-    assert col(exam, "overall_mastery", 3) == thirds  # with mastery_course, student 1 would be med
+    # the real exams (within_assessment variant): overall mastery from `mastery`, standing within the exam;
+    # overall_mastery_course is the same mean over the `mastery_course` levels (issue #270, held-out evidence)
+    assert col(exam, "overall_mastery", 3) == thirds
+    assert col(exam, "overall_mastery_course", 3) == {1: "med", 2: "med", 3: "med", 4: "med", 5: "high", 6: "high"}  # low+med, ..., med+high half up
     assert col(exam, "exam_standing", 3) == {1: 1, 2: 3, 3: 5, 4: 6, 5: 8, 6: 10}
     assert set(exam.exam_difficulty) == {"med"}  # hard and easy average to med
     v.write_all(write_raw(scale_frames(), tmp_path / "raw"), tmp_path)

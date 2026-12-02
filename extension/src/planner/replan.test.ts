@@ -54,18 +54,19 @@ describe("issue 205: re-plan today on demand and tomorrow nightly", () => {
     expect(run).toMatchObject({ day: "tomorrow", date: "2026-12-04", source: "free/busy", H: 6 });
     for (const c of run.courses) expect(c.rows!.map((r) => r.hours)).toEqual([0, 1, 2, 3, 4, 5]);
     expect(run.total).toBeLessThanOrEqual(run.H);
-    expect(run.courses.map((c) => [c.code, c.hours])).toEqual([["STAT 230", 1], ["MATH 100", 1]]);
+    // Balanced on the committed course_relative tables (#270): 3 h each.
+    expect(run.courses.map((c) => [c.code, c.hours])).toEqual([["STAT 230", 3], ["MATH 100", 3]]);
     // Blocks go into tomorrow's free time after the busy 08:00-10:00, course codes and hours only in the titles.
     const posts = w.calls.filter((c) => c.method === "POST" && c.url === `${GOOGLE}/calendars/primary/events`);
     expect(posts.map((c) => c.body)).toMatchObject([
-      { summary: "STAT 230: 1 h review", transparency: "transparent" },
-      { summary: "MATH 100: 1 h review", transparency: "transparent" },
+      { summary: "STAT 230: 3 h study", transparency: "transparent" },
+      { summary: "MATH 100: 3 h study", transparency: "transparent" },
     ]);
     const times = posts.map((c) => {
       const b = c.body as { start: { dateTime: string }; end: { dateTime: string } };
       return [Date.parse(b.start.dateTime), Date.parse(b.end.dateTime)];
     });
-    expect(times).toEqual([[local(4, 10), local(4, 11)], [local(4, 11), local(4, 12)]]);
+    expect(times).toEqual([[local(4, 10), local(4, 13)], [local(4, 13), local(4, 16)]]);
     expect(await ids(db)).toEqual(planned(w));
     expect(run.written).toEqual({ created: 2, updated: 0, removed: 0 });
     privacy(w.calls);
@@ -100,7 +101,7 @@ describe("issue 205: re-plan today on demand and tomorrow nightly", () => {
     const db = await fresh();
     const w = new World([MATH(), STAT()]);
     w.busy = [range(4, 8, 10)];
-    await tomorrow(db, w); // STAT 10-11 (bsp-1), MATH 11-12 (bsp-2)
+    await tomorrow(db, w); // STAT 10-13 (bsp-1), MATH 13-16 (bsp-2)
     expect(w.calendarWrites()).toEqual(["POST new", "POST new"]);
 
     w.calls = [];
@@ -114,9 +115,9 @@ describe("issue 205: re-plan today on demand and tomorrow nightly", () => {
     w.busy = [];
     w.calls = [];
     const run = await tomorrow(db, w);
-    expect(run.courses.map((c) => [c.code, c.hours])).toEqual([["COSC 121", 1], ["MATH 100", 1]]);
+    expect(run.courses.map((c) => [c.code, c.hours])).toEqual([["COSC 121", 3], ["MATH 100", 3]]); // #270 tables
     expect(w.calendarWrites().sort()).toEqual(["DELETE bsp-1", "PATCH bsp-2", "POST new"]);
-    expect(w.events.get("bsp-2")).toMatchObject({ summary: "MATH 100: 1 h review" });
+    expect(w.events.get("bsp-2")).toMatchObject({ summary: "MATH 100: 3 h study" });
     expect(run.written).toEqual({ created: 1, updated: 1, removed: 1 });
     expect(await ids(db)).toEqual(planned(w));
     privacy(w.calls);

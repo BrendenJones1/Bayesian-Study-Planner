@@ -7,7 +7,7 @@ tables are counted from the train rows with Laplace smoothing by a later step (i
   oulad_module_difficulty.csv    #5  P(module difficulty | course difficulty), one row per class
   oulad_mastery.csv              #6  P(mastery | study so far, module difficulty)
   oulad_exam_standing.csv        #10 P(exam standing | overall mastery, preparation, exam difficulty)
-  oulad_exam_standing_proxy.csv  #10 variant for a pending question: every assessment as an exam proxy
+  oulad_exam_standing_proxy.csv  #10 as published (issue #270): every assessment as an exam proxy
 
 Research basis: thirds and deciles are mid-rank percentile ranks within one class, the quantity that
 transfers between schools through equipercentile linking (Kolen & Brennan, Test Equating, Scaling,
@@ -36,13 +36,15 @@ from bsp_priors.constants_v3 import (
 )
 from bsp_priors.ingest_oulad import PRES, bucket, label, split_students
 
-# The only columns written, in order: identifiers, split, parents, child.
+# The only columns written, in order: identifiers, split, parents, child. The real-exam CSV also carries
+# `overall_mastery_course`, Overall mastery from the `mastery_course` levels: never counted into a table, it is
+# the evidence the course_relative tables see on a real exam, for the held-out evaluation (issue #270).
 COLUMNS = {
     "oulad_module_difficulty": [*PRES, "id_assessment", "assessment_type", "course_difficulty", "module_difficulty"],
     "oulad_mastery": [*PRES, "id_assessment", "split", "study_so_far", "module_difficulty", "mastery",
                       "mastery_course"],
     "oulad_exam_standing": [*PRES, "id_assessment", "split", "overall_mastery", "preparation", "exam_difficulty",
-                            "exam_standing"],
+                            "exam_standing", "overall_mastery_course"],
     "oulad_exam_standing_proxy": [*PRES, "id_assessment", "split", "overall_mastery", "preparation", "exam_difficulty",
                                   "exam_standing"],
 }
@@ -55,7 +57,7 @@ PARENTS = {
 STATES = {
     "course_difficulty": DIFFICULTY3, "module_difficulty": DIFFICULTY3, "exam_difficulty": DIFFICULTY3,
     "study_so_far": LEVELS3, "preparation": LEVELS3, "overall_mastery": LEVELS3,
-    "mastery": LEVELS3, "mastery_course": LEVELS3, "exam_standing": DECILES,
+    "mastery": LEVELS3, "mastery_course": LEVELS3, "overall_mastery_course": LEVELS3, "exam_standing": DECILES,
 }
 
 
@@ -142,6 +144,31 @@ def earlier_mean_level(targets: pd.DataFrame, earlier: pd.DataFrame, column: str
     return label(half_up_mean(levels.sum(), levels.count()) + 1, LEVELS3).reindex(targets.index)
 
 
+def earlier_course_level(targets: pd.DataFrame, work: pd.DataFrame) -> pd.Series:
+    """Overall mastery from presentation-wide ranks known at each target's date (issue #270, invariant 5b).
+
+    For a target row dated d, every score of the student's earlier non-exam assessments (dated strictly before d)
+    is ranked into thirds among the presentation's non-exam scores dated strictly before d only, and the levels
+    are averaged and rounded half up. No score dated on or after d, the target's own score included, can move the
+    parent. This is the rank the extension sees: its course pool is the items dated before now. (`mastery_course`,
+    the #6 child, ranks against the whole presentation's pool: it is an outcome, which 5b allows.)
+
+    Returns level names aligned to `targets`; missing where the student has no earlier scored assessment.
+    """
+    out = pd.Series(index=targets.index, dtype=object)
+    key = [*PRES, "date"]
+    for (m, p, d), rows in targets.groupby(key).groups.items():
+        pool = work[(work.code_module == m) & (work.code_presentation == p) & (work.date < d)]
+        if pool.empty:
+            continue
+        levels = (bucket(pool.score, 3) - 1).groupby(pool.id_student)
+        total, n = levels.sum(), levels.count()
+        students = targets.loc[rows, "id_student"]
+        mean = half_up_mean(total, n).reindex(students.values)
+        out.loc[rows] = label(mean + 1, LEVELS3).values
+    return out
+
+
 def exam_difficulty(scores: pd.DataFrame, module: str, presentation: str, date: float) -> str | None:
     """Exam difficulty (#8 on OULAD) of an exam on `date`: the half-up mean level of the module difficulties
     of the presentation's scored non-exam assessments dated strictly before it. A property of the class.
@@ -183,13 +210,14 @@ def build_tables(info: pd.DataFrame, courses: pd.DataFrame, assessments: pd.Data
     exams = scores[scores.assessment_type == "Exam"].merge(activity, on=at_date)
     exams["exam_standing"] = exams.groupby(PRES).score.transform(bucket, 10)
     exams["overall_mastery"] = earlier_mean_level(exams, work, "mastery")
+    exams["overall_mastery_course"] = earlier_course_level(exams, work)
     by_exam = exams.drop_duplicates("id_assessment").set_index("id_assessment")
     exams["exam_difficulty"] = exams.id_assessment.map(
         {a: exam_difficulty(scores, e.code_module, e.code_presentation, e.date) for a, e in by_exam.iterrows()})
 
     proxy = work.assign(
         exam_standing=work.groupby(PRES).score.transform(bucket, 10),
-        overall_mastery=earlier_mean_level(work, work, "mastery_course"),
+        overall_mastery=earlier_course_level(work, work),
         exam_difficulty=work.module_difficulty,
     )
     return {

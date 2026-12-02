@@ -216,11 +216,13 @@ def test_readme_says_plainly_when_the_model_does_not_beat_the_baseline():
 
 def test_no_verdict_line_for_a_difference_within_2_se_says_beats_or_better():
     m = json.loads((RESULTS / "metrics.json").read_text())
-    quiet = [ln for ln in h.verdict(m) if "coursework-only" in ln]
-    assert len(quiet) == 3  # #10 and the two end-to-end outcomes: all inside 2 se in the committed results
-    for ln in quiet:
-        assert "no clear difference from the coursework-only baseline (within 2 se)" in ln
-        assert "beats" not in ln and "better" not in ln and "se " in ln
+    lines = [ln for ln in h.verdict(m) if "coursework-only" in ln]
+    # the committed results (issue #270): every coursework-only comparison is beyond 2 se, better on the exam-proxy
+    # rows the table is counted from, worse on the real exams (#10 and both end-to-end outcomes)
+    assert len(lines) == 4
+    assert lines[0].startswith("- exam_standing (#10)") and "clearly better than the coursework-only" in lines[0]
+    for ln in lines[1:]:
+        assert "clearly worse than the coursework-only baseline (beyond 2 se)" in ln and "beats" not in ln
     # any difference inside 2 se, whatever its sign, is never described as a win or a loss
     for diff in (-0.0019, 0.0, 0.0019):
         fake = json.loads(json.dumps(m))
@@ -241,10 +243,10 @@ def test_readme_compares_ece_across_predictors_and_describes_the_calibration_bin
             assert f"{word} {base}'s ({s[base]['ece']:.4f})" in text
         populated = [c for c in r["calibration"]["model"] if c["n"]]
         assert all(f"(n = {c['n']}," in text for c in populated)  # every populated bin is described, with its n
-    # the committed numbers: the model's ECE is above coursework_only's at both outcomes, above the marginal's at one
+    # the committed numbers (issue #270): the model's ECE is above coursework_only's and the marginal's at both outcomes
     assert all(r["scores"]["model"]["ece"] > r["scores"]["coursework_only"]["ece"] for r in m["end_to_end"].values())
-    assert "higher than marginal's" in " ".join(h.calibration_text(m["end_to_end"]["top_three_deciles"]))
-    assert "lower than marginal's" in " ".join(h.calibration_text(m["end_to_end"]["top_half"]))
+    for t in ("top_three_deciles", "top_half"):
+        assert "higher than marginal's" in " ".join(h.calibration_text(m["end_to_end"][t]))
     committed = (RESULTS / "README.md").read_text()
     assert "\n\n".join(h.calibration_text(m["end_to_end"]["top_half"])) in committed
 
@@ -280,11 +282,60 @@ def test_readme_top_states_the_brier_definition_and_range_log_base_and_class_ran
 
 def test_readme_summary_sentence_on_what_preparation_adds_over_earlier_coursework():
     m = json.loads((RESULTS / "metrics.json").read_text())
-    sentence = ("On 1,013 held-out exam rows, adding Preparation (a click-activity proxy) to earlier coursework gives no "
-                "measurable gain in Brier score or log-loss.")
+    sentence = ("On 1,013 held-out real exam rows, the published Exam standing table (learned on every assessment as an "
+                "exam proxy, with Preparation, a click-activity proxy, and Exam difficulty) is clearly worse than a "
+                "coursework-only predictor learned on the real exams, in every Brier and log-loss comparison")
     assert sentence in h.preparation_sentence(m)
     assert sentence in (RESULTS / "README.md").read_text().split("**Verdict")[0]  # in the summary, above the verdict
     # the claim is conditional on the numbers: one clear gain anywhere and it is not written
     better = json.loads(json.dumps(m))
-    better["exam_standing"]["model_minus"]["coursework_only"]["brier"].update(diff=-0.05, se=0.001)
-    assert "no measurable gain" not in h.preparation_sentence(better)
+    better["exam_standing_real_exams"]["model_minus"]["coursework_only"]["brier"].update(diff=-0.05, se=0.001)
+    assert "clearly worse" not in h.preparation_sentence(better)
+    # the previous default's wording, for a metrics file without the real-exam line
+    old = {k: v for k, v in m.items() if k != "exam_standing_real_exams"}
+    for r in (old["exam_standing"], *old["end_to_end"].values()):
+        for x in ("brier", "log_loss"):
+            r["model_minus"]["coursework_only"][x].update(diff=0.0, se=1.0)
+    assert "gives no measurable gain in Brier score or log-loss" in h.preparation_sentence(old)
+
+
+# --- issue #270: the course-relative tables -------------------------------------------------------------
+
+
+def test_issue_270_held_out_scores_the_published_course_relative_tables_and_the_previous_default_for_comparison():
+    m = json.loads((RESULTS / "metrics.json").read_text())
+    assert m["variant"] == "course_relative" and m["previous_default"]["variant"] == "within_assessment"
+    tables = h.read_tables(TABLES)
+    # #6 is scored on mastery_course; #10 on the proxy CSV's test rows, and on the real exams with overall_mastery_course
+    f = h.variant_frames(tables)
+    assert (f["mastery"]["mastery"] == tables["oulad_mastery"]["mastery_course"]).all()
+    assert (f["exams"]["overall_mastery"] == tables["oulad_exam_standing"]["overall_mastery_course"]).all()
+    proxy_test = int((tables["oulad_exam_standing_proxy"]["split"] == "test").sum())
+    exam_test = int((tables["oulad_exam_standing"]["split"] == "test").sum())
+    assert m["exam_standing"]["n_test"] == proxy_test and m["exam_standing"]["model_parents"] == h.EXAM_PARENTS[
+        "course_relative"]
+    assert m["exam_standing_real_exams"]["n_test"] == exam_test == m["end_to_end"]["top_half"]["n_test"]
+    assert m["exam_standing_real_exams"]["n_train_model"] == int((tables["oulad_exam_standing_proxy"]["split"]
+                                                                  == "train").sum())
+    # the before/after table in the README quotes both
+    readme = (RESULTS / "README.md").read_text()
+    assert "## Before and after issue #270" in readme
+    b = m["previous_default"]
+    assert f"{b['exam_standing']['brier']:.4f} | {m['exam_standing_real_exams']['scores']['model']['brier']:.4f}" in readme
+    assert b == h._rounded(h.model_scores(h.evaluate(tables, "within_assessment")))
+
+
+def test_issue_270_the_real_exam_model_is_counted_on_the_proxy_train_rows_and_the_baselines_on_the_real_exams():
+    exams, proxy = synthetic_exams(600, seed=2), synthetic_exams(900, seed=5)
+    parents = ["overall_mastery", "preparation"]
+    r = h.evaluate_multiclass(exams, "exam_standing", parents, {"marginal": []}, model_train=proxy)
+    tr_p, _ = h.split_rows(proxy)
+    tr_e, te_e = h.split_rows(exams)
+    y = te_e["exam_standing"].map(h.DECILES.index).to_numpy()
+    model = h.row_losses(h.predict(tr_p, te_e, "exam_standing", h.DECILES, parents), y)
+    base = h.row_losses(h.predict(tr_e, te_e, "exam_standing", h.DECILES, []), y)
+    assert r["scores"]["model"]["brier"] == pytest.approx(model[0].mean())
+    assert r["scores"]["marginal"]["brier"] == pytest.approx(base[0].mean())
+    assert r["n_train_model"] == len(tr_p) and r["n_train"] == len(tr_e)
+    e2e = h.evaluate_end_to_end(exams, 5, proxy, parents)
+    assert e2e["n_train_model"] == len(tr_p) and e2e["model_parents"] == parents

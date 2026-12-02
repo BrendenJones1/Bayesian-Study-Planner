@@ -10,18 +10,18 @@ Every number below is computed from the per-instance rows further down.
 
 | Group | Instances | Greedy optimal | Optimality rate | Average loss, all instances | Average loss, where greedy loses | Worst loss |
 | --- | --- | --- | --- | --- | --- | --- |
-| A: Simulated runs (night and on-demand), 4 weeks x 3 seeds | 143 | 124 | 86.7% | 0.00085509 | 0.00643565 | 0.01526794 |
+| A: Simulated runs (night and on-demand), 4 weeks x 3 seeds | 145 | 143 | 98.6% | 0.00008661 | 0.00627941 | 0.01091258 |
 | B: Named scenarios | 46 | 46 | 100.0% | 0.00000000 | 0.00000000 | 0.00000000 |
 | C: Synthetic random instances (stress test of the solver, not model behaviour) | 2000 | 1519 | 75.9% | 0.07530249 | 0.31310805 | 1.15626574 |
 
-- **Model-based sources (A and B).** Greedy found the DP's optimum on 124 of 143 simulated runs (A) and on 46 of 46 named scenarios (B). Where it lost, the largest loss was 0.01526794 EU (advanced seed 2 day 6 night); that is -1.17% of the DP plan's EU. These are the rates as found; nothing was tuned to move them.
+- **Model-based sources (A and B).** Greedy found the DP's optimum on 143 of 145 simulated runs (A) and on 46 of 46 named scenarios (B). Where it lost, the largest loss was 0.01091258 EU (advanced seed 0 day 7 on-demand); that is -1.00% of the DP plan's EU. These are the rates as found; nothing was tuned to move them.
 - **Synthetic stress test (C).** The failure rate here depends on how the random instances were built (a third of them have threshold rows, a third arbitrary rows), so it is not a rate for students. What it shows is where greedy is exact and where it is not: see the table by kind of p row.
 
 ## Why greedy can fail here
 
 Greedy is exact when each course's return per hour diminishes (Fox 1966). The reward here is P(final >= t), the chance of crossing a threshold, and that need not diminish: the first hours can move the chance very little while a later hour moves it a lot. A greedy step looks one hour ahead, sees an EU change of (small gain in P) minus (stress cost of one more hour), and stops when that is not positive, before it reaches the hour where P jumps. The DP looks at every allocation, so it takes the hours together. The worked example and the failures below show it.
 
-In the worst model-based case (advanced seed 2 day 6 night), MATH 101's successive hours raise P(final>=t) by +0.0009, +0.0130, +0.0091, +0.0064, +0.0045: the gains do not diminish (a later hour gains more than an earlier one), so Fox's condition fails and a step-by-step rule can stop before the hour that pays.
+In the worst model-based case (advanced seed 0 day 7 on-demand), ECON 101's successive hours raise P(final>=t) by +0.0229, +0.0095, +0.0066, +0.0016, +0.0000: the gains diminish here, so the shortfall comes from how the hours are split between courses.
 
 ## The design's own example, reproduced
 
@@ -33,29 +33,29 @@ p(0..3 h) = 0.30, 0.31, 0.33, 0.60 (0.60 at 4 and 5 h), one course, lambda 1 and
 
 ## Worst case in the model-based sources (A and B)
 
-advanced seed 2 day 6 night: lambda 5, H = 6 h. Loss 0.01526794 EU.
+advanced seed 0 day 7 on-demand: lambda 5, H = 6 h. Loss 0.01091258 EU.
 
 ```
 course    hours  P(final>=t)  E[stress next]       EU
-MATH 101      0       0.5857          0.5295  -2.0620
-MATH 101      1       0.5866          0.5322  -2.0744
-MATH 101      2       0.5996          0.5349  -2.0748
-MATH 101      3       0.6086          0.5375  -2.0790  <- chosen
-MATH 101      4       0.6150          0.5384  -2.0770
-MATH 101      5       0.6195          0.5384  -2.0726
-ECON 101      0       0.7447          0.5295  -1.9030
-ECON 101      1       0.7576          0.5322  -1.9034
-ECON 101      2       0.7716          0.5349  -1.9027
-ECON 101      3       0.7813          0.5375  -1.9063  <- chosen
-ECON 101      4       0.7838          0.5384  -1.9083
-ECON 101      5       0.7838          0.5384  -1.9083
-plan: 6 h in total, E[stress next] 0.5384, EU -1.3021
+MATH 101      0       0.6445          0.5295  -2.0032
+MATH 101      1       0.6646          0.5322  -1.9964
+MATH 101      2       0.6755          0.5349  -1.9988  <- chosen
+MATH 101      3       0.6755          0.5375  -2.0121
+MATH 101      4       0.6755          0.5384  -2.0166
+MATH 101      5       0.6755          0.5384  -2.0166
+ECON 101      0       0.8857          0.5295  -1.7620
+ECON 101      1       0.9086          0.5322  -1.7524
+ECON 101      2       0.9181          0.5349  -1.7562
+ECON 101      3       0.9248          0.5375  -1.7628
+ECON 101      4       0.9264          0.5384  -1.7656  <- chosen
+ECON 101      5       0.9264          0.5384  -1.7656
+plan: 6 h in total, E[stress next] 0.5384, EU -1.0902
 ```
 
-- DP plan: MATH 101 3 h, ECON 101 3 h (6 h), EU -1.3021
-- Greedy plan: MATH 101 0 h, ECON 101 0 h (0 h), EU -1.3173
+- DP plan: MATH 101 2 h, ECON 101 4 h (6 h), EU -1.0902
+- Greedy plan: MATH 101 1 h, ECON 101 1 h (2 h), EU -1.1011
 
-Greedy stopped at 0 h because the best next hour, ECON 101 from 0 to 1 h, changes EU by -0.0004 (P(final>=t) +0.0129 against a stress cost of 0.0133), so no single hour looked worth taking. The DP went past it to MATH 101 3 h, ECON 101 3 h (6 h): MATH 101 from 0 h to 3 h (P(final>=t) 0.5857 to 0.6086); ECON 101 from 0 h to 3 h (P(final>=t) 0.7447 to 0.7813). Its EU is -1.3021 (P sum 1.3900 less stress cost 2.6920) against greedy's -1.3173 (P sum 1.3304 less stress cost 2.6477), a gain of 0.0153 that no single one-hour step shows.
+Greedy stopped at 2 h because the best next hour, MATH 101 from 1 to 2 h, changes EU by -0.0024 (P(final>=t) +0.0109 against a stress cost of 0.0133), so no single hour looked worth taking. The DP went past it to MATH 101 2 h, ECON 101 4 h (6 h): MATH 101 from 1 h to 2 h (P(final>=t) 0.6646 to 0.6755); ECON 101 from 1 h to 4 h (P(final>=t) 0.9086 to 0.9264). Its EU is -1.0902 (P sum 1.6019 less stress cost 2.6920) against greedy's -1.1011 (P sum 1.5732 less stress cost 2.6743), a gain of 0.0109 that no single one-hour step shows.
 
 ## Source C by kind of p row
 
@@ -71,60 +71,62 @@ Synthetic. Every course of an instance has p rows of one kind. Concave rows have
 
 | Group | Instances | Greedy optimal | Optimality rate | Average loss, all instances | Average loss, where greedy loses | Worst loss |
 | --- | --- | --- | --- | --- | --- | --- |
-| struggling seed 0 | 13 | 9 | 69.2% | 0.00238258 | 0.00774339 | 0.00868742 |
-| struggling seed 1 | 13 | 12 | 92.3% | 0.00027792 | 0.00361297 | 0.00361297 |
-| struggling seed 2 | 11 | 8 | 72.7% | 0.00092113 | 0.00337748 | 0.00447052 |
+| struggling seed 0 | 13 | 13 | 100.0% | 0.00000000 | 0.00000000 | 0.00000000 |
+| struggling seed 1 | 14 | 14 | 100.0% | 0.00000000 | 0.00000000 | 0.00000000 |
+| struggling seed 2 | 12 | 12 | 100.0% | 0.00000000 | 0.00000000 | 0.00000000 |
 | typical seed 0 | 13 | 13 | 100.0% | 0.00000000 | 0.00000000 | 0.00000000 |
 | typical seed 1 | 13 | 13 | 100.0% | 0.00000000 | 0.00000000 | 0.00000000 |
-| typical seed 2 | 12 | 9 | 75.0% | 0.00107114 | 0.00428454 | 0.00725767 |
-| advanced seed 0 | 11 | 8 | 72.7% | 0.00164249 | 0.00602247 | 0.00794349 |
+| typical seed 2 | 12 | 12 | 100.0% | 0.00000000 | 0.00000000 | 0.00000000 |
+| advanced seed 0 | 11 | 10 | 90.9% | 0.00099205 | 0.01091258 | 0.01091258 |
 | advanced seed 1 | 12 | 12 | 100.0% | 0.00000000 | 0.00000000 | 0.00000000 |
-| advanced seed 2 | 10 | 7 | 70.0% | 0.00379967 | 0.01266558 | 0.01526794 |
+| advanced seed 2 | 10 | 10 | 100.0% | 0.00000000 | 0.00000000 | 0.00000000 |
 | rest-week seed 0 | 11 | 11 | 100.0% | 0.00000000 | 0.00000000 | 0.00000000 |
-| rest-week seed 1 | 13 | 12 | 92.3% | 0.00031986 | 0.00415813 | 0.00415813 |
-| rest-week seed 2 | 11 | 10 | 90.9% | 0.00040750 | 0.00448248 | 0.00448248 |
+| rest-week seed 1 | 12 | 11 | 91.7% | 0.00013719 | 0.00164623 | 0.00164623 |
+| rest-week seed 2 | 12 | 12 | 100.0% | 0.00000000 | 0.00000000 | 0.00000000 |
 
 ## Source A rows: every simulated run
 
 | Run | Courses | lambda | H | DP hours | Greedy hours | Greedy optimal | Loss |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| struggling seed 0 day 1 night | MATH 100, CHEM 121, ECON 101 | 5 | 6 | 0/1/1 | 0/1/1 | yes | 0.00000000 |
-| struggling seed 0 day 1 on-demand | MATH 100, CHEM 121, ECON 101 | 5 | 6 | 0/1/1 | 0/1/1 | yes | 0.00000000 |
+| struggling seed 0 day 1 night | MATH 100, CHEM 121, ECON 101 | 5 | 6 | 2/2/2 | 2/2/2 | yes | 0.00000000 |
+| struggling seed 0 day 1 on-demand | MATH 100, CHEM 121, ECON 101 | 5 | 6 | 2/2/2 | 2/2/2 | yes | 0.00000000 |
 | struggling seed 0 day 2 night | MATH 100, CHEM 121, ECON 101 | 5 | 6 | 0/0/0 | 0/0/0 | yes | 0.00000000 |
-| struggling seed 0 day 2 on-demand | MATH 100, CHEM 121, ECON 101 | 5 | 6 | 0/1/0 | 0/1/0 | yes | 0.00000000 |
+| struggling seed 0 day 2 on-demand | MATH 100, CHEM 121, ECON 101 | 5 | 6 | 0/0/0 | 0/0/0 | yes | 0.00000000 |
 | struggling seed 0 day 3 night | MATH 100, CHEM 121, ECON 101 | 5 | 6 | 0/0/0 | 0/0/0 | yes | 0.00000000 |
-| struggling seed 0 day 3 on-demand | MATH 100, CHEM 121, ECON 101 | 5 | 6 | 0/2/4 | 0/1/0 | no | 0.00793679 |
-| struggling seed 0 day 4 night | MATH 100, CHEM 121, ECON 101 | 5 | 6 | 0/2/4 | 0/1/0 | no | 0.00793679 |
-| struggling seed 0 day 4 on-demand | MATH 100, CHEM 121, ECON 101 | 5 | 6 | 0/2/4 | 0/1/0 | no | 0.00868742 |
-| struggling seed 0 day 5 night | MATH 100, CHEM 121, ECON 101 | 5 | 6 | 0/3/3 | 0/3/3 | yes | 0.00000000 |
-| struggling seed 0 day 5 on-demand | MATH 100, CHEM 121, ECON 101 | 5 | 6 | 0/3/3 | 0/3/3 | yes | 0.00000000 |
-| struggling seed 0 day 6 night | MATH 100, CHEM 121, ECON 101 | 5 | 6 | 0/3/3 | 0/0/0 | no | 0.00641256 |
-| struggling seed 0 day 7 night | MATH 100, CHEM 121, ECON 101 | 5 | 6 | 0/3/3 | 0/3/3 | yes | 0.00000000 |
-| struggling seed 0 day 7 on-demand | MATH 100, CHEM 121, ECON 101 | 5 | 6 | 0/1/4 | 0/1/4 | yes | 0.00000000 |
-| struggling seed 1 day 1 night | MATH 100, CHEM 121, ECON 101 | 5 | 6 | 0/1/1 | 0/1/1 | yes | 0.00000000 |
-| struggling seed 1 day 1 on-demand | MATH 100, CHEM 121, ECON 101 | 5 | 6 | 0/1/1 | 0/1/1 | yes | 0.00000000 |
-| struggling seed 1 day 2 night | MATH 100, CHEM 121, ECON 101 | 5 | 6 | 0/0/0 | 0/0/0 | yes | 0.00000000 |
-| struggling seed 1 day 2 on-demand | MATH 100, CHEM 121, ECON 101 | 5 | 6 | 0/0/0 | 0/0/0 | yes | 0.00000000 |
-| struggling seed 1 day 3 night | MATH 100, CHEM 121, ECON 101 | 5 | 6 | 0/0/0 | 0/0/0 | yes | 0.00000000 |
-| struggling seed 1 day 3 on-demand | MATH 100, CHEM 121, ECON 101 | 5 | 6 | 0/0/0 | 0/0/0 | yes | 0.00000000 |
+| struggling seed 0 day 3 on-demand | MATH 100, CHEM 121, ECON 101 | 5 | 6 | 0/0/0 | 0/0/0 | yes | 0.00000000 |
+| struggling seed 0 day 4 night | MATH 100, CHEM 121, ECON 101 | 5 | 6 | 0/0/0 | 0/0/0 | yes | 0.00000000 |
+| struggling seed 0 day 4 on-demand | MATH 100, CHEM 121, ECON 101 | 5 | 6 | 0/0/0 | 0/0/0 | yes | 0.00000000 |
+| struggling seed 0 day 5 night | MATH 100, CHEM 121, ECON 101 | 5 | 6 | 2/2/2 | 2/2/2 | yes | 0.00000000 |
+| struggling seed 0 day 5 on-demand | MATH 100, CHEM 121, ECON 101 | 5 | 6 | 2/2/2 | 2/2/2 | yes | 0.00000000 |
+| struggling seed 0 day 6 night | MATH 100, CHEM 121, ECON 101 | 5 | 6 | 2/2/2 | 2/2/2 | yes | 0.00000000 |
+| struggling seed 0 day 7 night | MATH 100, CHEM 121, ECON 101 | 5 | 6 | 2/2/2 | 2/2/2 | yes | 0.00000000 |
+| struggling seed 0 day 7 on-demand | MATH 100, CHEM 121, ECON 101 | 5 | 6 | 2/2/2 | 2/2/2 | yes | 0.00000000 |
+| struggling seed 1 day 1 night | MATH 100, CHEM 121, ECON 101 | 5 | 6 | 2/2/2 | 2/2/2 | yes | 0.00000000 |
+| struggling seed 1 day 1 on-demand | MATH 100, CHEM 121, ECON 101 | 5 | 6 | 2/2/2 | 2/2/2 | yes | 0.00000000 |
+| struggling seed 1 day 2 night | MATH 100, CHEM 121, ECON 101 | 5 | 6 | 0/0/1 | 0/0/1 | yes | 0.00000000 |
+| struggling seed 1 day 2 on-demand | MATH 100, CHEM 121, ECON 101 | 5 | 6 | 0/0/1 | 0/0/1 | yes | 0.00000000 |
+| struggling seed 1 day 3 night | MATH 100, CHEM 121, ECON 101 | 5 | 6 | 0/0/1 | 0/0/1 | yes | 0.00000000 |
+| struggling seed 1 day 3 on-demand | MATH 100, CHEM 121, ECON 101 | 5 | 6 | 0/0/1 | 0/0/1 | yes | 0.00000000 |
 | struggling seed 1 day 4 night | MATH 100, CHEM 121, ECON 101 | 5 | 6 | 0/0/0 | 0/0/0 | yes | 0.00000000 |
-| struggling seed 1 day 5 night | MATH 100, CHEM 121, ECON 101 | 5 | 6 | 1/2/3 | 0/1/2 | no | 0.00361297 |
+| struggling seed 1 day 4 on-demand | MATH 100, CHEM 121, ECON 101 | 5 | 6 | 0/0/0 | 0/0/0 | yes | 0.00000000 |
+| struggling seed 1 day 5 night | MATH 100, CHEM 121, ECON 101 | 5 | 6 | 2/2/2 | 2/2/2 | yes | 0.00000000 |
 | struggling seed 1 day 5 on-demand | MATH 100, CHEM 121, ECON 101 | 5 | 6 | 2/2/2 | 2/2/2 | yes | 0.00000000 |
-| struggling seed 1 day 6 night | MATH 100, CHEM 121, ECON 101 | 5 | 6 | 1/2/3 | 1/2/3 | yes | 0.00000000 |
-| struggling seed 1 day 6 on-demand | MATH 100, CHEM 121, ECON 101 | 5 | 6 | 1/2/3 | 1/2/3 | yes | 0.00000000 |
-| struggling seed 1 day 7 night | MATH 100, CHEM 121, ECON 101 | 5 | 6 | 1/2/3 | 1/2/3 | yes | 0.00000000 |
-| struggling seed 1 day 7 on-demand | MATH 100, CHEM 121, ECON 101 | 5 | 6 | 1/2/3 | 1/2/3 | yes | 0.00000000 |
-| struggling seed 2 day 1 night | MATH 100, CHEM 121, ECON 101 | 5 | 6 | 0/1/1 | 0/1/1 | yes | 0.00000000 |
-| struggling seed 2 day 1 on-demand | MATH 100, CHEM 121, ECON 101 | 5 | 6 | 0/4/2 | 0/4/2 | yes | 0.00000000 |
-| struggling seed 2 day 2 night | MATH 100, CHEM 121, ECON 101 | 5 | 6 | 0/0/0 | 0/0/0 | yes | 0.00000000 |
-| struggling seed 2 day 3 night | MATH 100, CHEM 121, ECON 101 | 5 | 6 | 0/0/0 | 0/0/0 | yes | 0.00000000 |
-| struggling seed 2 day 3 on-demand | MATH 100, CHEM 121, ECON 101 | 5 | 6 | 0/0/0 | 0/0/0 | yes | 0.00000000 |
-| struggling seed 2 day 4 night | MATH 100, CHEM 121, ECON 101 | 5 | 6 | 0/0/0 | 0/0/0 | yes | 0.00000000 |
-| struggling seed 2 day 5 night | MATH 100, CHEM 121, ECON 101 | 5 | 6 | 0/2/4 | 0/1/0 | no | 0.00447052 |
-| struggling seed 2 day 5 on-demand | MATH 100, CHEM 121, ECON 101 | 5 | 6 | 0/2/4 | 0/2/4 | yes | 0.00000000 |
-| struggling seed 2 day 6 night | MATH 100, CHEM 121, ECON 101 | 5 | 6 | 0/0/0 | 0/0/0 | yes | 0.00000000 |
-| struggling seed 2 day 7 night | MATH 100, CHEM 121, ECON 101 | 5 | 6 | 0/2/4 | 0/4/2 | no | 0.00283096 |
-| struggling seed 2 day 7 on-demand | MATH 100, CHEM 121, ECON 101 | 5 | 6 | 0/2/4 | 0/4/2 | no | 0.00283096 |
+| struggling seed 1 day 6 night | MATH 100, CHEM 121, ECON 101 | 5 | 6 | 2/2/2 | 2/2/2 | yes | 0.00000000 |
+| struggling seed 1 day 6 on-demand | MATH 100, CHEM 121, ECON 101 | 5 | 6 | 2/2/2 | 2/2/2 | yes | 0.00000000 |
+| struggling seed 1 day 7 night | MATH 100, CHEM 121, ECON 101 | 5 | 6 | 2/3/1 | 2/3/1 | yes | 0.00000000 |
+| struggling seed 1 day 7 on-demand | MATH 100, CHEM 121, ECON 101 | 5 | 6 | 2/3/1 | 2/3/1 | yes | 0.00000000 |
+| struggling seed 2 day 1 night | MATH 100, CHEM 121, ECON 101 | 5 | 6 | 2/2/2 | 2/2/2 | yes | 0.00000000 |
+| struggling seed 2 day 1 on-demand | MATH 100, CHEM 121, ECON 101 | 5 | 6 | 2/2/2 | 2/2/2 | yes | 0.00000000 |
+| struggling seed 2 day 2 night | MATH 100, CHEM 121, ECON 101 | 5 | 6 | 0/0/1 | 0/0/1 | yes | 0.00000000 |
+| struggling seed 2 day 3 night | MATH 100, CHEM 121, ECON 101 | 5 | 6 | 0/0/1 | 0/0/1 | yes | 0.00000000 |
+| struggling seed 2 day 3 on-demand | MATH 100, CHEM 121, ECON 101 | 5 | 6 | 0/0/1 | 0/0/1 | yes | 0.00000000 |
+| struggling seed 2 day 4 night | MATH 100, CHEM 121, ECON 101 | 5 | 6 | 0/0/1 | 0/0/1 | yes | 0.00000000 |
+| struggling seed 2 day 4 on-demand | MATH 100, CHEM 121, ECON 101 | 5 | 6 | 0/0/1 | 0/0/1 | yes | 0.00000000 |
+| struggling seed 2 day 5 night | MATH 100, CHEM 121, ECON 101 | 5 | 6 | 2/2/2 | 2/2/2 | yes | 0.00000000 |
+| struggling seed 2 day 6 night | MATH 100, CHEM 121, ECON 101 | 5 | 6 | 1/2/3 | 1/2/3 | yes | 0.00000000 |
+| struggling seed 2 day 6 on-demand | MATH 100, CHEM 121, ECON 101 | 5 | 6 | 1/2/3 | 1/2/3 | yes | 0.00000000 |
+| struggling seed 2 day 7 night | MATH 100, CHEM 121, ECON 101 | 5 | 6 | 2/3/1 | 2/3/1 | yes | 0.00000000 |
+| struggling seed 2 day 7 on-demand | MATH 100, CHEM 121, ECON 101 | 5 | 6 | 2/3/1 | 2/3/1 | yes | 0.00000000 |
 | typical seed 0 day 1 night | MATH 200, COSC 111, MATH 221 | 5 | 5 | 2/2/1 | 2/2/1 | yes | 0.00000000 |
 | typical seed 0 day 1 on-demand | MATH 200, COSC 111, MATH 221 | 5 | 5 | 2/2/1 | 2/2/1 | yes | 0.00000000 |
 | typical seed 0 day 2 night | MATH 200, COSC 111, MATH 221 | 5 | 5 | 0/0/0 | 0/0/0 | yes | 0.00000000 |
@@ -133,22 +135,22 @@ Synthetic. Every course of an instance has p rows of one kind. Concave rows have
 | typical seed 0 day 3 on-demand | MATH 200, COSC 111, MATH 221 | 5 | 5 | 0/0/0 | 0/0/0 | yes | 0.00000000 |
 | typical seed 0 day 4 night | MATH 200, COSC 111, MATH 221 | 5 | 5 | 0/0/0 | 0/0/0 | yes | 0.00000000 |
 | typical seed 0 day 4 on-demand | MATH 200, COSC 111, MATH 221 | 5 | 5 | 0/0/0 | 0/0/0 | yes | 0.00000000 |
-| typical seed 0 day 5 night | MATH 200, COSC 111, MATH 221 | 5 | 5 | 0/3/1 | 0/3/1 | yes | 0.00000000 |
-| typical seed 0 day 5 on-demand | MATH 200, COSC 111, MATH 221 | 5 | 5 | 0/3/1 | 0/3/1 | yes | 0.00000000 |
-| typical seed 0 day 6 night | MATH 200, COSC 111, MATH 221 | 5 | 5 | 0/3/2 | 0/3/2 | yes | 0.00000000 |
-| typical seed 0 day 7 night | MATH 200, COSC 111, MATH 221 | 5 | 5 | 0/3/2 | 0/3/2 | yes | 0.00000000 |
-| typical seed 0 day 7 on-demand | MATH 200, COSC 111, MATH 221 | 5 | 5 | 0/3/2 | 0/3/2 | yes | 0.00000000 |
+| typical seed 0 day 5 night | MATH 200, COSC 111, MATH 221 | 5 | 5 | 2/2/1 | 2/2/1 | yes | 0.00000000 |
+| typical seed 0 day 5 on-demand | MATH 200, COSC 111, MATH 221 | 5 | 5 | 2/2/1 | 2/2/1 | yes | 0.00000000 |
+| typical seed 0 day 6 night | MATH 200, COSC 111, MATH 221 | 5 | 5 | 1/2/2 | 1/2/2 | yes | 0.00000000 |
+| typical seed 0 day 7 night | MATH 200, COSC 111, MATH 221 | 5 | 5 | 1/2/2 | 1/2/2 | yes | 0.00000000 |
+| typical seed 0 day 7 on-demand | MATH 200, COSC 111, MATH 221 | 5 | 5 | 1/2/2 | 1/2/2 | yes | 0.00000000 |
 | typical seed 1 day 1 night | MATH 200, COSC 111, MATH 221 | 5 | 5 | 2/2/1 | 2/2/1 | yes | 0.00000000 |
-| typical seed 1 day 1 on-demand | MATH 200, COSC 111, MATH 221 | 5 | 5 | 2/2/1 | 2/2/1 | yes | 0.00000000 |
+| typical seed 1 day 1 on-demand | MATH 200, COSC 111, MATH 221 | 5 | 5 | 1/2/2 | 1/2/2 | yes | 0.00000000 |
 | typical seed 1 day 2 night | MATH 200, COSC 111, MATH 221 | 5 | 5 | 0/0/0 | 0/0/0 | yes | 0.00000000 |
 | typical seed 1 day 2 on-demand | MATH 200, COSC 111, MATH 221 | 5 | 5 | 0/0/0 | 0/0/0 | yes | 0.00000000 |
 | typical seed 1 day 3 night | MATH 200, COSC 111, MATH 221 | 5 | 5 | 0/0/0 | 0/0/0 | yes | 0.00000000 |
-| typical seed 1 day 3 on-demand | MATH 200, COSC 111, MATH 221 | 5 | 5 | 2/3/0 | 2/3/0 | yes | 0.00000000 |
+| typical seed 1 day 3 on-demand | MATH 200, COSC 111, MATH 221 | 5 | 5 | 1/2/2 | 1/2/2 | yes | 0.00000000 |
 | typical seed 1 day 4 night | MATH 200, COSC 111, MATH 221 | 5 | 5 | 0/0/0 | 0/0/0 | yes | 0.00000000 |
-| typical seed 1 day 4 on-demand | MATH 200, COSC 111, MATH 221 | 5 | 5 | 2/3/0 | 2/3/0 | yes | 0.00000000 |
-| typical seed 1 day 5 night | MATH 200, COSC 111, MATH 221 | 5 | 5 | 2/3/0 | 2/3/0 | yes | 0.00000000 |
-| typical seed 1 day 5 on-demand | MATH 200, COSC 111, MATH 221 | 5 | 5 | 2/3/0 | 2/3/0 | yes | 0.00000000 |
-| typical seed 1 day 6 night | MATH 200, COSC 111, MATH 221 | 5 | 5 | 1/3/1 | 1/3/1 | yes | 0.00000000 |
+| typical seed 1 day 4 on-demand | MATH 200, COSC 111, MATH 221 | 5 | 5 | 1/2/2 | 1/2/2 | yes | 0.00000000 |
+| typical seed 1 day 5 night | MATH 200, COSC 111, MATH 221 | 5 | 5 | 1/2/2 | 1/2/2 | yes | 0.00000000 |
+| typical seed 1 day 5 on-demand | MATH 200, COSC 111, MATH 221 | 5 | 5 | 1/2/2 | 1/2/2 | yes | 0.00000000 |
+| typical seed 1 day 6 night | MATH 200, COSC 111, MATH 221 | 5 | 5 | 0/3/2 | 0/3/2 | yes | 0.00000000 |
 | typical seed 1 day 7 night | MATH 200, COSC 111, MATH 221 | 5 | 5 | 1/3/1 | 1/3/1 | yes | 0.00000000 |
 | typical seed 1 day 7 on-demand | MATH 200, COSC 111, MATH 221 | 5 | 5 | 1/3/1 | 1/3/1 | yes | 0.00000000 |
 | typical seed 2 day 1 night | MATH 200, COSC 111, MATH 221 | 5 | 5 | 2/2/1 | 2/2/1 | yes | 0.00000000 |
@@ -157,12 +159,12 @@ Synthetic. Every course of an instance has p rows of one kind. Concave rows have
 | typical seed 2 day 3 night | MATH 200, COSC 111, MATH 221 | 5 | 5 | 0/0/0 | 0/0/0 | yes | 0.00000000 |
 | typical seed 2 day 3 on-demand | MATH 200, COSC 111, MATH 221 | 5 | 5 | 0/0/0 | 0/0/0 | yes | 0.00000000 |
 | typical seed 2 day 4 night | MATH 200, COSC 111, MATH 221 | 5 | 5 | 0/0/0 | 0/0/0 | yes | 0.00000000 |
-| typical seed 2 day 4 on-demand | MATH 200, COSC 111, MATH 221 | 5 | 5 | 3/2/0 | 3/2/0 | yes | 0.00000000 |
-| typical seed 2 day 5 night | MATH 200, COSC 111, MATH 221 | 5 | 5 | 3/2/0 | 3/2/0 | yes | 0.00000000 |
-| typical seed 2 day 6 night | MATH 200, COSC 111, MATH 221 | 5 | 5 | 0/0/0 | 0/0/0 | yes | 0.00000000 |
-| typical seed 2 day 6 on-demand | MATH 200, COSC 111, MATH 221 | 5 | 5 | 2/3/0 | 0/3/2 | no | 0.00279798 |
-| typical seed 2 day 7 night | MATH 200, COSC 111, MATH 221 | 5 | 5 | 2/3/0 | 0/3/2 | no | 0.00279798 |
-| typical seed 2 day 7 on-demand | MATH 200, COSC 111, MATH 221 | 5 | 5 | 2/3/0 | 1/4/0 | no | 0.00725767 |
+| typical seed 2 day 4 on-demand | MATH 200, COSC 111, MATH 221 | 5 | 5 | 1/2/2 | 1/2/2 | yes | 0.00000000 |
+| typical seed 2 day 5 night | MATH 200, COSC 111, MATH 221 | 5 | 5 | 1/2/2 | 1/2/2 | yes | 0.00000000 |
+| typical seed 2 day 6 night | MATH 200, COSC 111, MATH 221 | 5 | 5 | 1/2/2 | 1/2/2 | yes | 0.00000000 |
+| typical seed 2 day 6 on-demand | MATH 200, COSC 111, MATH 221 | 5 | 5 | 1/2/2 | 1/2/2 | yes | 0.00000000 |
+| typical seed 2 day 7 night | MATH 200, COSC 111, MATH 221 | 5 | 5 | 1/2/2 | 1/2/2 | yes | 0.00000000 |
+| typical seed 2 day 7 on-demand | MATH 200, COSC 111, MATH 221 | 5 | 5 | 1/3/1 | 1/3/1 | yes | 0.00000000 |
 | advanced seed 0 day 1 night | MATH 101, ECON 101 | 5 | 6 | 0/0 | 0/0 | yes | 0.00000000 |
 | advanced seed 0 day 1 on-demand | MATH 101, ECON 101 | 5 | 6 | 1/1 | 1/1 | yes | 0.00000000 |
 | advanced seed 0 day 2 night | MATH 101, ECON 101 | 5 | 6 | 1/1 | 1/1 | yes | 0.00000000 |
@@ -171,9 +173,9 @@ Synthetic. Every course of an instance has p rows of one kind. Concave rows have
 | advanced seed 0 day 4 night | MATH 101, ECON 101 | 5 | 6 | 0/0 | 0/0 | yes | 0.00000000 |
 | advanced seed 0 day 4 on-demand | MATH 101, ECON 101 | 5 | 6 | 0/0 | 0/0 | yes | 0.00000000 |
 | advanced seed 0 day 5 night | MATH 101, ECON 101 | 5 | 6 | 1/2 | 1/2 | yes | 0.00000000 |
-| advanced seed 0 day 6 night | MATH 101, ECON 101 | 5 | 6 | 2/4 | 1/0 | no | 0.00794349 |
-| advanced seed 0 day 7 night | MATH 101, ECON 101 | 5 | 6 | 2/4 | 1/0 | no | 0.00794349 |
-| advanced seed 0 day 7 on-demand | MATH 101, ECON 101 | 5 | 6 | 2/4 | 1/0 | no | 0.00218043 |
+| advanced seed 0 day 6 night | MATH 101, ECON 101 | 5 | 6 | 2/4 | 2/4 | yes | 0.00000000 |
+| advanced seed 0 day 7 night | MATH 101, ECON 101 | 5 | 6 | 2/4 | 2/4 | yes | 0.00000000 |
+| advanced seed 0 day 7 on-demand | MATH 101, ECON 101 | 5 | 6 | 2/4 | 1/1 | no | 0.01091258 |
 | advanced seed 1 day 1 night | MATH 101, ECON 101 | 5 | 6 | 0/0 | 0/0 | yes | 0.00000000 |
 | advanced seed 1 day 1 on-demand | MATH 101, ECON 101 | 5 | 6 | 1/1 | 1/1 | yes | 0.00000000 |
 | advanced seed 1 day 2 night | MATH 101, ECON 101 | 5 | 6 | 0/0 | 0/0 | yes | 0.00000000 |
@@ -193,9 +195,9 @@ Synthetic. Every course of an instance has p rows of one kind. Concave rows have
 | advanced seed 2 day 3 night | MATH 101, ECON 101 | 5 | 6 | 3/1 | 3/1 | yes | 0.00000000 |
 | advanced seed 2 day 4 night | MATH 101, ECON 101 | 5 | 6 | 0/0 | 0/0 | yes | 0.00000000 |
 | advanced seed 2 day 5 night | MATH 101, ECON 101 | 5 | 6 | 3/3 | 3/3 | yes | 0.00000000 |
-| advanced seed 2 day 6 night | MATH 101, ECON 101 | 5 | 6 | 3/3 | 0/0 | no | 0.01526794 |
-| advanced seed 2 day 7 night | MATH 101, ECON 101 | 5 | 6 | 3/3 | 0/0 | no | 0.01526794 |
-| advanced seed 2 day 7 on-demand | MATH 101, ECON 101 | 5 | 6 | 3/3 | 2/4 | no | 0.00746087 |
+| advanced seed 2 day 6 night | MATH 101, ECON 101 | 5 | 6 | 3/3 | 3/3 | yes | 0.00000000 |
+| advanced seed 2 day 7 night | MATH 101, ECON 101 | 5 | 6 | 3/3 | 3/3 | yes | 0.00000000 |
+| advanced seed 2 day 7 on-demand | MATH 101, ECON 101 | 5 | 6 | 3/3 | 3/3 | yes | 0.00000000 |
 | rest-week seed 0 day 1 night | ECON 101, MATH 101 | 5 | 6 | 0/0 | 0/0 | yes | 0.00000000 |
 | rest-week seed 0 day 1 on-demand | ECON 101, MATH 101 | 5 | 6 | 0/0 | 0/0 | yes | 0.00000000 |
 | rest-week seed 0 day 2 night | ECON 101, MATH 101 | 5 | 6 | 0/0 | 0/0 | yes | 0.00000000 |
@@ -210,24 +212,24 @@ Synthetic. Every course of an instance has p rows of one kind. Concave rows have
 | rest-week seed 1 day 1 night | ECON 101, MATH 101 | 5 | 6 | 0/0 | 0/0 | yes | 0.00000000 |
 | rest-week seed 1 day 1 on-demand | ECON 101, MATH 101 | 5 | 6 | 0/0 | 0/0 | yes | 0.00000000 |
 | rest-week seed 1 day 2 night | ECON 101, MATH 101 | 5 | 6 | 0/0 | 0/0 | yes | 0.00000000 |
-| rest-week seed 1 day 2 on-demand | ECON 101, MATH 101 | 5 | 6 | 0/2 | 0/2 | yes | 0.00000000 |
-| rest-week seed 1 day 3 night | ECON 101, MATH 101 | 5 | 6 | 0/3 | 0/0 | no | 0.00415813 |
+| rest-week seed 1 day 2 on-demand | ECON 101, MATH 101 | 5 | 6 | 1/2 | 1/2 | yes | 0.00000000 |
+| rest-week seed 1 day 3 night | ECON 101, MATH 101 | 5 | 6 | 3/3 | 1/2 | no | 0.00164623 |
 | rest-week seed 1 day 4 night | ECON 101, MATH 101 | 5 | 6 | 0/0 | 0/0 | yes | 0.00000000 |
 | rest-week seed 1 day 4 on-demand | ECON 101, MATH 101 | 5 | 6 | 0/0 | 0/0 | yes | 0.00000000 |
 | rest-week seed 1 day 5 night | ECON 101, MATH 101 | 5 | 6 | 0/0 | 0/0 | yes | 0.00000000 |
 | rest-week seed 1 day 5 on-demand | ECON 101, MATH 101 | 5 | 6 | 0/0 | 0/0 | yes | 0.00000000 |
 | rest-week seed 1 day 6 night | ECON 101, MATH 101 | 5 | 6 | 0/0 | 0/0 | yes | 0.00000000 |
-| rest-week seed 1 day 6 on-demand | ECON 101, MATH 101 | 5 | 6 | 0/0 | 0/0 | yes | 0.00000000 |
 | rest-week seed 1 day 7 night | ECON 101, MATH 101 | 5 | 6 | 0/0 | 0/0 | yes | 0.00000000 |
 | rest-week seed 1 day 7 on-demand | ECON 101, MATH 101 | 5 | 6 | 0/0 | 0/0 | yes | 0.00000000 |
 | rest-week seed 2 day 1 night | ECON 101, MATH 101 | 5 | 6 | 0/0 | 0/0 | yes | 0.00000000 |
-| rest-week seed 2 day 1 on-demand | ECON 101, MATH 101 | 5 | 6 | 0/2 | 0/2 | yes | 0.00000000 |
+| rest-week seed 2 day 1 on-demand | ECON 101, MATH 101 | 5 | 6 | 1/2 | 1/2 | yes | 0.00000000 |
 | rest-week seed 2 day 2 night | ECON 101, MATH 101 | 5 | 6 | 0/0 | 0/0 | yes | 0.00000000 |
-| rest-week seed 2 day 2 on-demand | ECON 101, MATH 101 | 5 | 6 | 0/2 | 0/2 | yes | 0.00000000 |
-| rest-week seed 2 day 3 night | ECON 101, MATH 101 | 5 | 6 | 0/3 | 0/0 | no | 0.00448248 |
+| rest-week seed 2 day 2 on-demand | ECON 101, MATH 101 | 5 | 6 | 0/0 | 0/0 | yes | 0.00000000 |
+| rest-week seed 2 day 3 night | ECON 101, MATH 101 | 5 | 6 | 0/0 | 0/0 | yes | 0.00000000 |
 | rest-week seed 2 day 4 night | ECON 101, MATH 101 | 5 | 6 | 0/0 | 0/0 | yes | 0.00000000 |
 | rest-week seed 2 day 4 on-demand | ECON 101, MATH 101 | 5 | 6 | 0/0 | 0/0 | yes | 0.00000000 |
 | rest-week seed 2 day 5 night | ECON 101, MATH 101 | 5 | 6 | 0/0 | 0/0 | yes | 0.00000000 |
+| rest-week seed 2 day 5 on-demand | ECON 101, MATH 101 | 5 | 6 | 0/0 | 0/0 | yes | 0.00000000 |
 | rest-week seed 2 day 6 night | ECON 101, MATH 101 | 5 | 6 | 0/0 | 0/0 | yes | 0.00000000 |
 | rest-week seed 2 day 7 night | ECON 101, MATH 101 | 5 | 6 | 0/0 | 0/0 | yes | 0.00000000 |
 | rest-week seed 2 day 7 on-demand | ECON 101, MATH 101 | 5 | 6 | 0/0 | 0/0 | yes | 0.00000000 |
@@ -236,11 +238,11 @@ Synthetic. Every course of an instance has p rows of one kind. Concave rows have
 
 | Scenario | Courses | lambda | H | DP hours | Greedy hours | Greedy optimal | Loss |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| persona-struggling | MATH 100, CHEM 121, ECON 101 | 5 | 6 | 0/0/1 | 0/0/1 | yes | 0.00000000 |
+| persona-struggling | MATH 100, CHEM 121, ECON 101 | 5 | 6 | 2/2/2 | 2/2/2 | yes | 0.00000000 |
 | persona-typical | MATH 200, COSC 111, MATH 221 | 5 | 5 | 2/2/1 | 2/2/1 | yes | 0.00000000 |
 | persona-advanced | MATH 101, ECON 101 | 5 | 6 | 1/1 | 1/1 | yes | 0.00000000 |
-| lambda-struggling-grades | MATH 100, CHEM 121, ECON 101 | 1 | 6 | 0/3/3 | 0/3/3 | yes | 0.00000000 |
-| lambda-struggling-balanced | MATH 100, CHEM 121, ECON 101 | 5 | 6 | 0/0/1 | 0/0/1 | yes | 0.00000000 |
+| lambda-struggling-grades | MATH 100, CHEM 121, ECON 101 | 1 | 6 | 2/2/2 | 2/2/2 | yes | 0.00000000 |
+| lambda-struggling-balanced | MATH 100, CHEM 121, ECON 101 | 5 | 6 | 2/2/2 | 2/2/2 | yes | 0.00000000 |
 | lambda-struggling-wellbeing | MATH 100, CHEM 121, ECON 101 | 20 | 6 | 0/0/0 | 0/0/0 | yes | 0.00000000 |
 | lambda-typical-grades | MATH 200, COSC 111, MATH 221 | 1 | 5 | 2/2/1 | 2/2/1 | yes | 0.00000000 |
 | lambda-typical-balanced | MATH 200, COSC 111, MATH 221 | 5 | 5 | 2/2/1 | 2/2/1 | yes | 0.00000000 |
@@ -248,26 +250,26 @@ Synthetic. Every course of an instance has p rows of one kind. Concave rows have
 | lambda-advanced-grades | MATH 101, ECON 101 | 1 | 6 | 1/1 | 1/1 | yes | 0.00000000 |
 | lambda-advanced-balanced | MATH 101, ECON 101 | 5 | 6 | 1/1 | 1/1 | yes | 0.00000000 |
 | lambda-advanced-wellbeing | MATH 101, ECON 101 | 20 | 6 | 0/0 | 0/0 | yes | 0.00000000 |
-| difficulty-struggling-easy-all | MATH 100, CHEM 121, ECON 101 | 5 | 6 | 0/0/1 | 0/0/1 | yes | 0.00000000 |
-| difficulty-struggling-easy-graded | MATH 100, CHEM 121, ECON 101 | 5 | 6 | 0/0/1 | 0/0/1 | yes | 0.00000000 |
-| difficulty-struggling-easy-ungraded | MATH 100, CHEM 121, ECON 101 | 5 | 6 | 0/0/1 | 0/0/1 | yes | 0.00000000 |
-| difficulty-struggling-hard-all | MATH 100, CHEM 121, ECON 101 | 5 | 6 | 0/0/1 | 0/0/1 | yes | 0.00000000 |
-| difficulty-struggling-hard-graded | MATH 100, CHEM 121, ECON 101 | 5 | 6 | 0/0/1 | 0/0/1 | yes | 0.00000000 |
-| difficulty-struggling-hard-ungraded | MATH 100, CHEM 121, ECON 101 | 5 | 6 | 0/0/1 | 0/0/1 | yes | 0.00000000 |
-| difficulty-typical-easy-all | MATH 200, COSC 111, MATH 221 | 5 | 5 | 2/2/1 | 2/2/1 | yes | 0.00000000 |
-| difficulty-typical-easy-graded | MATH 200, COSC 111, MATH 221 | 5 | 5 | 2/2/1 | 2/2/1 | yes | 0.00000000 |
+| difficulty-struggling-easy-all | MATH 100, CHEM 121, ECON 101 | 5 | 6 | 2/2/2 | 2/2/2 | yes | 0.00000000 |
+| difficulty-struggling-easy-graded | MATH 100, CHEM 121, ECON 101 | 5 | 6 | 2/2/2 | 2/2/2 | yes | 0.00000000 |
+| difficulty-struggling-easy-ungraded | MATH 100, CHEM 121, ECON 101 | 5 | 6 | 2/2/2 | 2/2/2 | yes | 0.00000000 |
+| difficulty-struggling-hard-all | MATH 100, CHEM 121, ECON 101 | 5 | 6 | 1/3/2 | 1/3/2 | yes | 0.00000000 |
+| difficulty-struggling-hard-graded | MATH 100, CHEM 121, ECON 101 | 5 | 6 | 2/2/2 | 2/2/2 | yes | 0.00000000 |
+| difficulty-struggling-hard-ungraded | MATH 100, CHEM 121, ECON 101 | 5 | 6 | 2/2/2 | 2/2/2 | yes | 0.00000000 |
+| difficulty-typical-easy-all | MATH 200, COSC 111, MATH 221 | 5 | 5 | 2/1/2 | 2/1/2 | yes | 0.00000000 |
+| difficulty-typical-easy-graded | MATH 200, COSC 111, MATH 221 | 5 | 5 | 1/2/2 | 1/2/2 | yes | 0.00000000 |
 | difficulty-typical-easy-ungraded | MATH 200, COSC 111, MATH 221 | 5 | 5 | 2/2/1 | 2/2/1 | yes | 0.00000000 |
 | difficulty-typical-hard-all | MATH 200, COSC 111, MATH 221 | 5 | 5 | 2/2/1 | 2/2/1 | yes | 0.00000000 |
 | difficulty-typical-hard-graded | MATH 200, COSC 111, MATH 221 | 5 | 5 | 2/2/1 | 2/2/1 | yes | 0.00000000 |
-| difficulty-typical-hard-ungraded | MATH 200, COSC 111, MATH 221 | 5 | 5 | 2/2/1 | 2/2/1 | yes | 0.00000000 |
-| difficulty-advanced-easy-all | MATH 101, ECON 101 | 5 | 6 | 1/1 | 1/1 | yes | 0.00000000 |
-| difficulty-advanced-easy-graded | MATH 101, ECON 101 | 5 | 6 | 1/1 | 1/1 | yes | 0.00000000 |
+| difficulty-typical-hard-ungraded | MATH 200, COSC 111, MATH 221 | 5 | 5 | 1/2/2 | 1/2/2 | yes | 0.00000000 |
+| difficulty-advanced-easy-all | MATH 101, ECON 101 | 5 | 6 | 1/0 | 1/0 | yes | 0.00000000 |
+| difficulty-advanced-easy-graded | MATH 101, ECON 101 | 5 | 6 | 1/0 | 1/0 | yes | 0.00000000 |
 | difficulty-advanced-easy-ungraded | MATH 101, ECON 101 | 5 | 6 | 1/1 | 1/1 | yes | 0.00000000 |
 | difficulty-advanced-hard-all | MATH 101, ECON 101 | 5 | 6 | 1/1 | 1/1 | yes | 0.00000000 |
 | difficulty-advanced-hard-graded | MATH 101, ECON 101 | 5 | 6 | 1/1 | 1/1 | yes | 0.00000000 |
 | difficulty-advanced-hard-ungraded | MATH 101, ECON 101 | 5 | 6 | 1/1 | 1/1 | yes | 0.00000000 |
-| days-left-struggling-gt7 | MATH 100 | 5 | 6 | 0 | 0 | yes | 0.00000000 |
-| days-left-struggling-d3_7 | MATH 100 | 5 | 6 | 0 | 0 | yes | 0.00000000 |
+| days-left-struggling-gt7 | MATH 100 | 5 | 6 | 5 | 5 | yes | 0.00000000 |
+| days-left-struggling-d3_7 | MATH 100 | 5 | 6 | 3 | 3 | yes | 0.00000000 |
 | days-left-struggling-le2 | MATH 100 | 5 | 6 | 5 | 5 | yes | 0.00000000 |
 | days-left-typical-gt7 | MATH 200 | 5 | 5 | 3 | 3 | yes | 0.00000000 |
 | days-left-typical-d3_7 | MATH 200 | 5 | 5 | 3 | 3 | yes | 0.00000000 |
@@ -275,12 +277,12 @@ Synthetic. Every course of an instance has p rows of one kind. Concave rows have
 | days-left-advanced-gt7 | MATH 101 | 5 | 6 | 1 | 1 | yes | 0.00000000 |
 | days-left-advanced-d3_7 | MATH 101 | 5 | 6 | 0 | 0 | yes | 0.00000000 |
 | days-left-advanced-le2 | MATH 101 | 5 | 6 | 1 | 1 | yes | 0.00000000 |
-| far-below-grades | MATH 100 | 1 | 6 | 0 | 0 | yes | 0.00000000 |
+| far-below-grades | MATH 100 | 1 | 6 | 5 | 5 | yes | 0.00000000 |
 | far-below-balanced | MATH 100 | 5 | 6 | 0 | 0 | yes | 0.00000000 |
 | far-below-wellbeing | MATH 100 | 20 | 6 | 0 | 0 | yes | 0.00000000 |
 | unreachable-in-network-grades | MATH 100 | 1 | 6 | 0 | 0 | yes | 0.00000000 |
 | unreachable-in-network-wellbeing | MATH 100 | 20 | 6 | 0 | 0 | yes | 0.00000000 |
-| multi-course-mixed | MATH 101, MATH 200, CHEM 121 | 5 | 6 | 1/3/2 | 1/3/2 | yes | 0.00000000 |
+| multi-course-mixed | MATH 101, MATH 200, CHEM 121 | 5 | 6 | 1/2/3 | 1/2/3 | yes | 0.00000000 |
 | rest-day | ECON 101, MATH 101 | 5 | 6 | 0/0 | 0/0 | yes | 0.00000000 |
 
 ## Source C rows: the synthetic instances where greedy loses

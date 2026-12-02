@@ -50,8 +50,10 @@ const hoursOf = (ps: { start: number; end: number }[]) => ps.reduce((a, p) => a 
 const byCode = (run: PlanRun, code: string) => run.courses.find((c) => c.code === code)!;
 
 describe("issue 271: Plan today counts hours already studied today", () => {
-  it("criterion 1: with 3 h of a course's block started, Plan today offers totals 3, 4 and 5 only, evaluated at those totals, and the started block is untouched", async () => {
-    const started = block("bsp-started", "MATH 100", 3, 9, 12);
+  // 4 h started since issue #270: on the course_relative tables MATH gets 3 h with nothing started, so a 3 h floor
+  // would not change its plan.
+  it("criterion 1: with 4 h of a course's block started, Plan today offers totals 4 and 5 only, evaluated at those totals, and the started block is untouched", async () => {
+    const started = block("bsp-started", "MATH 100", 3, 8, 12);
     const db = await fresh();
     await stores(db).own_block.put(started);
     const w = new World([MATH(), STAT()]);
@@ -59,20 +61,20 @@ describe("issue 271: Plan today counts hours already studied today", () => {
     const run = await today(db, w);
 
     const math = byCode(run, "MATH 100");
-    expect(math.done).toBe(3);
-    expect([3, 4, 5]).toContain(math.hours); // options 3..5 only: never 0, 1 or 2
+    expect(math.done).toBe(4);
+    expect([4, 5]).toContain(math.hours); // options 4..5 only: never 0 to 3
     expect(math.rows!.map((r) => r.hours)).toEqual([0, 1, 2, 3, 4, 5]); // all six actions stay evaluated, at totals
     expect(byCode(run, "STAT 230").done).toBe(0);
     // The same MATH rows as a plan with nothing started: P and E[stress next] are per total, not per extra hour.
     const none = await today(await fresh(), new World([MATH(), STAT()]));
     expect(math.rows).toEqual(byCode(none, "MATH 100").rows);
-    expect(byCode(none, "MATH 100").hours).toBeLessThan(3); // so the floor really changed the plan
+    expect(byCode(none, "MATH 100").hours).toBeLessThan(4); // so the floor really changed the plan
     // H budgets only the extra hours: the budget is still the whole free time (capped at 6 h).
     expect(run.H).toBe(6);
     expect(run.total).toBe(run.courses.reduce((a, c) => a + c.hours, 0));
-    expect(run.total! - 3).toBeLessThanOrEqual(run.H);
+    expect(run.total! - 4).toBeLessThanOrEqual(run.H);
     // Only extra hours are written, from now; the started block is not patched, deleted or re-sent.
-    expect(hoursOf(posts(w))).toBe(run.total! - 3);
+    expect(hoursOf(posts(w))).toBe(run.total! - 4);
     for (const p of posts(w)) expect(p.start).toBeGreaterThanOrEqual(NOON.getTime());
     expect(w.calls.some((c) => c.url.includes("bsp-started"))).toBe(false);
     expect(await stores(db).own_block.get("bsp-started")).toEqual(started);

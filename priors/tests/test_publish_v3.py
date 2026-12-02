@@ -103,7 +103,7 @@ def _train(path: Path) -> list[dict]:
 def test_criterion_1_every_table_has_parents_parent_states_states_values_kind_source_explanation(committed_build):
     c = committed_build
     assert set(c["tables"]) == TABLE_NAMES
-    assert c["model_version"] == "3.0.0" and c["alpha"] == 1.0 and c["variant"] == "default"
+    assert c["model_version"] == "3.0.0" and c["alpha"] == 1.0 and c["variant"] == "course_relative"
     for name, t in c["tables"].items():
         for key in ("node", "kind", "parents", "parent_states", "states", "values", "source", "explanation"):
             assert key in t, (name, key)
@@ -126,15 +126,15 @@ def test_criterion_2_learned_tables_recomputed_by_hand_from_train_rows(committed
     hard = [r for r in rows if r["course_difficulty"] == "hard"]
     n_hard = sum(r["module_difficulty"] == "hard" for r in hard)
     assert t["module_difficulty"]["values"][2][2] == pytest.approx((n_hard + 1) / (len(hard) + 3), abs=1e-12)
-    # #6: train rows only; P(mastery = high | study so far = med, module difficulty = easy)
+    # #6: train rows only, the mastery_course column; P(mastery = high | study so far = med, module difficulty = easy)
     cell = [r for r in _train(v3 / "oulad_mastery.csv") if r["study_so_far"] == "med" and r["module_difficulty"] == "easy"]
-    n = sum(r["mastery"] == "high" for r in cell)
+    n = sum(r["mastery_course"] == "high" for r in cell)
     assert t["mastery"]["values"][1][0][2] == pytest.approx((n + 1) / (len(cell) + 3), abs=1e-12)
-    # #10: train rows; P(decile 7 | overall mastery = high, preparation = low), for each difficulty level
-    cell = [r for r in _train(v3 / "oulad_exam_standing.csv")
-            if r["overall_mastery"] == "high" and r["preparation"] == "low"]
-    n = sum(int(r["exam_standing"]) == 7 for r in cell)
-    for d in range(3):
+    # #10: train rows of the proxy CSV; P(decile 7 | overall mastery = high, preparation = low, difficulty d)
+    for d, level in enumerate(DIFFICULTY3):
+        cell = [r for r in _train(v3 / "oulad_exam_standing_proxy.csv")
+                if (r["overall_mastery"], r["preparation"], r["exam_difficulty"]) == ("high", "low", level)]
+        n = sum(int(r["exam_standing"]) == 7 for r in cell)
         assert t["exam_standing"]["values"][2][0][d][6] == pytest.approx((n + 1) / (len(cell) + 10), abs=1e-12)
     # #16: already train counts; P(stress now = high | load now = med)
     rows = [r for r in _rows(v3 / "studentlife_stress_now_counts.csv") if r["load_now"] == "med"]
@@ -161,8 +161,8 @@ def test_criterion_2_course_difficulty_prior_counts_one_data_point_per_presentat
     assert committed_build["tables"]["course_difficulty"]["values"] == pytest.approx(_smoothed(counts))
 
 
-def test_criterion_3_exam_standing_uses_the_same_smoothed_columns_for_every_exam_difficulty(committed_build):
-    t = committed_build["tables"]["exam_standing"]
+def test_criterion_3_within_assessment_exam_standing_uses_the_same_smoothed_columns_for_every_exam_difficulty():
+    t = pub.build(variant="within_assessment")["tables"]["exam_standing"]
     assert t["parents"] == ["overall_mastery", "preparation", "exam_difficulty"]
     for per_prep in t["values"]:
         for slices in per_prep:
@@ -174,13 +174,13 @@ def test_criterion_3_exam_standing_uses_the_same_smoothed_columns_for_every_exam
 
 def test_criterion_4_course_relative_variant_builds_both_variants_from_synthetic_csvs(synthetic, tmp_path):
     t, bins = synthetic
-    default = pub.build(t, bins)
-    variant = pub.build(t, bins, variant="course_relative")
-    assert default["variant"] == "default" and variant["variant"] == "course_relative"
+    previous = pub.build(t, bins, variant="within_assessment")
+    variant = pub.build(t, bins)  # no flag: course_relative (issue #270)
+    assert previous["variant"] == "within_assessment" and variant["variant"] == "course_relative"
     # mastery is counted on mastery_course instead of mastery, from the same train rows
     train = _train(t / "oulad_mastery.csv")
     cell = [r for r in train if r["study_so_far"] == "low" and r["module_difficulty"] == "hard"]
-    for col, tab in (("mastery", default), ("mastery_course", variant)):
+    for col, tab in (("mastery", previous), ("mastery_course", variant)):
         counts = [sum(r[col] == s for r in cell) for s in LEVELS3]
         assert tab["tables"]["mastery"]["counts"][0][2] == counts
     # exam standing: the proxy CSV with all 27 parent rows counted (no tying), the default CSV is tied
@@ -192,9 +192,9 @@ def test_criterion_4_course_relative_variant_builds_both_variants_from_synthetic
     assert sum(sum(c) for p in got["counts"] for q in p for c in q) == len(proxy)
     # the CLI writes the variant to the given --out
     out = tmp_path / "variant.json"
-    subprocess.run([sys.executable, "-m", "bsp_priors.publish_v3", "--out", str(out), "--variant", "course_relative",
+    subprocess.run([sys.executable, "-m", "bsp_priors.publish_v3", "--out", str(out), "--variant", "within_assessment",
                     "--tables", str(t), "--bins", str(bins)], check=True, capture_output=True)
-    assert json.loads(out.read_text())["variant"] == "course_relative"
+    assert json.loads(out.read_text())["variant"] == "within_assessment"
 
 
 def test_criterion_4_default_variant_cli_writes_the_given_out(synthetic, tmp_path):
@@ -302,3 +302,57 @@ def test_issue_238_no_table_explanation_calls_a_node_the_action(committed_build)
     hours = committed_build["tables"]["study_hours"]["explanation"]
     assert "root random variable with a uniform prior" in hours
     assert "outside the network" in hours and "0 to 5 hours in turn" in hours
+
+
+# ---- Issue #270: the course-relative tables are the default
+
+
+def test_issue_270_publish_v3_with_no_flag_produces_the_course_relative_tables_and_the_committed_file_is_its_output(
+        synthetic, tmp_path, committed_build):
+    t, bins = synthetic
+    out = tmp_path / "noflag.json"
+    subprocess.run([sys.executable, "-m", "bsp_priors.publish_v3", "--out", str(out), "--tables", str(t),
+                    "--bins", str(bins)], check=True, capture_output=True)
+    noflag = json.loads(out.read_text())
+    explicit = pub.build(t, bins, variant="course_relative", built_at=noflag["built_at"])
+    _assert_same(noflag, explicit)
+    assert pub.DEFAULT_VARIANT == constants.MASTERY_RANK_SCOPE == "course_relative"
+    committed = json.loads(COMMITTED.read_text())
+    assert committed["variant"] == "course_relative" == committed["constants"]["MASTERY_RANK_SCOPE"]
+    _assert_same(committed, {**committed_build, "built_at": committed["built_at"]})
+    # #6 counted on mastery_course, #10 on the proxy CSV with all 27 parent combinations (no tying)
+    mastery = _train(pub.V3 / "oulad_mastery.csv")
+    got = committed["tables"]["mastery"]["counts"]
+    for i, s in enumerate(LEVELS3):
+        for j, d in enumerate(DIFFICULTY3):
+            cell = [r for r in mastery if (r["study_so_far"], r["module_difficulty"]) == (s, d)]
+            assert got[i][j] == [sum(r["mastery_course"] == m for r in cell) for m in LEVELS3]
+    proxy = _train(pub.V3 / "oulad_exam_standing_proxy.csv")
+    counts = committed["tables"]["exam_standing"]["counts"]
+    assert sum(sum(c) for p in counts for q in p for c in q) == len(proxy)
+    assert all(sum(c) > 0 for p in counts for q in p for c in q)  # all 27 parent combinations have data
+    assert counts[1][1][0] != counts[1][1][2]  # Exam difficulty now matters: the #8 -> #10 edge is active
+
+
+def test_issue_270_the_previous_default_is_reproducible_with_the_within_assessment_flag_and_is_not_committed(tmp_path):
+    out = tmp_path / "within.json"
+    subprocess.run([sys.executable, "-m", "bsp_priors.publish_v3", "--out", str(out), "--variant", "within_assessment"],
+                   check=True, capture_output=True)
+    previous = json.loads(out.read_text())
+    assert previous["variant"] == "within_assessment" == previous["constants"]["MASTERY_RANK_SCOPE"]  # names its variant
+    _assert_same(previous, pub.build(variant="within_assessment", built_at=previous["built_at"]))
+    # the previous default: mastery from the within-assessment column, exam standing from the real exams, tied
+    exam = previous["tables"]["exam_standing"]
+    assert sum(sum(s[0]) for row in exam["counts"] for s in row) == len(_train(pub.V3 / "oulad_exam_standing.csv"))
+    assert all(s[0] == s[1] == s[2] for row in exam["values"] for s in row)
+    assert previous["tables"]["mastery"]["counts"] != json.loads(COMMITTED.read_text())["tables"]["mastery"]["counts"]
+    assert json.loads(COMMITTED.read_text())["variant"] != "within_assessment"
+
+
+def test_issue_270_mastery_and_exam_standing_are_laplace_counted_with_no_zero_and_rows_summing_to_one(committed_build):
+    for name in ("mastery", "exam_standing"):
+        t = committed_build["tables"][name]
+        for v, c in zip(_leaves(t["values"]), _leaves(t["counts"]), strict=True):
+            assert min(v) > 0 and abs(sum(v) - 1) < 1e-9, name
+            assert v == pytest.approx(_smoothed(c), abs=1e-12), name  # (N(x, u) + 1) / (N(u) + |X|), alpha = 1
+    assert committed_build["alpha"] == 1.0

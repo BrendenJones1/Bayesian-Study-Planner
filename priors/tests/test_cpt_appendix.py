@@ -85,22 +85,20 @@ def test_criterion_2_learned_and_linking_tables_are_printed_in_full_with_counts_
         assert SMOOTHING in sec
         assert "data points per free parameter" in sec
         parents = list(t["parent_states"].values())
-        if key == "exam_standing":
-            parents = parents[:2]  # printed once, for every Exam difficulty level
         if not parents:
             assert has_row(sec, ["Probability"], p3(t["values"]))
             assert has_row(sec, ["Count N(x)"], [app.count_str(c) for c in t["counts"]])
             continue
         for combo in itertools.product(*(range(len(p)) for p in parents)):
             labels = [p[i] for p, i in zip(parents, combo)]
-            idx = (*combo, 0) if key == "exam_standing" else combo
+            idx = combo
             counts = app._get(t["counts"], idx)
             assert has_row(sec, labels, p3(app._get(t["values"], idx)))
             assert has_row(sec, labels, [*[app.count_str(c) for c in counts], app.count_str(sum(counts))])
 
 
 def test_criterion_2_data_points_per_free_parameter_are_the_counts_report_figures(text):
-    expected = {5: ("182", "6", "30.3"), 6: ("124,729", "18", "6,929.4"), 10: ("3,941", "81", "48.7"),
+    expected = {5: ("182", "6", "30.3"), 6: ("124,729", "18", "6,929.4"), 10: ("107,775", "243", "443.5"),
                 16: ("1,611", "6", "268.5"), 18: ("895", "18", "49.7"), 11: ("349,993", "100", "3,499.9")}
     for node, (rows_counted, free, per) in expected.items():
         sec = section(text, node)
@@ -108,14 +106,19 @@ def test_criterion_2_data_points_per_free_parameter_are_the_counts_report_figure
         assert f"**{per} data points per free parameter**" in sec
 
 
-def test_criterion_2_exam_standing_prints_the_nine_counted_rows_once_and_says_they_apply_to_every_exam_difficulty(text):
+def test_issue_270_exam_standing_prints_all_27_counted_rows_from_the_exam_proxy_csv(text):
     sec = section(text, 10)
-    probability_rows = [r for r in rows(sec) if len(r) == 12 and r[0] in LEVELS3]
-    assert len(probability_rows) == 9  # 2 parents + 10 deciles
+    probability_rows = [r for r in rows(sec) if len(r) == 13 and r[0] in LEVELS3]
+    assert len(probability_rows) == 27  # 3 parents + 10 deciles, every Exam difficulty level counted
     flat = sec.replace("\n", " ")
-    assert "same rows apply to every Exam difficulty level" in flat
-    assert "All six real OULAD exams have Exam difficulty = med" in flat
-    assert "16.2 data points per free parameter" in flat  # the full 27-row view, flagged in the counts report
+    assert "oulad_exam_standing_proxy.csv" in flat and "exam behaviour is approximated by assessment behaviour" in flat
+    assert "parent combinations with no data: 0" in flat and "issue #218" in flat
+
+
+def test_issue_270_mastery_section_says_the_child_is_ranked_against_the_whole_presentation(text):
+    flat = section(text, 6).replace("\n", " ")
+    assert "`mastery_course` (child)" in flat and "a hard module lowers mastery" in flat
+    assert '"course_relative"' in flat  # MASTERY_RANK_SCOPE, from the JSON
 
 
 def test_criterion_2_linking_table_prints_the_pooled_table_and_counts_the_per_course_tables(text, cpts):

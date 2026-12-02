@@ -72,11 +72,11 @@ Greedy marginal allocation (Fox 1966) adds one hour at a time to the course whos
 
 | Source | Greedy optimal | Optimality rate | Worst loss (EU) |
 | --- | --- | --- | --- |
-| Simulated runs, 4 weeks × 3 seeds | 124 of 143 | 86.7% | 0.01526794 |
+| Simulated runs, 4 weeks × 3 seeds | 143 of 145 | 98.6% | 0.01091258 |
 | Named scenarios | 46 of 46 | 100.0% | 0 |
 | Synthetic random instances (a stress test of the solver, not student behaviour) | 1519 of 2000 | 75.9% | 1.15626574 |
 
-Source: `eval/results/greedy_vs_dp.md`. On the model's own instances greedy found the optimum on 124 of 143 (source: eval/results/greedy_vs_dp.md) simulated runs, and the worst loss was 0.01526794 (source: eval/results/greedy_vs_dp.md) EU. On synthetic instances whose rows diminish, greedy was optimal in 100.0% (source: eval/results/greedy_vs_dp.md) of cases; on threshold-shaped rows in 59.2% (source: eval/results/greedy_vs_dp.md).
+Source: `eval/results/greedy_vs_dp.md`. On the model's own instances greedy found the optimum on 143 of 145 (source: eval/results/greedy_vs_dp.md) simulated runs, and the worst loss was 0.01091258 (source: eval/results/greedy_vs_dp.md) EU. On synthetic instances whose rows diminish, greedy was optimal in 100.0% (source: eval/results/greedy_vs_dp.md) of cases; on threshold-shaped rows in 59.2% (source: eval/results/greedy_vs_dp.md).
 
 ## Calendar output per action
 
@@ -96,11 +96,11 @@ Status: these writes have been run in dry-run mode only, where every request is 
 
 The spec asks for a utility that "balances exam success against student stress". The utility has both terms, and λ sets their exchange rate. At the presets 1, 5 and 20 the trade-off now shows in the plans:
 
-- The typical persona keeps one plan at all three presets, and the struggling and advanced personas do not: the three presets give the same plan for 1 of 3 (source: eval/results/personas_v3.md) personas under the default tables. The struggling persona gets 6 h at Grades first, 1 h at Balanced and 0 h at Well-being first; the advanced persona gets 2 h, 2 h and 0 h (source: eval/results/personas_v3.md). Both 0 h days are rest days chosen by expected utility. No persona or scenario gets more total hours at a higher λ (checked for every scenario under both table variants by a test in `eval/tests/test_personas_v3.py`).
-- From 0 h to 5 h, E[stress next] rises by at most 0.0134 (source: eval/results/sensitivity_v3.md) across the five simulated students, while P(final ≥ t) rises by up to 0.0445 (source: eval/results/sensitivity_v3.md) for the courses bounds do not settle. At λ = 5 the extra stress cost of 5 h over 0 h is at most 0.0671 (source: eval/results/sensitivity_v3.md), and at λ = 20 it is at most 0.2683 (source: eval/results/sensitivity_v3.md).
-- The far-below student (target 70%, coursework 50%) rests at all three presets under the default tables, a rest day chosen by expected utility (source: eval/results/personas_v3.md). In the wider sweep it gets 5 h at λ = 0.1 and 2 h at λ = 0.4 (source: eval/results/personas_v3.md), the old Grades first and Balanced settings. Under the `course_relative` variant it gets 4 h, 1 h and 0 h at the three presets (source: eval/results/personas_v3.md).
-- In the wider sweep, the struggling persona's plan first changes at λ = 5 and becomes a rest day at λ = 10 (source: eval/results/personas_v3.md); the advanced persona's changes at λ = 10 and becomes a rest day at λ = 20 (source: eval/results/personas_v3.md). The typical persona's plan does not change anywhere from 0.1 to 50, because its E[stress next] is flat in hours when tomorrow's load is already high.
+- The typical persona keeps one plan at all three presets, and the struggling and advanced personas do not: the three presets give the same plan for 1 of 3 (source: eval/results/personas_v3.md) personas on the committed `course_relative` tables. The struggling persona gets 6 h at Grades first, 6 h at Balanced and 0 h at Well-being first; the advanced persona gets 2 h, 2 h and 0 h (source: eval/results/sensitivity_v3.md). Both 0 h days are rest days chosen by expected utility. No persona or scenario gets more total hours at a higher λ (checked for every scenario under both table variants by a test in `eval/tests/test_personas_v3.py`).
+- From 0 h to 5 h, E[stress next] rises by at most 0.0134 (source: eval/results/sensitivity_v3.md) across the five simulated students, while P(final ≥ t) rises by up to 0.0991 (source: eval/results/sensitivity_v3.md) for the courses bounds do not settle. At λ = 5 the extra stress cost of 5 h over 0 h is at most 0.0671 (source: eval/results/sensitivity_v3.md), and at λ = 20 it is at most 0.2683 (source: eval/results/sensitivity_v3.md).
+- The far-below student (target 70%, coursework 50%) gets 5 h at Grades first and rests at Balanced and Well-being first on the committed tables, rest days chosen by expected utility; in the wider sweep it rests from λ = 5 (source: eval/results/personas_v3.md). On the previous `within_assessment` tables it rests at all three presets.
+- In the wider sweep, the struggling persona's plan first changes, and becomes a rest day, at λ = 20 (source: eval/results/personas_v3.md); the advanced persona's changes at λ = 10 and becomes a rest day at λ = 20 (source: eval/results/personas_v3.md). The typical persona's plan does not change anywhere from 0.1 to 50, because its E[stress next] is flat in hours when tomorrow's load is already high.
 
-The seven-day simulation now has rest days from expected utility, 17 in total over three seeds and three personas (source: eval/results/sim_v3/summary.md).
+The seven-day simulation now has rest days from expected utility, 14 in total over three seeds and three personas (source: eval/results/sim_v3/summary.md).
 
 [limitations.md](limitations.md) states this with the other findings, and [demonstration.md](demonstration.md) gives the plans.

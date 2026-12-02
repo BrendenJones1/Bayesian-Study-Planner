@@ -153,11 +153,11 @@ States are listed in index order (index 0 first). Three-level nodes have levels 
 | 3 | Days left | `le2`, `d3_7`, `gt7` | — | Uniform prior, unused | Always observed, from the exam date |
 | 4 | Study hours | `0`, `1`, `2`, `3`, `4`, `5` | — | Hand-built uniform prior, unused | Always set, by the decision layer, to each option in turn |
 | 5 | Difficulty Dᵢ | `easy`, `med`, `hard` | #1 | **Learned, OULAD** | Observed when module i has a graded item with visible class statistics: class mean vs course mean, ±5 points. Otherwise predicted from #1 |
-| 6 | Mastery Mᵢ | `low`, `med`, `high` | #2, #5 | **Learned, OULAD.** One shared table; each OULAD assessment stands in for a module | Observed: thirds of the student's class percentile on module i's graded items. Predicted when not graded |
+| 6 | Mastery Mᵢ | `low`, `med`, `high` | #2, #5 | **Learned, OULAD.** One shared table; each OULAD assessment stands in for a module; the score is ranked among all the presentation's non-exam scores | Observed: thirds of the student's module score ranked against the whole course's score distribution (Inputs and evidence). Predicted when not graded or when the statistics are hidden |
 | 7 | Preparation | `low`, `med`, `high` | #2, #4, #3 | Hand-built rule | Never observed |
 | 8 | Exam difficulty | `easy`, `med`, `hard` | D₁…D_K | Deterministic: mean of levels, rounded half up | Never observed |
 | 9 | Overall mastery | `low`, `med`, `high` | M₁…M_K | Deterministic: coverage-weighted mean of levels, rounded half up | Never observed |
-| 10 | Exam standing | deciles `1`…`10` (1 = lowest) | #9, #7, #8 | **Learned, OULAD** | Never observed |
+| 10 | Exam standing | deciles `1`…`10` (1 = lowest) | #9, #7, #8 | **Learned, OULAD**, every assessment as an exam proxy, all 27 parent combinations | Never observed |
 | 11 | Exam % | `<50`, `50-54`, `55-59`, `60-63`, `64-67`, `68-71`, `72-75`, `76-79`, `80-84`, `85-89`, `90-100` | #10 | **Empirical linking**, UBC Grades, smoothed | Never observed |
 | 12 | Final % | the same 11 bins | #13, #11 (and the constant w) | Deterministic: (1 − w)·coursework + w·exam | **Query variable:** P(final ≥ t) |
 | 13 | Coursework % | the same 11 bins | — | Uniform prior, unused | Observed from Canvas |
@@ -172,7 +172,7 @@ Constants, not nodes: the exam's weight w (syllabus or assignment-group weight),
 
 **Why the two branches can be queried separately.** The grade branch is {#1, #2, #5–#13}; the stress branch is {#14–#18}. No edge joins them. The only nodes with children in both are #3 and #4, both roots, so every path between the branches passes through #3 or #4 as a fork (for example #7 ← #4 → #17). A fork is blocked when its middle node is observed, and #3 and #4 are in the evidence of every query. So the branches are d-separated given the evidence: a stress tap or a deadline cannot change P(final ≥ t), and a grade cannot change E[stress next]. Strictly this is one DAG. It is built as separate pgmpy models, one grade network per course and one stress network per day, because a multi-course day gives the two queries different values of #3 and #4 (Inference).
 
-**How difficulty reaches the action.** Through #6 (predicting ungraded modules) and through #8 → #10. Both paths are weak under the default tables; see the two pending questions in Learning the tables, and Assumptions and limitations.
+**How difficulty reaches the action.** Through #6 (a hard module lowers predicted mastery, since mastery is ranked against the whole presentation) and through #8 → #10 (Exam standing is counted on all 27 parent combinations). Both paths are active in the `course_relative` tables, the default since issue #270 (Brenden, issue #218 Q1 and Q2, Dec 2). How much they change the plan is measured in `eval/results/personas_v3.md`; see Assumptions and limitations.
 
 **Removed from v2:** the Action node, Study before the exam, Timeliness, Graded so far, Item weight, Perf thirds (replaced by mastery), Final standing, the Grade | Final standing table, and the deciles bridge between OULAD and UBC final standings. **Parked:** the personal offset (Out of scope and future work).
 
@@ -208,13 +208,13 @@ N(x, u) counts the train rows with child state x and parent combination u; |X| i
 | # | Table | CSV in `priors/tables/v3/` | One data point | Free parameters | Data points (measured so far) |
 | --- | --- | --- | --- | --- | --- |
 | 5 | P(Dᵢ \| Course difficulty) | `oulad_module_difficulty.csv` | One scored non-exam assessment of one presentation | 3 × 2 = 6 | 182 assessments, about 30 per parameter |
-| 6 | P(Mᵢ \| Study so far, Dᵢ) | `oulad_mastery.csv` | One student's score on one non-exam assessment | 9 × 2 = 18 | 155,758 rows, 124,729 in train |
-| 10 | P(Exam standing \| Overall mastery, Preparation, Exam difficulty) | `oulad_exam_standing.csv` | One student's final-exam score | Built: 9 × 9 = 81. Full table: 27 × 9 = 243 | 4,954 rows, 3,941 in train: about 49 per parameter as built (16 as a full 27-row table, with 18 combinations empty) |
+| 6 | P(Mᵢ \| Study so far, Dᵢ) | `oulad_mastery.csv` (column `mastery_course`) | One student's score on one non-exam assessment | 9 × 2 = 18 | 155,758 rows, 124,729 in train: about 6,929 per parameter |
+| 10 | P(Exam standing \| Overall mastery, Preparation, Exam difficulty) | `oulad_exam_standing_proxy.csv` | One student's score on one non-exam assessment, treated as an exam | 27 × 9 = 243 | 134,583 rows, 107,775 in train: about 444 per parameter; smallest parent combination 208 |
 | 16 | P(Stress now \| Load now) | `studentlife_stress_now_counts.csv` | One stress response | 3 × 2 = 6 | 1,611 train responses at W = 3 |
 | 18 | P(Stress next \| Stress now, Load tomorrow) | `studentlife_stress_next_counts.csv` | One pair of consecutive responses of one student | 9 × 2 = 18 | 895 train pairs at W = 3; smallest parent row 63 |
 | 11 | P(Exam % \| Exam standing), per course | `ubc_linking_counts.csv` | One student's final grade in a UBCO course | 10 × 10 = 100 per course | 305 of 1,418 courses have 300+ students |
 
-**The counts check.** `python -m bsp_priors.counts_report` writes `docs/v3-data-counts.md`: for every learned table and the linking table, the rows in the CSV, the free parameters (parent combinations × (child states − 1)), the data points per free parameter, and the smallest count in any parent combination. A table passes with at least 10 train data points per free parameter. The report flags any table below that and any parent combination with no data. A flagged table is coarsened or raised as a question, never silently patched. The figures in the table above are the report's (`docs/v3-data-counts.md`, regenerated by the command). It flags two things as questions: the 18 empty parent combinations of the full 27-row #10 table, and the per-course #11 tables, of which 225 of 305 are below 10 data points per parameter (the pooled table has about 3,500).
+**The counts check.** `python -m bsp_priors.counts_report` writes `docs/v3-data-counts.md`: for every learned table and the linking table, the rows in the CSV, the free parameters (parent combinations × (child states − 1)), the data points per free parameter, and the smallest count in any parent combination. A table passes with at least 10 train data points per free parameter. The report flags any table below that and any parent combination with no data. A flagged table is coarsened or raised as a question, never silently patched. The figures in the table above are the report's (`docs/v3-data-counts.md`, regenerated by the command). It flags one thing as a question: the per-course #11 tables, of which 225 of 305 are below 10 data points per parameter (the pooled table has about 3,500). Counted on the six real exams, #10 had 18 of its 27 parent combinations empty; the exam-proxy table it is now counted on (issue #270) has data in all 27.
 
 **Rules common to the OULAD CSVs** (`python -m bsp_priors.oulad_v3 --raw <dir> --out priors/tables/v3`):
 
@@ -235,22 +235,24 @@ N(x, u) counts the train rows with child state x and parent combination u; |X| i
 **#6 Mastery — `oulad_mastery.csv`.** One row per non-withdrawn student per scored non-exam assessment.
 
 - `code_module`, `code_presentation`, `id_assessment`, `split`.
-- `mastery` (child, default): the third of the score's rank within that assessment of that presentation. This is the overview's "class percentile on module i's graded items".
-- `mastery_course` (child, variant only): the third of the score's rank among all non-exam assessment scores of the presentation.
+- `mastery_course` (child, published): the third of the score's rank among all non-exam assessment scores of the presentation, so a hard assessment lowers it.
+- `mastery` (child of the `within_assessment` variant, the default before issue #270): the third of the score's rank within that assessment of that presentation.
 - `study_so_far` (parent): the third, within the presentation, of the student's total VLE clicks dated strictly before the assessment date. Students with no clicks count as zero.
 - `module_difficulty` (parent): the assessment's label from the #5 CSV.
-- Which child is counted is the constant `MASTERY_RANK_SCOPE`, default `"assessment"`.
-- **Pending question.** With mastery ranked inside one assessment, P(M | D) is nearly flat by construction: a rank within the class cancels a difficulty the whole class shares, and D acts only through its interaction with Study so far. Built now: `mastery`. Alternative: `mastery_course`, used by `publish_v3 --variant course_relative`, where a hard assessment does lower mastery.
+- Which child is counted is the constant `MASTERY_RANK_SCOPE`, which names the `publish_v3` variant: `"course_relative"` (the default and the committed `cpts-v3.json`) counts `mastery_course`; `"within_assessment"` counts `mastery`.
+- **Decided (Brenden, issue #218 Q1, Dec 2; built in issue #270).** With mastery ranked inside one assessment, P(M | D) is nearly flat by construction: a rank within the class cancels a difficulty the whole class shares, and D acts only through its interaction with Study so far. The published table therefore counts `mastery_course`, where a hard assessment lowers mastery (on the train rows, before smoothing, P(low mastery) is 0.144 for an easy assessment and 0.452 for a hard one). The previous default stays reproducible with `python -m bsp_priors.publish_v3 --variant within_assessment --out <file>` and is never the committed file.
+- **Canvas evidence.** The extension ranks the student's module score against a course-wide score distribution: the equal-weight mixture, over the course's graded non-exam items with visible `score_statistics` dated before now, of each item's piecewise-linear CDF through (min, lower quartile, median, upper quartile, max), on percent scores; then thirds. See Inputs and evidence.
 
-**#10 Exam standing — `oulad_exam_standing.csv`.** One row per non-withdrawn student per final exam with a score. Only 6 presentations have exam scores (CCC 2014B and 2014J, DDD 2013B, 2013J, 2014B and 2014J).
+**#10 Exam standing — `oulad_exam_standing_proxy.csv` (published) and `oulad_exam_standing.csv` (the real exams).** The real-exam CSV has one row per non-withdrawn student per final exam with a score. Only 6 presentations have exam scores (CCC 2014B and 2014J, DDD 2013B, 2013J, 2014B and 2014J).
 
 - `code_module`, `code_presentation`, `id_assessment`, `split`.
 - `exam_standing` (child): the decile, 1 to 10, of the exam score's rank within the presentation.
 - `overall_mastery` (parent): the mean of the student's `mastery` levels over the non-exam assessments dated before the exam that the student has a score for, rounded half up. A student with none has no row.
 - `exam_difficulty` (parent): the mean of the `module_difficulty` levels of those assessments, rounded half up.
 - `preparation` (parent): the third, within the presentation, of the student's VLE clicks in the `PREP_WINDOW_DAYS` = 14 days before the exam date. This is a proxy: OULAD has no study hours. Sensitivity check: 7 and 28 days.
-- **What is built, and why.** All 6 real exams come out as `exam_difficulty = med`, so 18 of the 27 parent combinations have no data. Following the overview ("if a table falls short, coarsen it or ask"), the table is counted on (`overall_mastery`, `preparation`) only: 9 parent combinations × 9 = 81 free parameters. The same smoothed columns are copied to every Exam difficulty level. The edge #8 → #10 stays in the network but changes nothing until this is decided. The table's `explanation` field says so.
-- **Pending question.** Alternative: `oulad_exam_standing_proxy.csv`, also written by the builder. One row per student per scored assessment, treating every assessment as an exam proxy: `exam_difficulty` is that assessment's own `module_difficulty`, `exam_standing` is the decile of its score among all assessment scores of the presentation, and the other parents are computed as above relative to its date, with `mastery_course`. All 27 parent combinations are counted. It is published only by `publish_v3 --variant course_relative`, never as the committed `cpts-v3.json`.
+- `overall_mastery_course` (not counted): Overall mastery from presentation-wide ranks known before the exam (each earlier score ranked among the presentation's non-exam scores dated before the exam). It is the evidence the published tables see on a real exam, used by the held-out evaluation only.
+- **What is built, and why (Brenden, issue #218 Q2, Dec 2; built in issue #270).** All 6 real exams come out as `exam_difficulty = med`, so 18 of the 27 parent combinations would have no data. The published table is counted from `oulad_exam_standing_proxy.csv`, also written by the builder: one row per student per scored non-exam assessment, treating every assessment as an exam proxy. `exam_difficulty` is that assessment's own `module_difficulty`, `exam_standing` is the decile of its score among all non-exam scores of the presentation, and the other parents are computed as above relative to its date. Overall mastery there ranks each of the student's earlier scores among the presentation's non-exam scores dated strictly before the row (invariant 5b; issue #270 review), not against the whole presentation as `mastery_course` does; on the real exams `overall_mastery_course` is built the same way. All 27 parent combinations have data (smallest 208 train rows), so the edge #8 → #10 is active. **Limitation:** exam behaviour is approximated by assessment behaviour; on the real exams' held-out rows the proxy table is less accurate than a coursework-only predictor learned on the real exams (`eval/results/heldout_v3/README.md`).
+- The previous build, counted on the real exams on (`overall_mastery`, `preparation`) only and copied to every Exam difficulty level, stays reproducible with `publish_v3 --variant within_assessment`.
 
 **#16 and #18 Stress — `studentlife_stress_now_counts.csv`, `studentlife_stress_next_counts.csv`.** Row-level StudentLife data may not be committed, so the committed CSVs hold counts: one row per (`load_now`, `stress_now`) with the train `count`, and one row per (`stress_now`, `load_tomorrow`, `stress_next`) with the train `count`. No student id, response text or time finer than a day is written. The row-level rule behind the counts is `build_rows(responses, deadlines, W)` in `studentlife_v3.py`:
 
@@ -313,10 +315,10 @@ N(x, u) counts the train rows with child state x and parent combination u; |X| i
 
   and each final bin's probability is the difference at its edges. w = 0 returns the coursework bin, w = 1 the exam bin. `p_at_least(dist, t)` sums the bins at or above t and spreads the bin containing t uniformly. The same formula is used in both languages; fixtures pin it.
 
-**`cpts-v3.json` schema** (`python -m bsp_priors.publish_v3 --out priors/tables/cpts-v3.json`):
+**`cpts-v3.json` schema** (`python -m bsp_priors.publish_v3 --out priors/tables/cpts-v3.json`; the default variant is `course_relative`, and `--variant within_assessment` builds the previous default for comparison):
 
 ```
-{ "model_version": "3.0.0", "built_at": "...", "alpha": 1.0, "variant": "default",
+{ "model_version": "3.0.0", "built_at": "...", "alpha": 1.0, "variant": "course_relative",
   "constants": { every assumed number, mirrored from constants_v3.py },
   "cut_points": { "load_deadlines_window_days": 3, "load": {"low_max": 0, "med_max": 1},
                   "module_difficulty_points": 5, "study_spacing_days_per_week": {"low_max": 2, "med_max": 4} },
@@ -432,7 +434,7 @@ The plan is read back from the stored arg-max choices. Cost: 6n grade queries an
 | `MODULE_DIFFICULTY_POINTS` | ±5 points | #5 and its evidence | ±3, ±8 |
 | `STUDY_SPACING_CUTS` | 2 and 4 study days per week (pending, Q7 in #218) | #2 timer evidence | Each ±1 |
 | `LINKING_MIN_STUDENTS` | 300 | #11: own table or pooled | 100, 1,000 |
-| `MASTERY_RANK_SCOPE` | `"assessment"` | #6 child column | `course_relative` variant |
+| `MASTERY_RANK_SCOPE` | `"course_relative"` | #6 child column and #10's rows (the `publish_v3` variant) | `within_assessment` variant |
 
 ## Calendar
 
@@ -462,7 +464,7 @@ The plan is read back from the stored arg-max choices. Cost: 6n grade queries an
 
 - **Exam dates.** Read from Canvas assignments and Canvas calendar events (GET only). The student can add an exam by hand (course, date, covered modules) or correct a date; a correction wins until cleared. Days left is counted in whole local days from the planned day to the exam: 1–2 is `le2`, 3–7 is `d3_7`, 8 or more is `gt7`. A course whose exam is on the planned day or earlier is not planned.
 - **Modules on the exam (K).** The covered modules come from `extension/src/canvas/coverage.ts` (modules released since the previous exam) or the student's choice. Built now: fewer than 3 is rejected with a message asking for at least 3; more than 8 is capped at the 8 most recently released, with a message. **Pending question** (Q8 in #218): whether rejecting an exam with 1 or 2 modules is the right behaviour.
-- **Mastery Mᵢ.** The third of the student's class percentile on module i's graded items (`interpolatePercentile` on the Canvas five-number summary, then `level`). Ungraded modules are unobserved.
+- **Mastery Mᵢ** (issue #270, matching the `course_relative` #6). The student's module score (the weighted mean of their scores on module i's graded items, as a fraction of points) ranked against the course's score distribution, then cut into thirds (`level`: below 1/3 low, below 2/3 med, else high). The distribution is approximated from Canvas `score_statistics` as the equal-weight mixture, over the course's non-exam items (not an exam or midterm) dated before now with all five statistics visible, of each item's piecewise-linear CDF through (min, lower quartile, median, upper quartile, max), on percent scores (`courseScoreCdf` and `moduleScore` in `extension/src/model/v3/evidence.ts`). Ungraded modules are unobserved, and so is a module none of whose graded items has visible statistics, or any module of a course with none visible. Only levels leave the course; raw scores never cross datasets (5c).
 - **Difficulty Dᵢ and hidden statistics.** Canvas returns `score_statistics` only if the instructor enables it and enough students are graded. When a module has a graded item with a visible class mean, Dᵢ is observed: class mean vs course mean within item type, ±5 points (`conceptDifficulty`). Otherwise Dᵢ is unobserved and predicted from Course difficulty. How often statistics are hidden in the available courses is measured and reported.
 - **Coursework % and w.** Coursework % is the bin of the student's current Canvas grade excluding the exam. w is the exam's share of the course grade, from assignment-group weights or manual entry. Ungraded coursework is assumed to follow the current average.
 - **Study so far evidence order** (per course, invariant 5j):
@@ -508,7 +510,7 @@ Expected actions are written as tests. They assert relations (more than, differs
 | What | How | Output |
 | --- | --- | --- |
 | **Personas** | Struggling (mastery mostly low, little study so far, coursework near the target or below, heavy load), typical (med), advanced (high, coursework above the target). Tests: the three plans are not all the same under Balanced; the struggling student gets at least as many hours as the advanced one under Grades first; Grades first never gives fewer total hours than Well-being first; a student far below the target is told to rest at Well-being first | `eval/results/personas_v3.md` |
-| **Difficulty scenarios** | The same student with easy modules and with hard modules. The chosen actions are recorded under the default tables and under the `course_relative` variant. The test asserts they differ under at least one; if they are equal under the default, the results say so in the first line | Same file |
+| **Difficulty scenarios** | The same student with easy modules and with hard modules. The chosen actions are recorded under the committed `course_relative` tables and under the previous `within_assessment` tables. The test asserts they differ under the committed tables, per persona, with an expected failure (and the measured plans) for each persona where they do not; the results say so in the first line | Same file |
 | **Days-left and multi-course scenarios** | The same student at `gt7`, `d3_7` and `le2`: at least two of the three actions differ. A three-course day gives different hours to at least two courses | Same file |
 | **Multi-day simulation** | `simulate(persona, days=7, seed)`: the 7 days before an exam, re-planned each night, revealing simulated grades, timer sessions, deadlines and stress taps along the way. Each night uses only evidence dated before it. Calendar requests come from `sync_requests`, so re-planned days patch or delete earlier blocks. At least one persona has three courses | `python -m bsp_eval.simulate --persona all --out eval/results/sim_v3`: day-by-day tables, one `.ics` per persona, `summary.md` with the three weeks side by side |
 | **Held-out calibration** | OULAD test students (split by student). #6 and #10: multi-class Brier score and log-loss against the marginal. End to end: P(final ≥ t) at two targets, with Brier score, log-loss and a 10-bin calibration plot, against a baseline that uses coursework only. Preparation is set from the OULAD proxy, so the hand-built #7 plays no part | `eval/results/heldout_v3/` |
@@ -516,7 +518,7 @@ Expected actions are written as tests. They assert relations (more than, differs
 | **Greedy vs DP** | `compare` over every simulated day plus random instances: optimality rate, average and worst loss, the worst case's EU table | `eval/results/greedy_vs_dp.md` |
 | **Calendar demo** | The pipeline with `--live` writing every action in A to the test calendar: blocks of 1 to 5 h, the 5 h block busy and mandatory, a multi-course day, a rest day, a re-plan that updates instead of duplicating. The extension doing the same for a real course | Screenshots (Google Calendar, and Apple Calendar through the Google account) for the report and video |
 
-What the simulation is expected to show: the struggling student front-loads study, the advanced student rests more, and hard modules pull hours earlier. The last of these depends on the pending questions about difficulty.
+What the simulation is expected to show: the struggling student front-loads study, the advanced student rests more, and hard modules pull hours earlier. The last of these is not testable in the simulation, where each persona's module difficulty is fixed; the difficulty scenarios test it.
 
 ## Report map
 
@@ -538,10 +540,11 @@ Drafts live under `docs/report/`. Numbers are quoted from committed results file
 
 The assumed numbers are listed in one table under Decision layer, each with its sensitivity check.
 
-- **Difficulty may not change the action under the default tables.** Mastery and Exam standing are ranks within a class, and a rank cancels a difficulty the whole class shares, so P(M | D) is nearly flat. The built #10 is tied across Exam difficulty, so the edge #8 → #10 is inert. Under the default, the spec's demonstration that "different concept difficulties give different actions" may therefore not hold. The personas task reports it under both the default and the `course_relative` variant. Which one ships is a pending question.
+- **Difficulty changes the action, and part of the effect is mechanical.** Mastery and Exam standing are ranked against the whole presentation (the `course_relative` tables, Brenden's decision on issue #218, Dec 2), so a hard module lowers predicted mastery and Exam difficulty reaches Exam standing. With every module easy against every module hard, at Balanced, all three personas' plans change (`eval/results/personas_v3.md`); ranked within one assessment, the previous default, none did. On the exam-proxy rows the difficulty parents come from the assessment's own class mean while the outcome is a rank in the same presentation, so part of the difficulty effect is by construction.
+- **Exam behaviour is approximated by assessment behaviour.** #10 is counted on every non-exam assessment treated as an exam, because only six OULAD presentations have exam scores, all of one difficulty. On the real exams' held-out rows this table is less accurate than a coursework-only predictor learned on the real exams.
 - **Transfer.** OULAD (UK distance learning) stands in for UBC students; only within-class ranks and relative difficulty transfer. StudentLife is 48 students at one US school in 2013.
 - **Each OULAD assessment is a proxy for a "module".**
-- **Exam standing is learned from 6 presentations of 2 modules,** the only ones with exam scores.
+- **Exam standing is checked against 6 presentations of 2 modules,** the only ones with exam scores.
 - **Preparation in OULAD is proxied** by VLE clicks in the 14 days before the exam. Study so far in OULAD is thirds of clicks; in the extension it is study days per week from the timer.
 - **The Preparation rule is hand-built and capped.** Stronger students saturate sooner: with Study so far high, hours beyond the first (the second at 2 days or fewer) add nothing to Preparation, so the planner never gives that course more. With Study so far low, Preparation never saturates.
 - **Exam % linking uses final-grade distributions,** not exam scores, pooled over five years; small courses use the pooled table, and the smoothing is a visible share of every row.

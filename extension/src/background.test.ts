@@ -97,8 +97,8 @@ describe("issue 205: the nightly job", () => {
     // The expected requests: one insert per planned course, in tomorrow's free time after 10:00.
     const writes = world.calls.filter((c) => c.url.startsWith(`${GOOGLE}/calendars/`));
     expect(writes.map((c) => [c.method, c.url, (c.body as { summary: string }).summary, Date.parse((c.body as { start: { dateTime: string } }).start.dateTime)])).toEqual([
-      ["POST", `${GOOGLE}/calendars/primary/events`, "STAT 230: 1 h review", local(4, 10)],
-      ["POST", `${GOOGLE}/calendars/primary/events`, "MATH 100: 1 h review", local(4, 11)],
+      ["POST", `${GOOGLE}/calendars/primary/events`, "STAT 230: 3 h study", local(4, 10)], // #270 tables: 3 h each
+      ["POST", `${GOOGLE}/calendars/primary/events`, "MATH 100: 3 h study", local(4, 13)],
     ]);
     expect((await stores(db).own_block.getAll()).map((b) => [b.eventId, b.date])).toEqual([["bsp-1", "2026-12-04"], ["bsp-2", "2026-12-04"]]);
     expect(await stores(db).plan_run.get("last")).toEqual(run);

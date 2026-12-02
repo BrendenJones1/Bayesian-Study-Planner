@@ -35,7 +35,7 @@ export const STRESS_WEIGHTS = [0.0, 0.5, 1.0] as const; // weights on Stress nex
 export const MODULE_DIFFICULTY_POINTS = 5;
 export const STUDY_SPACING_CUTS = { low_max: 2, med_max: 4 } as const;
 export const LINKING_MIN_STUDENTS = 300;
-export const MASTERY_RANK_SCOPE = "assessment";
+export const MASTERY_RANK_SCOPE = "course_relative"; // the publish_v3 variant of the committed tables (issue #270)
 
 /** Every assumed number by its constants_v3.py name: the same keys and values as cpts-v3.json's `constants`. */
 export const ASSUMED_CONSTANTS = {
