@@ -82,6 +82,17 @@ export interface StudyOverride {
   set_at: string;
 }
 
+/**
+ * The student's stress tap for one local day (YYYY-MM-DD), key `day`: a second tap the same day replaces the first.
+ * Local only; evidence on Stress now (node 16) for a plan made that day, never sent anywhere (planner/stressTap.ts).
+ */
+export interface StressTapRecord {
+  day: string;
+  level: "low" | "med" | "high";
+  /** ISO instant of the tap. */
+  at: string;
+}
+
 /** Singleton: the student's λ preset (planner/utility.ts). */
 export interface Settings {
   id: "default";
@@ -155,6 +166,7 @@ export interface Schema {
   own_block: OwnBlock;
   plan_run: PlanRun;
   study_override: StudyOverride;
+  stress_tap: StressTapRecord;
 }
 export type StoreName = keyof Schema;
 
@@ -174,6 +186,7 @@ const KEY_PATHS: { [K in StoreName]: string } = {
   own_block: "eventId",
   plan_run: "id",
   study_override: "canvas_course_id",
+  stress_tap: "day",
 };
 
 /**
@@ -215,6 +228,9 @@ export const MIGRATIONS: ((db: IDBDatabase, tx: IDBTransaction) => void)[] = [
   },
   (db) => {
     if (!db.objectStoreNames.contains("study_override")) db.createObjectStore("study_override", { keyPath: "canvas_course_id" });
+  },
+  (db) => {
+    if (!db.objectStoreNames.contains("stress_tap")) db.createObjectStore("stress_tap", { keyPath: "day" });
   },
 ];
 export const SCHEMA_VERSION = MIGRATIONS.length;
@@ -268,4 +284,5 @@ export const stores = (db: IDBDatabase) => ({
   own_block: store(db, "own_block"),
   plan_run: store(db, "plan_run"),
   study_override: store(db, "study_override"),
+  stress_tap: store(db, "stress_tap"),
 });
