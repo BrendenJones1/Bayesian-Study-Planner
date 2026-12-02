@@ -23,7 +23,7 @@ export type Level3 = (typeof LEVELS3)[number];
 type Cpts = Pick<CptsV3File, "courses" | "cut_points">;
 
 const DAY = 86_400_000;
-const pct = (x: number) => `${Math.round(x * 100)}%`;
+const pct = (x: number) => `${(x * 100).toFixed(1)}%`; // one decimal, as bound reasons read in eval/bsp_eval/decision.py
 
 /**
  * The UBC Grades key for a Canvas course code: "MATH_O 100 001 2026W1" or "MATH 100" -> "MATH 100". The UBC Grades

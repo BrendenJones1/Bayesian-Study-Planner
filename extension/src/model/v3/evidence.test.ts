@@ -226,7 +226,15 @@ describe("targets already locked in or unreachable get P = 1 or 0 with the reaso
     const r = build({ target: 90 });
     expect(r.query).toBeNull();
     expect(r.bound).toMatchObject({ p: 0, reason: "out of reach", target: 0.9 });
-    expect(r.notes).toEqual(["Target 90% is out of reach: 72% on the 46% graded so far, with full marks on the rest, gives at most 87%."]);
+    expect(r.notes).toEqual(["Target 90% is out of reach: 72.2% on the 46.4% graded so far, with full marks on the rest, gives at most 87.1%."]);
+  });
+
+  it("issue 250: a best case of 89.6% is shown as 89.6%, not rounded up to 90% beside 'Target 90% is out of reach'", () => {
+    const graded = item("assignment:half", { weight: 50, group_id: null, due_at: at("2026-11-01"), module_ids: [] });
+    const c = { ...course, items: [graded, FINAL] };
+    const r = build({ target: 90 }, c, [sub("assignment:half", 0.792, "2026-11-01")]);
+    expect(r.notes).toEqual(["Target 90% is out of reach: 79.2% on the 50.0% graded so far, with full marks on the rest, gives at most 89.6%."]);
+    expect(r.notes.join(" ")).not.toMatch(/you will/i);
   });
 
   it("a target already locked in: P = 1, the reason, and no query, even before the exam's modules or weight are checked", () => {
@@ -235,7 +243,7 @@ describe("targets already locked in or unreachable get P = 1 or 0 with the reaso
     const r = build({ target: 50 }, c, [sub("assignment:big", 0.9, "2026-11-01")]);
     expect(r.query).toBeNull();
     expect(r.bound).toMatchObject({ p: 1, reason: "already locked in", target: 0.5 });
-    expect(r.notes).toEqual(["Target 50% is already locked in: 90% on the 60% of the course graded so far keeps the final at or above it."]);
+    expect(r.notes).toEqual(["Target 50% is already locked in: 90.0% on the 60.0% of the course graded so far keeps the final at or above it."]);
   });
 
   it("a target between the bounds gets a query and no bound", () => {
