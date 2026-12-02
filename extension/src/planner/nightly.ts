@@ -53,7 +53,7 @@ export async function onNightlyAlarm(
     console.error("Nightly plan: could not open the planner's data", e);
     return null;
   }
-  return runNightly(alarm, { identity: o.identity, now: o.now, deps: { db } });
+  return runNightly(alarm, { identity: o.identity, now: o.now, deps: { db, identity: o.identity } });
 }
 
 /**

@@ -217,6 +217,40 @@ describe("issue 205: re-plan today on demand and tomorrow nightly", () => {
   });
 });
 
+describe("a token Google rejects (401)", () => {
+  const identity = () => ({ getAuthToken: vi.fn(), removeCachedAuthToken: vi.fn(async (o: { token: string }) => void o) });
+
+  it("on free/busy: the token is removed from Chrome's cache, nothing is written, and the run says the sign-in expired", async () => {
+    const db = await fresh();
+    const w = new World([MATH(), STAT()]);
+    w.freeBusyStatus = 401;
+    const id = identity();
+    const run = await tomorrow(db, w, "tok", { identity: id });
+    expect(id.removeCachedAuthToken).toHaveBeenCalledWith({ token: "tok" });
+    expect(w.calendarWrites()).toEqual([]);
+    expect(run.written).toBeNull();
+    expect(run.message).toBe(
+      "Your Google sign-in has expired. Choose Connect Google Calendar to sign in again. Using your manual hours. " +
+        "Nothing was written to Google Calendar, so it still shows the earlier blocks.",
+    );
+    expect(run.message).not.toMatch(/Could not reach/);
+  });
+
+  it("partway through a sync: the token is removed, the run says the sign-in expired, and what went through stays recorded", async () => {
+    const db = await fresh();
+    const w = new World([MATH(), STAT()]);
+    w.failWrite = { n: 2, status: 401 };
+    const id = identity();
+    const run = await tomorrow(db, w, "tok", { identity: id });
+    expect(id.removeCachedAuthToken).toHaveBeenCalledWith({ token: "tok" });
+    expect(run.message).toBe(
+      "Your Google sign-in has expired. Choose Connect Google Calendar to sign in again. Google Calendar stopped after 1 created, " +
+        "0 updated, 0 removed; those changes were kept and recorded, and the next plan sends the rest.",
+    );
+    expect(await ids(db)).toEqual(planned(w));
+  });
+});
+
 describe("no overlapping runs", () => {
   afterEach(() => vi.unstubAllGlobals());
 

@@ -8,6 +8,23 @@ const HOUR = 3_600_000;
 
 export interface Identity {
   getAuthToken(o: { interactive: boolean; scopes: string[] }): Promise<{ token?: string } | string>;
+  removeCachedAuthToken?(o: { token: string }): Promise<void>;
+}
+
+/** Google answered 401: the token is no longer valid (expired or revoked). */
+export class TokenRejected extends Error {}
+export const SIGNED_OUT = "Your Google sign-in has expired. Choose Connect Google Calendar to sign in again.";
+
+/** Drops a token Google rejected from Chrome's cache, so the next Connect gets a fresh one. Never prompts; never throws. */
+export async function dropToken(
+  token: string,
+  identity: Identity | undefined = (globalThis as unknown as { chrome?: { identity?: Identity } }).chrome?.identity,
+): Promise<void> {
+  try {
+    await identity?.removeCachedAuthToken?.({ token });
+  } catch {
+    // Nothing more to do: the token is unusable either way.
+  }
 }
 
 /** Starts Google sign-in for free/busy and for the planner's own study blocks. Only called from the Connect button, so nothing reaches Google before a click. */
@@ -42,6 +59,7 @@ export async function busyIntervals(token: string, lo: number, hi: number, fetch
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
     body: JSON.stringify({ timeMin: new Date(lo).toISOString(), timeMax: new Date(hi).toISOString(), items: [{ id: "primary" }] }),
   });
+  if (res.status === 401) throw new TokenRejected("Google Calendar error 401");
   if (!res.ok) throw new Error(`Google Calendar error ${res.status}`);
   const body = (await res.json()) as { calendars?: { primary?: { busy?: { start: string; end: string }[] } } };
   return (body.calendars?.primary?.busy ?? []).map((b) => [Date.parse(b.start), Date.parse(b.end)] as const);
@@ -83,6 +101,8 @@ export type Hours = {
   note?: string;
   /** The free blocks (ms) behind a free/busy H, from the same single query; absent for manual hours or a closed window (none). */
   free?: Interval[];
+  /** Google rejected the token (401): the caller drops it (dropToken) and asks the student to Connect again. */
+  expired?: true;
 };
 
 /**
@@ -107,7 +127,8 @@ export async function dayBudget(
   try {
     const free = freeBlocks(await busyIntervals(token, lo, hi, fetchFn), [lo, hi], ownBlocks);
     return { hours: budgetHours(free, a.max_hours ?? DEFAULTS.max_hours), source: "free/busy", free };
-  } catch {
+  } catch (e) {
+    if (e instanceof TokenRejected) return { ...manual, note: `${SIGNED_OUT} Using your manual hours.`, expired: true };
     return { ...manual, note: "Could not reach Google Calendar; using your manual hours." };
   }
 }

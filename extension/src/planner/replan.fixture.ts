@@ -77,6 +77,8 @@ export class World {
   busy: { start: string; end: string }[] = [];
   /** Set to fail the n-th calendar write (1-based) with this status. */
   failWrite: { n: number; status: number } | null = null;
+  /** Set to make free/busy answer with this error status. */
+  freeBusyStatus: number | null = null;
   private writeCount = 0;
   private next = 1;
 
@@ -100,7 +102,8 @@ export class World {
       const j = canvasJson(c);
       return json(m[2] === "modules" ? j.modules : m[2] === "assignment_groups" ? j.groups : m[2] === "assignments" ? j.assignments : []);
     }
-    if (url === `${GOOGLE}/freeBusy` && method === "POST") return json({ calendars: { primary: { busy: this.busy } } });
+    if (url === `${GOOGLE}/freeBusy` && method === "POST")
+      return this.freeBusyStatus ? json({ error: "fail" }, this.freeBusyStatus) : json({ calendars: { primary: { busy: this.busy } } });
     const tail = url === EVENTS ? "" : url.startsWith(`${EVENTS}/`) ? url.slice(EVENTS.length + 1) : null;
     if (tail !== null && !/[/?]/.test(tail) && method !== "GET") {
       if (this.failWrite && ++this.writeCount === this.failWrite.n) return json({ error: "fail" }, this.failWrite.status);

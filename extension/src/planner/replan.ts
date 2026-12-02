@@ -8,7 +8,7 @@
  * planner's own stored blocks -> applySync -> the run is stored for the popup. Without a token nothing goes to Google.
  */
 import { applySync, InsufficientFreeTime, syncRequests, type OwnBlockStore, type Plan } from "../calendar/events";
-import { dayBudget } from "../calendar/freebusy";
+import { dayBudget, dropToken, SIGNED_OUT, type Identity } from "../calendar/freebusy";
 import { courseKey, type StressTap } from "../model/v3/evidence";
 import { bundledCptsV3, type CptsV3File } from "../model/v3/loadCpts";
 import { stores, type Availability, type PlanRun, type Settings } from "../storage/db";
@@ -27,6 +27,8 @@ export interface ReplanDeps {
   studySoFar?: () => Promise<DayInput["studySoFar"]>;
   /** Today's stress tap. Nothing stores taps yet (#199), so the default is none. */
   tap?: () => Promise<StressTap | null>;
+  /** Where a token Google rejects is dropped from (dropToken); default Chrome's identity API. */
+  identity?: Identity;
 }
 
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -130,13 +132,15 @@ async function replanUnlocked({ day, now, token, why, deps }: ReplanArgs): Promi
         : `Google Calendar updated: ${count.created} created, ${count.updated} updated, ${count.removed} removed.`;
     } catch (e) {
       // syncRequests throws before anything is sent, applySync after the requests that went through (kept in `own`).
-      message =
-        e instanceof InsufficientFreeTime
-          ? "Nothing was written: the plan needs more whole hours than your free time holds."
-          : `Google Calendar stopped with an error (${msg(e)}) after ${count.created} created, ${count.updated} updated, ` +
-            `${count.removed} removed. Those changes were kept and recorded; the next plan sends the rest.`;
+      const done = `${count.created} created, ${count.updated} updated, ${count.removed} removed`;
+      if (e instanceof InsufficientFreeTime) message = "Nothing was written: the plan needs more whole hours than your free time holds.";
+      else if (msg(e) === "Google Calendar error 401") {
+        await dropToken(token, deps.identity);
+        message = `${SIGNED_OUT} Google Calendar stopped after ${done}; those changes were kept and recorded, and the next plan sends the rest.`;
+      } else message = `Google Calendar stopped with an error (${msg(e)}) after ${done}. Those changes were kept and recorded; the next plan sends the rest.`;
     }
   }
+  if (budget.expired && token) await dropToken(token, deps.identity);
   // With H = 0 the zeros come from the budget, not the plan, so it is not called a rest day.
   if (plan.H > 0 && !Object.values(hours).some((h) => h > 0)) message = `Rest day: no study blocks. ${message}`;
 

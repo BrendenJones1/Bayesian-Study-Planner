@@ -2,7 +2,7 @@
 import "fake-indexeddb/auto";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { silentToken } from "../calendar/freebusy";
+import { dropToken, silentToken } from "../calendar/freebusy";
 import { replanDay } from "../planner/replan";
 import { course, GOOGLE, World } from "../planner/replan.fixture";
 import { openDb, stores } from "../storage/db";
@@ -31,10 +31,11 @@ const fakeIdentity = (token: string | null) => ({
   removeCachedAuthToken: vi.fn(async (o: { token: string }) => void o),
 });
 
-async function setup(o: { connectedBefore?: boolean; identity?: ReturnType<typeof fakeIdentity> } = {}) {
+async function setup(o: { connectedBefore?: boolean; identity?: ReturnType<typeof fakeIdentity>; freeBusyStatus?: number } = {}) {
   const identity = o.identity ?? fakeIdentity("tok");
   const db = await openDb(`plan-today-${n++}`);
   const world = new World([course(1, "MATH_O 100 001 2026W1", "2026-12-10"), course(2, "STAT_O 230 001 2026W1", "2026-12-08")]);
+  world.freeBusyStatus = o.freeBusyStatus ?? null;
   await loadCanvasToDb(db, world.fetch);
   const availability = { id: "default" as const, weekly_defaults: [{ day: 4, minutes: 180 }], busy_blocks: [] }; // Thursday 3 h
   await stores(db).availability.put(availability);
@@ -50,7 +51,8 @@ async function setup(o: { connectedBefore?: boolean; identity?: ReturnType<typeo
       saveSettings={saveSettings}
       settings={{ id: "default", lambda_preset: "balanced", calendar_connected: o.connectedBefore }}
       silentConnect={() => silentToken(identity)}
-      planToday={(token) => replanDay({ day: "today", now: new Date(), token, deps: { db, fetchFn: world.fetch } })}
+      forgetToken={(t) => dropToken(t, identity)}
+      planToday={(token) => replanDay({ day: "today", now: new Date(), token, deps: { db, fetchFn: world.fetch, identity } })}
     />,
   );
   return { db, world, saveSettings, identity };
@@ -84,6 +86,19 @@ describe("issue 205: Plan today in the popup", () => {
     expect(within(last).getByRole("status").textContent).toMatch(/^Google Calendar updated: [1-9]\d* created, 0 updated, 0 removed\.$/);
     expect(world.calendarWrites().length).toBeGreaterThan(0);
     expect(identity.getAuthToken.mock.calls.every(([a]) => a.interactive === false)).toBe(true); // never a prompt without a click
+  });
+
+  it("a cached token Google rejects (401): it is removed from Chrome's cache, the popup says the sign-in expired and offers Connect again", async () => {
+    const { world, identity } = await setup({ connectedBefore: true, freeBusyStatus: 401 });
+    await screen.findByText("Your Google sign-in has expired. Choose Connect Google Calendar to sign in again. Using your manual hours.");
+    expect(identity.removeCachedAuthToken).toHaveBeenCalledWith({ token: "tok" });
+    expect(screen.getByRole("button", { name: "Connect Google Calendar" })).toBeTruthy();
+    expect(screen.queryByText(/Could not reach/)).toBeNull();
+    // Plan today now plans without a token: nothing more goes to Google.
+    world.calls = [];
+    fireEvent.click(screen.getByRole("button", { name: "Plan today" }));
+    await screen.findByRole("region", { name: "Last plan" });
+    expect(world.calls.filter((c) => c.url.startsWith(GOOGLE))).toEqual([]);
   });
 
   it("not connected: Plan today shows the plan and says nothing was written to a calendar, and why; no request goes to Google", async () => {
