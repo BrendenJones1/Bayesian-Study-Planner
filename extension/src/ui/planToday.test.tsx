@@ -39,6 +39,9 @@ async function setup(o: { connectedBefore?: boolean; identity?: ReturnType<typeo
   await loadCanvasToDb(db, world.fetch);
   const availability = { id: "default" as const, weekly_defaults: [{ day: 4, minutes: 180 }], busy_blocks: [] }; // Thursday 3 h
   await stores(db).availability.put(availability);
+  // replanDay reads the stored preset. Grades first (lambda 1) is the only preset at which the fixture's MATH 100
+  // student gets study hours since the presets became 1 / 5 / 20 (#269), so the plan has blocks to write.
+  await stores(db).settings.put({ id: "default", lambda_preset: "grades" });
   const saveSettings = vi.fn(async () => {});
   render(
     <App
@@ -49,7 +52,7 @@ async function setup(o: { connectedBefore?: boolean; identity?: ReturnType<typeo
       connect={async () => "tok"}
       calendarFetch={world.fetch}
       saveSettings={saveSettings}
-      settings={{ id: "default", lambda_preset: "balanced", calendar_connected: o.connectedBefore }}
+      settings={{ id: "default", lambda_preset: "grades", calendar_connected: o.connectedBefore }}
       silentConnect={() => silentToken(identity)}
       forgetToken={(t) => dropToken(t, identity)}
       planToday={(token) => replanDay({ day: "today", now: new Date(), token, deps: { db, fetchFn: world.fetch, identity } })}
@@ -116,6 +119,7 @@ describe("issue 205: Plan today in the popup", () => {
 
   it("criterion 6: the last plan, its EU table and the time it ran are stored locally and shown in the popup", async () => {
     const db = await openDb(`plan-today-${n++}`);
+    await stores(db).settings.put({ id: "default", lambda_preset: "grades" }); // the preset that plans hours for this student (#269)
     const world = new World([course(1, "MATH_O 100 001 2026W1", "2026-12-10")]);
     vi.setSystemTime(new Date(2026, 11, 3, 21));
     const run = await replanDay({ day: "tomorrow", now: new Date(), token: "tok", deps: { db, fetchFn: world.fetch } });

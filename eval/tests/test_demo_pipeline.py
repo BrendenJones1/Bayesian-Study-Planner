@@ -29,6 +29,7 @@ from bsp_eval.demo.calendar import DEFAULT_TZ, FREEBUSY_URL
 from bsp_eval.network_v3 import build_grade_network, load_cpts, query_final
 from bsp_eval.personas import PERSONAS, SCENARIOS, Course
 from bsp_eval.scenarios import build_scenarios, plan_day
+from bsp_priors.constants_v3 import LAMBDA_PRESETS
 from bsp_priors.hand_built_v3 import p_at_least
 from pgmpy.inference import VariableElimination
 
@@ -107,7 +108,7 @@ def test_prints_the_eu_table_with_all_six_actions_for_every_course_from_pgmpy_ve
     courses = pipeline.planned_courses(PERSONAS[persona])
     assert list(rows) == [c.code for c in courses]
     assert {"final_pct"} <= {v for q in calls for v in q} and {"stress_next"} <= {v for q in calls for v in q}
-    lam = 0.4  # every persona is Balanced
+    lam = LAMBDA_PRESETS["balanced"]  # every persona is Balanced
     for c in courses:
         assert [r[0] for r in rows[c.code]] == list(ACTIONS)
         model = build_grade_network(CPTS, c.K, c.w, None, c.code)  # rebuilt independently from cpts-v3.json
@@ -500,16 +501,19 @@ def test_live_without_date_plans_today_and_says_the_date_before_sending_any_requ
     assert f"planned day: {pipeline.DEFAULT_DATE}" in out and "2026-12-02" not in out
 
 
-def test_readme_states_that_the_three_lambda_presets_give_the_same_plan_for_all_personas_and_it_is_true(
-        capsys, tmp_path):
+def test_readme_states_which_personas_the_three_lambda_presets_change_and_it_is_true(capsys, tmp_path):
+    """At 1 / 5 / 20 (#269) the typical persona keeps one plan; struggling and advanced get fewer hours."""
+    totals = {}
     for name in PERSONAS:
         plans = [dp_plan(run(capsys, "--persona", name, "--lambda", lam, "--out", str(tmp_path))[1])
                  for lam in ("grades", "balanced", "wellbeing")]
-        assert plans[0] == plans[1] == plans[2], name
+        totals[name] = [sum(p.values()) for p in plans]
+        assert (plans[0] == plans[1] == plans[2]) == (name == "typical"), name
+    assert totals == {"struggling": [6, 1, 0], "typical": [5, 5, 5], "advanced": [2, 2, 0]}
     day = pipeline.decide(SCENARIOS["rest-day"], CPTS, pipeline.DEFAULT_DATE, 6, "balanced", "manual")
     assert all(b is not None for b in day.bounds) and set(day.plan.values()) == {0}  # bounds, not the EU
     text = " ".join((ROOT / "eval" / "README.md").read_text().split())
-    assert "the three lambda presets give the same plan for all three personas" in text
+    assert "the three lambda presets give the same plan for the typical persona and different plans for the struggling and advanced personas" in text
     assert "rest-day scenario comes from the bounds" in text
 
 
@@ -651,8 +655,8 @@ def test_scenario_accepts_every_scenario_name_and_list_scenarios_prints_them_one
     assert dp_plan(cached("--scenario", "persona-typical")[0]) == dp_plan(cached("--persona", "typical")[0])
 
 
-def test_far_below_scenario_with_lambda_grades_gives_a_5_hour_mandatory_opaque_block_in_the_log_and_the_ics():
-    for args in (("--scenario", "far-below-grades"), ("--scenario", "far-below-wellbeing", "--lambda", "grades")):
+def test_a_5_hour_day_gives_a_mandatory_opaque_block_in_the_log_and_the_ics():
+    for args in (("--scenario", "days-left-struggling-le2"), ("--scenario", "days-left-struggling-gt7", "--lambda", "grades")):
         out, ics = cached(*args)
         assert dp_plan(out) == {"MATH 100": 5}
         event = out.split('"summary": "MATH 100: 5 h study (mandatory)"')[1].split("\n}")[0]  # that event's body

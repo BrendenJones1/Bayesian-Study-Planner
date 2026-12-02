@@ -83,7 +83,7 @@ def test_theta_in_0_0p1_0p2_0p3_gives_the_chosen_hours_per_persona_and_course(re
 
 def test_the_three_lambda_presets_give_the_chosen_hours_per_persona(report, base):
     sw = sweep(report, "LAMBDA_PRESETS")
-    assert labels(sw) == ["Grades first (0.1)", "Balanced (0.4)", "Well-being first (1)"]
+    assert labels(sw) == ["Grades first (1)", "Balanced (5)", "Well-being first (20)"]
     for (_, cells), preset in zip(sw.rows, constants.LAMBDA_PRESETS, strict=True):
         for name, persona in sv.STUDENTS.items():
             assert cells[name].plan == sc.plan_day(replace(persona, lam=preset), base).plan
@@ -91,7 +91,7 @@ def test_the_three_lambda_presets_give_the_chosen_hours_per_persona(report, base
     wide = sweep(report, "LAMBDA_PRESETS, wider sweep")
     assert not wide.design_range and labels(wide) == [sv.lambda_label(x) for x in sc.SWEEP_LAMBDAS]
     assert [lab for lab in labels(wide) if sv.OUT_OF_RANGE in lab] == [
-        f"{x:g} ({sv.OUT_OF_RANGE})" for x in (2, 5, 10, 20, 50)]  # the three presets carry no label
+        f"{x:g} ({sv.OUT_OF_RANGE})" for x in (0.1, 0.4, 2, 10, 50)]  # the three presets carry no label
     existing = sc.lambda_sweep(base)
     for name, series in existing.items():
         for (lam, plan), (_, cells) in zip(series, wide.rows, strict=True):
@@ -240,7 +240,7 @@ def test_the_joint_lambda_by_theta_table_covers_the_three_personas_and_labels_th
     for name in sv.MAIN:
         assert [lam for lam, _ in report.joint[name]] == list(sv.JOINT_LAMBDAS)
         assert all(len(cells) == len(sv.JOINT_THETAS) for _, cells in report.joint[name])
-        assert report.joint[name][0][1][0] == report.joint_baseline[name]  # lambda 0.4, theta 0.2 is the committed plan
+        assert report.joint[name][2][1][0] == report.joint_baseline[name]  # Balanced (lambda 5), theta 0.2 is the committed plan
     one = report.joint["struggling"][2][1][1]  # lambda 5, theta 0.3, on the real pipeline
     persona = sv.STUDENTS["struggling"]
     assert one.plan == sv.plan_cell(persona, sv.with_load_tomorrow(base, theta=0.3), lam=5.0).plan
@@ -248,9 +248,9 @@ def test_the_joint_lambda_by_theta_table_covers_the_three_personas_and_labels_th
     assert head.count(sv.OUTSIDE) == 2 and "theta 0.5 (" in head and "theta 1 (" in head
     assert "theta 0.3 |" in head  # 0.3 is the top of the design's range: no label
     rows = [line for line in text.split("## Joint table")[1].splitlines() if line.startswith("| ")]
-    for lam in ("5", "20"):  # lambda 5 and 20 are outside the three presets, and say so in every persona's table
+    for lam in ("0.4",):  # lambda 0.4 is not one of the three presets, and says so in every persona's table
         assert sum(r.startswith(f"| {lam} ({sv.OUT_OF_RANGE}) |") for r in rows) == len(sv.MAIN)
-    assert sum(r.startswith(("| 0.4 (committed Balanced) |", "| 1 |")) for r in rows) == 2 * len(sv.MAIN)
+    assert sum(r.startswith(("| 1 |", "| 5 (committed Balanced) |", "| 20 |")) for r in rows) == 3 * len(sv.MAIN)
 
 
 def test_the_joint_headline_counts_are_split_by_the_design_ranges(report, text):
@@ -259,35 +259,35 @@ def test_the_joint_headline_counts_are_split_by_the_design_ranges(report, text):
         return tuple(dict(report.joint[n])[lam][sv.JOINT_THETAS.index(theta)].plan.values())
 
     thetas, lambdas = sv.JOINT_THETAS, sv.JOINT_LAMBDAS
-    lam_presets = sum(len({plan(n, lam, t) for lam in (0.4, 1.0)}) > 1 for n in sv.MAIN for t in thetas)
+    lam_presets = sum(len({plan(n, lam, t) for lam in (1.0, 5.0, 20.0)}) > 1 for n in sv.MAIN for t in thetas)
     lam_all = sum(len({plan(n, lam, t) for lam in lambdas}) > 1 for n in sv.MAIN for t in thetas)
     th_range = sum(len({plan(n, lam, t) for t in (0.2, 0.3)}) > 1 for n in sv.MAIN for lam in lambdas)
     th_all = sum(len({plan(n, lam, t) for t in thetas}) > 1 for n in sv.MAIN for lam in lambdas)
     corner = sum(plan(n, lam, t) != tuple(report.joint_baseline[n].plan.values())
-                 for n in sv.MAIN for lam in (0.4, 1.0) for t in (0.2, 0.3))
+                 for n in sv.MAIN for lam in (1.0, 5.0, 20.0) for t in (0.2, 0.3))
     j = sv.joint_stats(report)
     assert (len(j.lambda_presets), len(j.lambda_all), len(j.theta_in_range), len(j.theta_all), len(j.corner)) == (
         lam_presets, lam_all, th_range, th_all, corner)
-    assert (j.rows, j.cols, j.corner_total) == (12, 12, 12)
+    assert (j.rows, j.cols, j.corner_total) == (12, 12, 18)
     assert lam_presets <= lam_all and th_range <= th_all  # widening a range can only add changes
     # The first lines state them, with the out-of-range values named as such.
     joint_line = next(f for f in sv.findings(report) if f.startswith("Joint lambda x theta"))
-    assert (f"Lambda within the presets (0.4 and 1.0) changes the plan in {lam_presets} of 12 (persona, theta) cells"
+    assert (f"Lambda within the presets (1, 5 and 20) changes the plan in {lam_presets} of 12 (persona, theta) cells"
             in joint_line)
-    assert f"including lambda 5 and 20, {sv.OUT_OF_RANGE}, in {lam_all} of 12" in joint_line
+    assert f"including lambda 0.4, {sv.OUT_OF_RANGE}, in {lam_all} of 12" in joint_line
     assert f"Theta within 0.2 to 0.3 changes the plan in {th_range} of 12 (persona, lambda) rows" in joint_line
     assert f"including theta 0.5 and 1.0, {sv.OUT_OF_RANGE}, in {th_all} of 12" in joint_line
-    assert f"{corner} of 12 cells differ from the persona's committed plan" in joint_line
+    assert f"{corner} of 18 cells differ from the persona's committed plan" in joint_line
     summary = next(line for line in text.splitlines() if line.startswith("| joint lambda x theta |"))
-    assert f"{lam_presets} of 12 cells within the presets, {lam_all} of 12 including 5 and 20" in summary
+    assert f"{lam_presets} of 12 cells within the presets, {lam_all} of 12 including 0.4" in summary
     assert sv.OUT_OF_RANGE in summary
 
 
-def test_lambda_values_above_the_presets_are_labelled_outside_the_design_range_in_the_summary_and_findings(report, text):
+def test_lambda_values_that_are_not_presets_are_labelled_outside_the_design_range_in_the_summary_and_findings(report, text):
     wide_row = next(line for line in text.splitlines() if line.startswith("| LAMBDA_PRESETS, wider sweep |"))
-    assert f"2, 5, 10, 20, 50 ({sv.OUT_OF_RANGE})" in wide_row
+    assert f"0.1, 0.4, 2, 10, 50 ({sv.OUT_OF_RANGE})" in wide_row
     lam = next(f for f in sv.findings(report) if f.startswith("The three lambda presets"))
-    assert f"Lambda 2, 5, 10, 20, 50 are {sv.OUT_OF_RANGE}" in lam and "every threshold above 1.0 is outside it too" in lam
+    assert f"Lambda 0.1, 0.4, 2, 10, 50 are {sv.OUT_OF_RANGE}" in lam and "a threshold at one of them is outside it too" in lam
 
 
 # ---- The command writes all the tables; the committed file is its regeneration; the findings come first
@@ -421,35 +421,35 @@ def test_a_sweep_that_could_not_move_the_evidence_is_not_reported_as_a_plain_no(
     notes = " ".join(cuts.notes)
     assert f"The load evidence itself changed for {len(moved)} of {len(sv.STUDENTS)} students ({', '.join(moved)})" in notes
     assert cuts.vacuous in summary["LOAD_CUTS (how deadlines are counted)"]
-    # PREP_SPACING stays a real null: the table changed and no plan did.
+    # PREP_SPACING was a real null at the old presets; at Balanced = 5 (#269) it moves the struggling student's plan.
     spacing = sweep(report, "PREP_SPACING")
-    assert not sv.differing(spacing) and not spacing.vacuous
+    assert sv.differing(spacing) == [("struggling", "1 / 1 / 1 (all 1.0)")] and not spacing.vacuous
     flat = sv.with_preparation(base, spacing=dict.fromkeys(constants.PREP_SPACING, 1.0))
     assert flat["tables"]["preparation"]["values"] != base["tables"]["preparation"]["values"]
-    assert "real null" in summary["PREP_SPACING"] and "could not move" not in summary["PREP_SPACING"]
-    # The headline names all three, apart.
+    assert "yes: struggling" in summary["PREP_SPACING"] and "could not move" not in summary["PREP_SPACING"]
+    # The headline names the two that could not move a plan, apart.
     first = sv.findings(report)[0]
-    assert "PREP_SPACING (real null" in first and f"LOAD_CUTS ({cuts.vacuous})" in first
+    assert f"LOAD_CUTS ({cuts.vacuous})" in first and "PREP_SPACING (real null" not in first
     assert f"LINKING_MIN_STUDENTS ({linking.vacuous})" in first
-    # The three are three different sentences.
-    assert len({sv.null_text(sw) for sw in (linking, cuts, spacing)}) == 3
+    assert len({sv.null_text(sw) for sw in (linking, cuts)}) == 2
 
 
 # ---- The W and MASTERY_RANK_SCOPE caveats are in the summary, and the lambda finding names the student the presets move
 
-def test_the_w_and_mastery_caveats_are_in_the_summary_rows_and_the_lambda_finding_names_far_below(report, base, text):
+def test_the_w_and_mastery_caveats_are_in_the_summary_rows_and_the_lambda_finding_names_the_students_the_presets_move(report, base, text):
     summary = {line.split(" | ")[0].removeprefix("| "): line for line in text.splitlines() if line.startswith("| ")}
     w = summary["LOAD_WINDOW_DAYS (W)"]
     assert "persona-side load counting only" in w and "stay as learned at W = 3" in w and "issue #185" in w
     assert sv.differing(sweep(report, "LOAD_WINDOW_DAYS (W)"))  # a caveat is printed beside a result that changes
     mastery = summary["MASTERY_RANK_SCOPE"]
     assert "also swaps the exam-standing table to the proxy CSV" in mastery
-    # The presets move far-below and no one else; its hours at the three presets are computed from the pipeline.
+    # The presets move struggling and advanced; the hours at the three presets are computed from the pipeline.
     totals = {n: [sc.plan_day(replace(p, lam=preset), base).result.dp.hours for preset in constants.LAMBDA_PRESETS]
               for n, p in sv.STUDENTS.items()}
     moved = [n for n, plans in totals.items() if len(set(plans)) > 1]
-    assert moved == ["far-below"]
-    hours = " / ".join(f"{sum(h)} h" for h in totals["far-below"])
+    assert moved == ["struggling", "advanced"]  # far-below rests at all three presets (0 h), so it is not moved
     line = next(f for f in sv.findings(report) if f.startswith("The three lambda presets"))
-    assert f"The students among the five that they do move: far-below ({hours} at Grades first / Balanced / Well-being first)" in line
-    assert hours == "5 h / 2 h / 0 h"
+    for n, want in (("struggling", "6 h / 1 h / 0 h"), ("advanced", "2 h / 2 h / 0 h")):
+        hours = " / ".join(f"{sum(h)} h" for h in totals[n])
+        assert hours == want
+        assert f"{n} ({hours} at Grades first / Balanced / Well-being first)" in line
