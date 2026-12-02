@@ -2,11 +2,13 @@
 
 > Spec: "define 3+ specific actions for the system, define a utility function that expresses exam success and stress while depending on the query variables" and "compute the expected utility of each system action, take the best action, incorporate this into the calendar API".
 
-For every course with an upcoming exam, the system chooses one of six actions per day: A = {0, 1, 2, 3, 4, 5} hours of study. The utility of a day's plan is the sum over courses of the chance of reaching each course's grade target, minus λ times the expected stress tomorrow. Both terms come from the two query variables ([inference.md](inference.md)). The plan with the highest expected utility within the day's free hours is found exactly by dynamic programming. The plan is written to Google Calendar by a client that has so far run only in dry-run mode (the live run is pending, issue #212; see [limitations.md](limitations.md)).
+For every course with an upcoming exam, the system chooses one of six actions per day: A = {0, 1, 2, 3, 4, 5} hours of study. The utility of a day's plan is the sum over courses of the chance of reaching each course's grade target, minus λ times the expected stress tomorrow. Both terms come from the two query variables ([inference.md](inference.md)). The plan with the highest expected utility within the day's free hours is found exactly by dynamic programming. The plan is written to Google Calendar by the Python demo client, which has written study blocks to a test calendar in one live run; the recorded sequence and the screenshots are pending (issue #212; see [limitations.md](limitations.md)).
 
 ## Action set
 
 **A = {0, 1, 2, 3, 4, 5} hours per course per day.** Every value is a full action: its expected utility is computed for every course, and the plan picks one value per course. None is a fallback. A day's plan is one action per course, for example MATH 100 = 3 h, COSC 121 = 0 h, STAT 230 = 2 h.
+
+**An action is the course's total hours for the day, including hours already studied.** When Plan today runs part-way through the day, the planner's own blocks for a course that have already started count as studied (whole hours, a block in progress included, at most 5). If d hours have started, that course's options today are the totals d, …, 5; a course with nothing started keeps 0, …, 5. A stays {0, 1, 2, 3, 4, 5}: it is the set of totals. Both queries are evaluated at totals, and the stress term at the sum of the courses' totals. The started blocks are kept: the re-plan never moves, patches or deletes them, and only the extra hours (the total minus d) are written, from now. The nightly plan for tomorrow has no started blocks, so it is unchanged.
 
 ## How the spec's examples map onto A
 
@@ -18,7 +20,7 @@ The spec's example actions are members of A:
 | (ii) "schedule a light 1-hour review session" | 1 h for a course (called *light*) | One 1-hour block titled `<COURSE>: 1 h review` |
 | (iii) "clear the calendar for a rest day" | 0 h for every course (called *rest*) | The planner's own blocks for that day are deleted and nothing is written |
 
-The other three values, 2, 3 and 4 h, are actions in their own right. They let the planner give a course a middle amount of study, and they let one day's plan give different courses different amounts. Whether six hour-level actions per course meet "three or more specific actions" is one of the questions put to the instructor (issue #218, instructor question 3); the set is built as A regardless.
+The other three values, 2, 3 and 4 h, are actions in their own right. They let the planner give a course a middle amount of study, and they let one day's plan give different courses different amounts. Brenden decided that six hour-level actions per course are acceptable (issue #218, instructor question 3, Dec 2); the set is built as A.
 
 ## Why the action is not a node
 
@@ -38,7 +40,7 @@ EU(h) = \sum_{c=1}^{n} p_c(h_c) \; - \; \lambda \, S\Big(\sum_c h_c\Big), \qquad
 | S(h) | E[Stress next \| evidence, hours = h], with stress states low, med, high weighted 0, 0.5, 1 and h capped at 5 in the query. Between 0 and 1 |
 | λ | How much one unit of expected stress costs in units of probability of reaching a target. The student's setting |
 | H | The day's hours budget |
-| n | The number of courses planned that day: every course with an exam 1 to 14 days after the planned day. Decision pending (issue #218, Q13): whether to drop the 14-day limit |
+| n | The number of courses planned that day: every course with an exam 1 to 14 days after the planned day. Brenden kept the 14-day limit as built (issue #218, Q13, Dec 2) |
 
 For one course this is the spec's form, EU(a) = P(final ≥ t) − λ·E[stress next]. The reward depends on the query variable Final % and the cost on the query variable Stress next, so the utility depends on both query variables. The stress term depends on the plan only through the day's total hours, because tomorrow's stress is one quantity for the student, not one per course.
 
@@ -50,7 +52,7 @@ For one course this is the spec's form, EU(a) = P(final ≥ t) − λ·E[stress 
 
 ## Hours budget
 
-H = min(free time, daily cap), in whole hours. Free time is read from Google Calendar free/busy for the planned day, inside the study window (default 08:00 to 22:00), counting only free blocks of at least 1 hour; the planner's own earlier blocks do not count as busy. The daily cap defaults to 6 h and is a setting. If Google is not connected or the request fails, H comes from the student's manual hours for that weekday, and the interface says which source was used.
+H = min(free time, daily cap), in whole hours. Free time is read from Google Calendar free/busy for the planned day, inside the study window (default 08:00 to 22:00), counting only free blocks of at least 1 hour; the planner's own blocks that have not started do not count as busy, and blocks that have started do. For today the window starts no earlier than the moment of planning, and H budgets only the extra hours, so the solve's budget on totals is H plus the hours already studied. The daily cap defaults to 6 h and is a setting. If Google is not connected or the request fails, H comes from the student's manual hours for that weekday, and the interface says which source was used. If Google Calendar is connected and today's study window has already closed, H is 0, Google is not asked, and the popup says "Today's study window is closed, so no study time is left today." instead of naming a source; the last plan then reads "Budget H = 0 h, because the study window is closed."
 
 ## Solver: exact dynamic programming
 
@@ -88,9 +90,9 @@ Source: `eval/results/greedy_vs_dp.md`. On the model's own instances greedy foun
 | 5 h | 5 hours of blocks | `<COURSE>: 5 h study (mandatory)` | Busy | Planner blocks no longer in the plan |
 | 0 h for every course (rest day) | None, not even a marker | — | — | All of the planner's blocks for the day |
 
-An action's hours go into one free block when one fits; otherwise they are split into whole-hour pieces of at least 1 hour, and every piece of a 5-hour action stays busy and mandatory. Titles contain the course code and hours only, never grades, probabilities or stress. The planner stores the id of every event it creates and patches or deletes only those ids; it never lists or reads other events. When Google is not connected, the popup offers a one-time `.ics` download of the last plan's study blocks, built by the same code and with the same titles as the Google blocks; it is an import, not a live sync. With no free/busy data, the blocks are placed in the day's study window, and today's blocks start no earlier than the moment of the download. A rest day gives a file with no events. The Python demo also writes an `.ics` file. Nothing is written to Canvas.
+An action's hours go into one free block when one fits (for today, only the hours not yet studied: a block that has started counts as studied and is kept as it is, and the `.ics` for today leaves those hours out too); otherwise they are split into whole-hour pieces of at least 1 hour, and every piece of a 5-hour action stays busy and mandatory. Titles contain the course code and hours only, never grades, probabilities or stress. The planner stores the id of every event it creates and patches or deletes only those ids; it never lists or reads other events. When Google is not connected, the popup offers a one-time `.ics` download of the last plan's study blocks, built by the same code and with the same titles as the Google blocks; it is an import, not a live sync. With no free/busy data, the blocks are placed in the day's study window, and today's blocks start no earlier than the moment of the download. A rest day gives a file with no events. The Python demo also writes an `.ics` file. Nothing is written to Canvas.
 
-Status: these writes have been run in dry-run mode only, where every request is printed and none is sent. No event has been written to a live Google Calendar; that run is pending (issue #212), and [limitations.md](limitations.md) states what has and has not been run.
+Status: in dry-run mode every request is printed and none is sent. Beyond that, one live run of the Python demo (`python -m bsp_eval.demo --persona typical --live`, Dec 2) wrote study blocks to a dedicated test Google Calendar, at commit eff4268, before the λ-preset and table changes of issues #269, #270 and #278. The recorded sequence (blocks of 1 to 5 h, a multi-course day, a rest day, a re-run that updates instead of duplicating) and the screenshots are pending (issue #212). No live run of the extension against Google has been reported yet; its tests mock the requests. [limitations.md](limitations.md) states what has and has not been run.
 
 ## What the results show about the trade-off
 

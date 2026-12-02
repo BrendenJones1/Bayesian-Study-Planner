@@ -1,4 +1,4 @@
-Notebooks: LOO comparison, holdouts, prospective, quiz validation (added in later issues).
+Notebook: `notebooks/network_queries.ipynb` queries the parked v2 network (`bsp_eval/network.py`); the v3 queries are in `bsp_eval/network_v3.py`.
 
 # Demo pipeline: persona → pgmpy → EU table → DP plan → Google Calendar
 
