@@ -22,12 +22,10 @@ export function App({
   initial = [],
   submissions: initialSubmissions = [],
   load,
-  initialCpts = null,
   availability: initialAvailability = { id: "default", weekly_defaults: [], busy_blocks: [] },
   settings = { id: "default", lambda_preset: "balanced" },
   saveSettings = async () => {},
   putAvailability = async () => {},
-  firstUse,
   save,
   initialSessions = [],
   putSession = async () => {},
@@ -45,11 +43,13 @@ export function App({
   onExport?: () => Promise<void>;
   /** Runs on open: loadCanvas, then loadCpts. Cached data shows meanwhile. */
   load?: (progress: (step: string) => void) => Promise<Loaded>;
+  /** v2 tables (cpts.json): still loaded on open and reported in the notes, but Tonight reads the bundled v3 tables; parking v2 is #216. */
   initialCpts?: Cpts | null;
   availability?: Availability;
   settings?: Settings;
   saveSettings?: (s: Settings) => Promise<void>;
   putAvailability?: (a: Availability) => Promise<void>;
+  /** First timer use; not read by the v3 Tonight view until Study so far evidence (#198) uses the timer. */
   firstUse?: string | null;
   initial?: CourseCache[];
   submissions?: Submission[];
@@ -60,7 +60,6 @@ export function App({
 }) {
   const [allCourses, setCourses] = useState(initial);
   const [submissions, setSubmissions] = useState(initialSubmissions);
-  const [cpts, setCpts] = useState(initialCpts);
   const [availability, setAvailability] = useState(initialAvailability);
   const [prefs, setPrefs] = useState(settings);
   const [step, setStep] = useState<string | null>(load ? "Loading…" : null);
@@ -72,7 +71,6 @@ export function App({
       .then((r) => {
         setCourses(r.courses);
         setSubmissions(r.submissions);
-        setCpts(r.cpts);
         setErrors(r.errors);
         setNotes(r.notes);
       }, (e) => setErrors([e instanceof Error ? e.message : String(e)]))
@@ -115,10 +113,7 @@ export function App({
         hoursSource={cal?.source}
         courses={courses}
         submissions={submissions}
-        sessions={sessions}
-        cpts={cpts}
         availability={availability}
-        firstUse={firstUse}
         preset={prefs.lambda_preset}
         targets={prefs.targets ?? {}}
         onTarget={(id, t) => savePrefs({ ...prefs, targets: { ...prefs.targets, [id]: t } })}

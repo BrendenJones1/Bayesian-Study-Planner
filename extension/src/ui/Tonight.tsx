@@ -1,28 +1,61 @@
-import type { CourseCache, Item, Submission } from "../canvas/load";
-import { ACTION_HOURS, LAMBDA_PRESETS, type LambdaPreset } from "../model/constants";
+import type { CourseCache, Submission } from "../canvas/load";
 import { localDay } from "../model/encode";
-import { gradeMapFor, TARGETS } from "../model/infer";
-import { ACTIONS, gradeQuery, type CourseData } from "../model/query";
-import { deadlineCount, stressCurve } from "../model/stress";
+import { TARGETS } from "../model/infer";
+import { LAMBDA_PRESETS } from "../model/v3/constants";
+import { bundledCptsV3, type CptsV3File } from "../model/v3/loadCpts";
 import { availableHours } from "../planner/availability";
-import { bestPlan } from "../planner/plan";
-import type { Cpts } from "../priors/cpts";
-import type { Availability, StudySession } from "../storage/db";
+import { planDay, type CoursePlan, type LambdaPreset } from "../planner/planDay";
+import type { Availability } from "../storage/db";
 
-export const DEFAULT_TARGET = 72;
-const HORIZON_DAYS = 14;
-const DAY = 86_400_000;
 const PRESETS: Record<LambdaPreset, string> = { grades: "Grades first", balanced: "Balanced", wellbeing: "Wellbeing first" };
-const isExam = (t: string) => t === "exam" || t === "midterm";
+const SOURCE = { "free/busy": "Google Calendar free/busy", manual: "your manual hours" } as const;
+const n4 = (x: number) => x.toFixed(4);
 
-/** Tonight's plan: per course with an exam in the next 14 days, the chance of reaching the target under each action and the action chosen by one plan for the day. All numbers come from model/ and planner/. */
+let tables: CptsV3File | undefined;
+/** The bundled v3 tables, validated once (bundledCptsV3) on first use. */
+const cptsV3 = () => (tables ??= bundledCptsV3());
+
+/**
+ * The six actions of one course: P(final >= target), E[stress next] and EU, the planned hours marked in text. Rows
+ * above today's budget H stay visible (all six actions are always shown, 5i) but say they are over the budget.
+ */
+function EuTable({ c, H }: { c: CoursePlan & { rows: NonNullable<CoursePlan["rows"]> }; H: number }) {
+  const code = c.course.course_code;
+  return (
+    <table>
+      <caption>{code}: each action taken alone</caption>
+      <thead>
+        <tr>
+          <th scope="col">Study today</th>
+          <th scope="col">Students like you with a final of {c.target}% or more</th>
+          <th scope="col">E[stress next]</th>
+          <th scope="col">EU</th>
+          <th scope="col">Plan</th>
+        </tr>
+      </thead>
+      <tbody>
+        {c.rows.map((r) => (
+          <tr key={r.hours}>
+            <th scope="row">{r.hours} h</th>
+            <td>{n4(r.p)}</td>
+            <td>{n4(r.eStress)}</td>
+            <td>{n4(r.eu)}</td>
+            <td>{r.hours === c.hours ? <strong>Planned</strong> : r.hours > H ? `Over today's budget (H = ${H} h)` : ""}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+/**
+ * Today's plan (docs/design-v3.md, Decision layer): for every course with an exam 1 to 14 days away, the EU of all
+ * six actions, 0 to 5 h, and the exact DP plan within the hours budget H. Every number comes from planDay.
+ */
 export function Tonight({
   courses,
   submissions,
-  sessions,
-  cpts,
   availability,
-  firstUse,
   preset,
   targets,
   onTarget,
@@ -36,48 +69,34 @@ export function Tonight({
   hoursSource?: "free/busy" | "manual";
   courses: CourseCache[];
   submissions: Submission[];
-  sessions: StudySession[];
-  cpts: Cpts | null;
   availability: Availability;
-  firstUse?: string | null;
   preset: LambdaPreset;
   targets: Record<number, number>;
   onTarget: (courseId: number, target: number) => void;
   onPreset: (p: LambdaPreset) => void;
   now?: Date;
 }) {
-  const today = localDay(now.toISOString());
-  const tomorrow = localDay(new Date(now.getTime() + DAY).toISOString());
-  const last = localDay(new Date(now.getTime() + HORIZON_DAYS * DAY).toISOString());
   const hours = calendarHours ?? availableHours(availability, now);
-  const items = courses.flatMap((c) => c.items);
-  const cards = courses.flatMap((c): { c: CourseCache; exam: Item | null }[] => {
-    const exams = c.items.filter((i) => isExam(i.type));
-    const exam = exams
-      .filter((i) => i.due_at && localDay(i.due_at) >= today && localDay(i.due_at) <= last)
-      .sort((a, b) => Date.parse(a.due_at!) - Date.parse(b.due_at!))[0];
-    if (!exam) return exams.some((i) => !i.due_at) ? [{ c, exam: null }] : [];
-    return [{ c, exam }];
-  });
-  if (!cards.length) return null;
-  const queried = cards.map(({ c, exam }) => {
-    if (!exam || !cpts) return null;
-    const data: CourseData = { ...c, submissions: submissions.filter((s) => c.items.some((i) => i.item_id === s.item_id)), firstUse };
-    const target = targets[c.canvas_course_id] ?? DEFAULT_TARGET;
-    const gm = gradeMapFor(cpts, c.course_code);
-    return { target, weak: !!gm?.weak, q: gm ? gradeQuery(cpts, data, exam, sessions, today, target) : null };
-  });
-  const rows = queried.flatMap((x) => (x?.q ? [{ ...x, q: x.q }] : []));
-  // One stress term for the day: S(h) for h = 0..floor(H). The plan stays within H hours.
-  const plan =
-    cpts && rows.length
-      ? bestPlan(
-          rows.map((r) => ({ Intense: r.q.Intense.p, Light: r.q.Light.p, Rest: r.q.Rest.p })),
-          stressCurve(cpts, { loadToday: deadlineCount(items, today), loadTomorrow: deadlineCount(items, tomorrow), H: Math.floor(hours) }),
-          LAMBDA_PRESETS[preset],
-        ).plan
-      : [];
-  let k = 0;
+  let day: ReturnType<typeof planDay>;
+  try {
+    day = planDay({
+      cpts: cptsV3(),
+      courses,
+      submissions,
+      now,
+      planned: now,
+      targets,
+      lambda: preset,
+      budget: { hours, source: hoursSource },
+      studySoFar: null, // inferred from graded work until the evidence order (#198) lands
+    });
+  } catch (e) {
+    // A bad table or input must not blank the rest of the popup (timer, grades, courses).
+    return <section><h2>Tonight</h2><p role="alert">Could not work out today&apos;s plan: {e instanceof Error ? e.message : String(e)}</p></section>;
+  }
+  if (!day.courses.length && !day.unconfirmed.length) return null;
+  const source = SOURCE[day.source];
+  const solved = day.courses.filter((c) => c.rows);
   return (
     <section>
       <h2>Tonight</h2>
@@ -92,52 +111,66 @@ export function Tonight({
       {calendarHours !== undefined || availability.weekly_defaults.length ? (
         <>
           <p>Hours available today: {hours.toFixed(1)}</p>
-          <p>Source: {hoursSource === "free/busy" ? "Google Calendar free/busy" : "your manual hours"}</p>
+          <p>Source: {source}</p>
         </>
       ) : (
-        <p>Hours not set yet. <a href="#study-hours">Set your study hours</a></p>
+        <p>
+          Hours not set yet, so today&apos;s budget is 0 h and every course is planned at 0 h. That is not rest advice; it
+          is because no study hours are set. <a href="#study-hours">Set your study hours</a>
+        </p>
       )}
-      {plan.length > 0 && <p>Plan total: {plan.reduce((s, a) => s + ACTION_HOURS[a], 0)} h</p>}
-      {cards.map(({ c, exam }, i) => {
-        if (!exam)
-          return (
-            <div key={c.canvas_course_id}>
-              <h3>{c.course_code}</h3>
-              <p>Exam date not confirmed. <a href="#undated">Confirm the exam date</a></p>
-            </div>
-          );
-        const r = queried[i];
-        if (!r) return <div key={c.canvas_course_id}><h3>{c.course_code}</h3><p>Tables not loaded yet.</p></div>;
-        const { target, q, weak } = r;
-        if (!q) return <div key={c.canvas_course_id}><h3>{c.course_code}</h3><p>No grade data for this course yet.</p></div>;
-        const chosen = plan[k++];
-        return (
-          <div key={c.canvas_course_id}>
-            <h3>{c.course_code}</h3>
-            <p>Exam: {localDay(exam.due_at!)}</p>
-            <label>
-              Target{" "}
-              <select
-                aria-label={`Target for ${c.course_code}`}
-                value={target}
-                onChange={(e) => onTarget(c.canvas_course_id, Number(e.target.value))}
-              >
-                {TARGETS.map((t) => <option key={t} value={t}>{t}</option>)}
-              </select>
-            </label>
-            {weak && <p>Based on similar courses.</p>}
-            <ul>
-              {ACTIONS.map((a) => (
-                <li key={a}>
-                  {a}: {Math.round(q[a].p * 100)}% of students like you reached the target
-                  {q[a].bound && <> ({q[a].bound!.reason})</>}
-                </li>
-              ))}
-            </ul>
-            <p>Plan tonight: <strong>{chosen}</strong></p>
-          </div>
-        );
-      })}
+      <p aria-label="Plan">
+        {day.plan && (
+          <>
+            Plan for today: {solved.map((c) => `${c.course.course_code} ${c.hours} h`).join(", ")}. Total {day.plan.total} h, plan EU{" "}
+            {n4(day.plan.eu)} (the sum of each course&apos;s chance minus λ × E[stress next] for the day&apos;s total hours, so
+            it is not a probability and can exceed 1).{" "}
+          </>
+        )}
+        Budget H = {day.H} h, from {source}.
+      </p>
+      {day.plan && <p>This is today&apos;s plan. It is worked out again each time you open this popup.</p>}
+      <p>
+        Each table shows six actions, 0 to 5 hours of study today. The chance is the share of students like you, in the
+        model&apos;s tables, whose final grade reached the target. E[stress next] is expected stress tomorrow (0 low, 0.5
+        medium, 1 high). EU = chance − {day.lambda} × E[stress next], with λ = {day.lambda} ({PRESETS[preset]}).
+      </p>
+      <p>
+        Each row is that action on its own. The plan shares today&apos;s H hours across your courses and counts stress on
+        the day&apos;s total hours, so the planned row is not always the row with the highest EU. Rows above H are over
+        today&apos;s budget and cannot be planned today.
+      </p>
+      {day.courses.map((c) => (
+        <div key={c.course.canvas_course_id}>
+          <h3>{c.course.course_code}</h3>
+          <p>Exam: {localDay(c.exam.due_at!)} ({c.daysToExam} {c.daysToExam === 1 ? "day" : "days"} away)</p>
+          <label>
+            Target{" "}
+            <select
+              aria-label={`Target for ${c.course.course_code}`}
+              value={c.target}
+              onChange={(e) => onTarget(c.course.canvas_course_id, Number(e.target.value))}
+            >
+              {TARGETS.map((t) => <option key={t} value={t}>{t}</option>)}
+            </select>
+          </label>
+          {c.bound ? (
+            <p>Settled before any inference ({c.bound.reason}), so 0 h is planned and no table is shown.</p>
+          ) : c.rows ? (
+            <EuTable c={{ ...c, rows: c.rows }} H={day.H} />
+          ) : (
+            <p>Not planned, so no table is shown:</p>
+          )}
+          {/* Notes are a fixed, ordered list per render; the position is a unique key even if two notes read the same. */}
+          {c.notes.map((n, i) => <p key={i}>{n}</p>)}
+        </div>
+      ))}
+      {day.unconfirmed.map((c) => (
+        <div key={c.canvas_course_id}>
+          <h3>{c.course_code}</h3>
+          <p>Exam date not confirmed. <a href="#undated">Confirm the exam date</a></p>
+        </div>
+      ))}
     </section>
   );
 }
