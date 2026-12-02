@@ -8,7 +8,8 @@ const NOT_AN_EXAM =
   /\b(review|prep|preparation|office|help|tutorial|practice|study|quiz|schedule|conflict|view|viewing|solutions?|accommodations?|project|presentation|posted)\b/i;
 export const isExamTitle = (t: string) => EXAM.test(t) && !NOT_AN_EXAM.test(t);
 
-const norm = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, "").replace(/\s+/g, " ").trim();
+/** Title key for matching an exam across sources: lower case, no punctuation, single spaces. */
+export const normTitle = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, "").replace(/\s+/g, " ").trim();
 const day = (iso: string) => new Date(iso).toDateString();
 const isExam = (i: Item) => i.type === "exam" || i.type === "midterm";
 
@@ -23,22 +24,22 @@ const isExam = (i: Item) => i.type === "exam" || i.type === "midterm";
  * A Canvas assignment date always wins over an event. Returns new objects; the input items are untouched.
  *
  * Issue #200 (deadlines): an event-only candidate that is the same exam as an assignment the matching rules
- * above could not link (different title, different day) is still listed. #200 must count an exam and its
- * assignment once, and can recognize these items by `from_event: true` / an `event:` item_id.
+ * above could not link (different title, different day) is still listed. model/v3/load.ts counts an exam once
+ * with the same title-or-day rule; an event with a different title on a different day stays a separate deadline.
  */
 export function applyExamEvents(items: Item[], events: { id?: number; title?: string; start_at?: string | null }[]): Item[] {
   const out = items.map((i) => ({ ...i }));
   for (const e of events) {
     const title = e.title ?? "";
     if (!e.start_at || !isExamTitle(title)) continue;
-    const same = out.find((i) => norm(i.name) === norm(title));
+    const same = out.find((i) => normTitle(i.name) === normTitle(title));
     if (same) {
       if (!same.due_at) Object.assign(same, { due_at: e.start_at, from_event: true });
       continue;
     }
     if (out.some((i) => isExam(i) && i.due_at && day(i.due_at) === day(e.start_at!))) continue;
     out.push({
-      item_id: `event:${e.id ?? norm(title)}`,
+      item_id: `event:${e.id ?? normTitle(title)}`,
       name: title,
       type: /\bmidterm\b/i.test(title) ? "midterm" : "exam",
       due_at: e.start_at,
