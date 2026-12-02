@@ -90,6 +90,5 @@ What has been run: the Python demo pipeline in dry-run mode, which prints every 
 - **Hidden class statistics.** When Canvas hides `score_statistics`, mastery cannot be computed and the module is unobserved. Measuring how often this happens is pending (issue #201).
 - **The cram factor on multi-course days** uses the nearest exam for the whole day. Decision pending (issue #218, Q5).
 - **Stress tap (issue #199).** Open. The extension's planner accepts a tap as an argument, but storing the student's tap is not built, so the extension plans without Stress now as evidence. The Python demo takes it as evidence.
-- **Study so far from the student's override or the study timer (issue #198).** Open. The planner accepts a Study so far value per course, but the popup passes none, so the extension infers Study so far from graded modules. The evidence order (override, then timer, then inferred) and its interface are not built.
 - **`.ics` export from the extension (issue #196).** Open. Only the Python demo writes an `.ics` file today.
 - **Exams counted as deadlines for Load now and Base load tomorrow (issue #200).** Open. The extension counts dated, graded Canvas items; an exam that is only a calendar event, or that is not matched to an assignment, is not counted yet.

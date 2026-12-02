@@ -73,7 +73,7 @@ States are listed in index order. For difficulty, `hard` is the highest level.
 | # | Node | States | Parents | Table | Evidence in use |
 | --- | --- | --- | --- | --- | --- |
 | 1 | Course difficulty | `easy`, `med`, `hard` | — | Prior counted from OULAD | Observed: the course's historical average against its department's, UBC Grades 2021 to 2025. Unobserved for a course not in the file |
-| 2 | Study so far | `low`, `med`, `high` | — | Prior counted from OULAD | Evidence order is override, then study timer, then inferred. Open (issue #198): the extension passes none today, so Study so far is inferred from graded modules |
+| 2 | Study so far | `low`, `med`, `high` | — | Prior counted from OULAD | Evidence order is override, then study timer (study days per week over the counting period, cut at the points in `cpts-v3.json`), then inferred from graded modules. The popup, Plan today and the nightly plan all supply it |
 | 3 | Days left | `le2`, `d3_7`, `gt7` | — | Uniform prior, unused | Always observed, from the exam date |
 | 4 | Study hours | `0`, `1`, `2`, `3`, `4`, `5` | — | Hand-built uniform prior, unused | Always set by the decision layer, to each action in turn |
 | 5 | Difficulty Dᵢ | `easy`, `med`, `hard` | #1 | **Learned, OULAD** | Observed when module i has a graded item with visible class statistics (class mean against course mean, ±5 points); otherwise predicted from #1 |
