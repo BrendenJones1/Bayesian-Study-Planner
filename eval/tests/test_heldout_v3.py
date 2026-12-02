@@ -202,10 +202,29 @@ def test_readme_says_plainly_when_the_model_does_not_beat_the_baseline():
     m = json.loads((RESULTS / "metrics.json").read_text())
     worse = json.loads(json.dumps(m))
     for d in worse["mastery"]["model_minus"]["marginal"].values():
-        d.update(diff=0.01, beats=False, clearly=False)
+        d.update(diff=0.01, beats=False, clearly=False)  # se is about 0.001, so this is clearly worse
     text = h.render_readme(worse, None, "cmd", plot=False)
     lines = text.split("**Verdict, in plain words.**")[1].splitlines()
-    assert any("mastery (#6): the model does NOT beat marginal on either metric" in ln for ln in lines[:12])
+    assert any("mastery (#6): the model is clearly worse than the marginal baseline (beyond 2 se) on both metrics" in ln
+               for ln in lines[:12])
     one = json.loads(json.dumps(m))
-    one["mastery"]["model_minus"]["marginal"]["log_loss"].update(beats=False, clearly=False)
-    assert "beats marginal on brier only" in "\n".join(h.verdict(one))
+    one["mastery"]["model_minus"]["marginal"]["log_loss"].update(diff=0.0, se=1.0)
+    line = next(ln for ln in h.verdict(one) if ln.startswith("- mastery") and "marginal" in ln)
+    assert "on Brier the model is clearly better than the marginal baseline" in line
+    assert "on log-loss the model shows no clear difference from the marginal baseline (within 2 se)" in line
+
+
+def test_no_verdict_line_for_a_difference_within_2_se_says_beats_or_better():
+    m = json.loads((RESULTS / "metrics.json").read_text())
+    quiet = [ln for ln in h.verdict(m) if "coursework-only" in ln]
+    assert len(quiet) == 3  # #10 and the two end-to-end outcomes: all inside 2 se in the committed results
+    for ln in quiet:
+        assert "no clear difference from the coursework-only baseline (within 2 se)" in ln
+        assert "beats" not in ln and "better" not in ln and "se " in ln
+    # any difference inside 2 se, whatever its sign, is never described as a win or a loss
+    for diff in (-0.0019, 0.0, 0.0019):
+        fake = json.loads(json.dumps(m))
+        for d in fake["exam_standing"]["model_minus"]["coursework_only"].values():
+            d.update(diff=diff, se=0.001)
+        line = next(ln for ln in h.verdict(fake) if ln.startswith("- exam_standing") and "coursework-only" in ln)
+        assert "no clear difference" in line and "beats" not in line and "better" not in line and "worse" not in line

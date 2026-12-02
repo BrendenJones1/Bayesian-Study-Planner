@@ -279,23 +279,41 @@ def raw_run(raw: Path, tables_dir: Path) -> tuple[dict[str, pd.DataFrame], dict]
 # --- writing ----------------------------------------------------------------------------------------
 
 
+BASELINE_NAMES = {"marginal": "the marginal baseline", "coursework_only": "the coursework-only baseline",
+                  "study_so_far_only": "the study-so-far-only baseline"}
+METRIC_NAMES = {"brier": "Brier", "log_loss": "log-loss"}
+
+
+def status(d: dict) -> str:
+    """'better' or 'worse' when the model-minus-baseline difference is beyond 2 se, else 'none' (no clear difference)."""
+    return "better" if d["diff"] < -2 * d["se"] else "worse" if d["diff"] > 2 * d["se"] else "none"
+
+
+def phrase(st: str, base: str) -> str:
+    """The three distinct statements a comparison can support."""
+    b = BASELINE_NAMES[base]
+    return {"better": f"is clearly better than {b} (beyond 2 se)", "worse": f"is clearly worse than {b} (beyond 2 se)",
+            "none": f"shows no clear difference from {b} (within 2 se)"}[st]
+
+
 def verdict(m: dict) -> list[str]:
-    """One line per comparison: where the model does and does not beat its baseline (plain words)."""
+    """One line per comparison, with the differences and their standard errors.
+
+    "clearly better" and "clearly worse" need a difference beyond 2 se; anything inside 2 se is "no clear
+    difference", never a win.
+    """
     lines = []
     parts = [(f"{n} (#{'6' if n == 'mastery' else '10'})", m[n]) for n in ("mastery", "exam_standing")]
     parts += [(f"P({t['outcome']})", t) for t in m["end_to_end"].values()]
     for label, r in parts:
         for base, d in r["model_minus"].items():
-            wins = [x for x in ("brier", "log_loss") if d[x]["beats"]]
-            clear = [x for x in wins if d[x]["clearly"]]
-            if len(wins) == 2:
-                text = f"beats {base} on both metrics" + (f" (clearly, beyond 2 se, on {' and '.join(clear)})" if clear
-                                                           else " (by less than 2 se: not clearly)")
-            elif wins:
-                text = f"beats {base} on {wins[0]} only"
+            st = {x: status(d[x]) for x in METRIC_NAMES}
+            nums = {x: f"{METRIC_NAMES[x]} {d[x]['diff']:+.4f} (se {d[x]['se']:.4f})" for x in METRIC_NAMES}
+            if len(set(st.values())) == 1:
+                text = f"the model {phrase(st['brier'], base)} on both metrics: {nums['brier']}, {nums['log_loss']}"
             else:
-                text = f"does NOT beat {base} on either metric"
-            lines.append(f"- {label}: the model {text}.")
+                text = "; ".join(f"on {METRIC_NAMES[x]} the model {phrase(st[x], base)}: {nums[x]}" for x in METRIC_NAMES)
+            lines.append(f"- {label}: {text}.")
     return lines
 
 

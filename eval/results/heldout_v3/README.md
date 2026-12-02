@@ -2,14 +2,14 @@
 
 **Verdict, in plain words.** Tables learned on train students, scored on test students:
 
-- mastery (#6): the model beats marginal on both metrics (clearly, beyond 2 se, on brier and log_loss).
-- mastery (#6): the model beats study_so_far_only on both metrics (clearly, beyond 2 se, on brier and log_loss).
-- exam_standing (#10): the model beats marginal on both metrics (clearly, beyond 2 se, on brier and log_loss).
-- exam_standing (#10): the model beats coursework_only on both metrics (by less than 2 se: not clearly).
-- P(exam standing in deciles 6 to 10): the model beats coursework_only on both metrics (by less than 2 se: not clearly).
-- P(exam standing in deciles 6 to 10): the model beats marginal on both metrics (clearly, beyond 2 se, on brier and log_loss).
-- P(exam standing in deciles 8 to 10): the model beats coursework_only on both metrics (by less than 2 se: not clearly).
-- P(exam standing in deciles 8 to 10): the model beats marginal on both metrics (clearly, beyond 2 se, on brier and log_loss).
+- mastery (#6): the model is clearly better than the marginal baseline (beyond 2 se) on both metrics: Brier -0.0217 (se 0.0010), log-loss -0.0322 (se 0.0014).
+- mastery (#6): the model is clearly better than the study-so-far-only baseline (beyond 2 se) on both metrics: Brier -0.0027 (se 0.0004), log-loss -0.0039 (se 0.0005).
+- exam_standing (#10): the model is clearly better than the marginal baseline (beyond 2 se) on both metrics: Brier -0.0516 (se 0.0043), log-loss -0.2621 (se 0.0196).
+- exam_standing (#10): the model shows no clear difference from the coursework-only baseline (within 2 se) on both metrics: Brier -0.0001 (se 0.0008), log-loss -0.0036 (se 0.0040).
+- P(exam standing in deciles 6 to 10): the model shows no clear difference from the coursework-only baseline (within 2 se) on both metrics: Brier -0.0008 (se 0.0006), log-loss -0.0024 (se 0.0018).
+- P(exam standing in deciles 6 to 10): the model is clearly better than the marginal baseline (beyond 2 se) on both metrics: Brier -0.0813 (se 0.0061), log-loss -0.1844 (se 0.0154).
+- P(exam standing in deciles 8 to 10): the model shows no clear difference from the coursework-only baseline (within 2 se) on both metrics: Brier -0.0003 (se 0.0007), log-loss -0.0006 (se 0.0019).
+- P(exam standing in deciles 8 to 10): the model is clearly better than the marginal baseline (beyond 2 se) on both metrics: Brier -0.0590 (se 0.0068), log-loss -0.1533 (se 0.0155).
 
 Brier and log-loss are lower-is-better. `se` is the standard error of the per-row difference; for #6 the rows of one student are not independent, so its `se` is optimistic. Natural log throughout.
 
