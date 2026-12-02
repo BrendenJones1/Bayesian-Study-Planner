@@ -11,13 +11,22 @@ cannot disagree. CLI: python -m bsp_priors.counts_report [--out docs/v3-data-cou
 """
 
 import argparse
+import itertools
+import json
 import statistics
 from dataclasses import dataclass
 from pathlib import Path
 
-from bsp_priors.constants_v3 import DECILES, DIFFICULTY3, LEVELS3, LINKING_MIN_STUDENTS
+from bsp_priors.constants_v3 import (
+    DECILES,
+    DIFFICULTY3,
+    LEVELS3,
+    LINKING_MIN_STUDENTS,
+    STRESS_WEIGHTS,
+)
 from bsp_priors.linking_v3 import POOLED
 from bsp_priors.publish_v3 import (
+    TABLES,
     V3,
     Learned,
     _csv,
@@ -29,6 +38,7 @@ from bsp_priors.publish_v3 import (
 
 MIN_PER_PARAMETER = 10
 OUT = Path(__file__).resolve().parents[2] / "docs" / "v3-data-counts.md"
+CPTS = TABLES / "cpts-v3.json"
 
 
 @dataclass
@@ -79,8 +89,56 @@ HEADER = ("| Table | CSV | Rows counted | Parent combinations | Free parameters 
           "| --- | --- | --- | --- | --- | --- | --- | --- | --- |")
 
 
-def render(tables: Path = V3) -> str:
-    """The text of docs/v3-data-counts.md, computed from the committed CSVs in `tables`."""
+def expected_stress(probs: list[float], weights: list[float] = STRESS_WEIGHTS) -> float:
+    """E[stress] of a (low, med, high) distribution under the stress weights (0 / 0.5 / 1 as committed)."""
+    return sum(w * p for w, p in zip(weights, probs, strict=True))
+
+
+def _rises(values: list[float]) -> str:
+    """Whether values never fall as load rises, with the size of the largest fall when they do."""
+    drop = max(a - b for a, b in itertools.pairwise(values))
+    return "yes" if drop <= 0 else f"no (falls by up to {drop:.4f})"
+
+
+def stress_load_section(cpts: dict) -> list[str]:
+    """Does expected stress rise with load? Read from the committed tables #18 and #16, which are not altered.
+
+    Not a learned quantity: it is the weighted mean of a learned row, so the answer depends on the stress weights
+    (a stated assumption, invariant 5f) as well as on the data. Issue #274 (design decision on #218, Q15 and Q35).
+    """
+    states = cpts["tables"]["stress_next"]["parent_states"]
+    nxt = cpts["tables"]["stress_next"]["values"]
+    now = cpts["tables"]["stress_now"]["values"]
+    w = " / ".join(f"{x:g}" for x in STRESS_WEIGHTS)
+    levels = states["stress_now"]
+    loads = states["load_tomorrow"]
+    lines = [
+        "## Does expected stress rise with load? (#18, #16)",
+        "",
+        (f"Computed from the committed `priors/tables/cpts-v3.json`, not altered, with the stress weights {w} on "
+         "low / med / high (`STRESS_WEIGHTS` in `bsp_priors/constants_v3.py`). E[stress next] is the weighted mean "
+         "of a learned row of #18; \"yes\" means it never falls as the load goes low, med, high. The result "
+         "depends on the weights as well as on the data, and the data are small (`docs/design-v3.md`, Stress network)."),
+        "",
+        "| Stress now | " + " | ".join(f"E[stress next], Load tomorrow = {x}" for x in loads) + " | Non-decreasing in load |",
+        "| --- | " + " | ".join("---" for _ in loads) + " | --- |",
+    ]
+    for i, level in enumerate(levels):
+        e = [expected_stress(nxt[i][j]) for j in range(len(loads))]
+        lines.append(f"| {level} | " + " | ".join(f"{x:.4f}" for x in e) + f" | {_rises(e)} |")
+    now_e = [expected_stress(row) for row in now]
+    lines += [
+        "",
+        ("The same check on #16, P(Stress now | Load now): E[stress now] at Load now = "
+         + ", ".join(f"{x} {e:.4f}" for x, e in zip(loads, now_e, strict=True))
+         + f"; non-decreasing in load: {_rises(now_e)}."),
+        "",
+    ]
+    return lines
+
+
+def render(tables: Path = V3, cpts: Path = CPTS) -> str:
+    """The text of docs/v3-data-counts.md, computed from the committed CSVs in `tables` and tables in `cpts`."""
     learned = learned_inputs(tables)
     linking = linking_inputs(tables)
     exam_parents = {"overall_mastery": LEVELS3, "preparation": LEVELS3, "exam_difficulty": DIFFICULTY3}
@@ -152,6 +210,7 @@ def render(tables: Path = V3) -> str:
         HEADER,
         *[_line(r) for r in roots],
         "",
+        *stress_load_section(json.loads(cpts.read_text())),
         "## Flagged",
         "",
         *([f"- {f}" for f in flags] or ["Nothing is flagged."]),
@@ -164,6 +223,7 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser(description="Write the data-points-per-parameter report")
     ap.add_argument("--out", type=Path, default=OUT)
     ap.add_argument("--tables", type=Path, default=V3, help="folder with the v3 CSVs")
+    ap.add_argument("--cpts", type=Path, default=CPTS, help="the committed cpts-v3.json")
     a = ap.parse_args()
     a.out.parent.mkdir(parents=True, exist_ok=True)
-    a.out.write_text(render(a.tables))
+    a.out.write_text(render(a.tables, a.cpts))

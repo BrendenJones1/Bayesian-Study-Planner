@@ -87,7 +87,7 @@ STAMP = dt.datetime(2026, 12, 1, tzinfo=dt.UTC)  # DTSTAMP of every .ics, so out
 # were written for that purpose, before any plan was computed; what happens on day 4 follows from
 # the bounds arithmetic, not from expected utility. (A first draft with targets of 50% and 85% was
 # discarded because both were already near-certain or near-impossible before the marks, so no
-# blocks ever existed to delete.)
+# blocks ever existed to delete. At lambda 5 (#269) the same happens to this one: see summary.md.)
 REST_WEEK = Persona(
     name="rest-week",
     description="Scenario: the last coursework marks arrive on day 4 and settle both targets by bounds.",
@@ -606,11 +606,20 @@ def summary_md(weeks: dict[str, list[DayRecord]], seed: int,
         lines += across_seeds_md(across)
     if REST_WEEK.name in weeks:
         rw = weeks[REST_WEEK.name]
-        lines += ["## Rest-week scenario (bounds)", "",
+        eu_days = [r.index for r in rw if not sum(r.plan.values()) and rest_source(r) == "expected utility"]
+        bounds_days = [r.index for r in rw if not sum(r.plan.values()) and rest_source(r).startswith("bounds")]
+        n_requests = sum(len(x.requests) for r in rw for x in (r.night, r.on_demand) if x)
+        shows = (f"In this run the scenario has {len(eu_days)} rest days from expected utility "
+                 f"({', '.join(map(str, eu_days)) or 'none'}) and {len(bounds_days)} from bounds "
+                 f"({', '.join(map(str, bounds_days)) or 'none'}), and sends {n_requests} calendar requests over the week. "
+                 + ("Because expected utility already rests before the marks arrive, no block exists for the bounds "
+                    "to delete, so the scenario does not show the calendar delete path at this lambda."
+                    if eu_days and not n_requests else
+                    "The bounds days show the calendar behaviour; they say nothing about the model's tendency to rest."))
+        lines += ["## Rest-week scenario", "",
                   (f"Not a persona. The last coursework marks arrive on day {REST_WEEK_MARKS_DAY} and settle both "
-                   "targets by arithmetic (ECON 101's 62% locked in, MATH 101's 75% out of reach). The rest days it "
-                   "produces come from the bounds, not from expected utility; they show the calendar behaviour "
-                   "and say nothing about the model's tendency to rest."), ""]
+                   "targets by arithmetic (ECON 101's 62% locked in, MATH 101's 75% out of reach), so the rest days "
+                   f"after the marks come from the bounds. {shows}"), ""]
         for r in rw:
             lines.append(f"- Day {r.index}: {sum(r.plan.values())} h"
                          + (f", rest day from {rest_source(r)}" if not sum(r.plan.values()) else "")

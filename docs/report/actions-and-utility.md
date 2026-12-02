@@ -74,9 +74,9 @@ Greedy marginal allocation (Fox 1966) adds one hour at a time to the course whos
 | --- | --- | --- | --- |
 | Simulated runs, 4 weeks × 3 seeds | 124 of 143 | 86.7% | 0.01526794 |
 | Named scenarios | 46 of 46 | 100.0% | 0 |
-| Synthetic random instances (a stress test of the solver, not student behaviour) | 1471 of 2000 | 73.6% | 1.23591703 |
+| Synthetic random instances (a stress test of the solver, not student behaviour) | 1519 of 2000 | 75.9% | 1.15626574 |
 
-Source: `eval/results/greedy_vs_dp.md`. On the model's own instances greedy found the optimum on 124 of 143 (source: eval/results/greedy_vs_dp.md) simulated runs, and the worst loss was 0.01526794 (source: eval/results/greedy_vs_dp.md) EU. On synthetic instances whose rows diminish, greedy was optimal in 100.0% (source: eval/results/greedy_vs_dp.md) of cases; on threshold-shaped rows in 53.7% (source: eval/results/greedy_vs_dp.md).
+Source: `eval/results/greedy_vs_dp.md`. On the model's own instances greedy found the optimum on 124 of 143 (source: eval/results/greedy_vs_dp.md) simulated runs, and the worst loss was 0.01526794 (source: eval/results/greedy_vs_dp.md) EU. On synthetic instances whose rows diminish, greedy was optimal in 100.0% (source: eval/results/greedy_vs_dp.md) of cases; on threshold-shaped rows in 59.2% (source: eval/results/greedy_vs_dp.md).
 
 ## Calendar output per action
 

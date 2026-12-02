@@ -64,9 +64,9 @@ Each seed redraws the grade days and levels, taps, deadlines and whether the stu
 
 What is stable across seeds 0, 1, 2: the struggling persona studies more hours than the advanced persona in only some of the seeds; rest days from expected utility appear (17 in total over the seeds and personas). The struggling persona's days 1-3 share beats the uniform 43% by more than 5 points in no seed. What varies: total hours by persona (struggling 18 to 32 h; typical 19 to 30 h; advanced 12 to 24 h) and days at the budget ceiling (struggling 3 to 4 of 7; typical 3 to 6 of 7; advanced 0 to 3 of 7).
 
-## Rest-week scenario (bounds)
+## Rest-week scenario
 
-Not a persona. The last coursework marks arrive on day 4 and settle both targets by arithmetic (ECON 101's 62% locked in, MATH 101's 75% out of reach). The rest days it produces come from the bounds, not from expected utility; they show the calendar behaviour and say nothing about the model's tendency to rest.
+Not a persona. The last coursework marks arrive on day 4 and settle both targets by arithmetic (ECON 101's 62% locked in, MATH 101's 75% out of reach), so the rest days after the marks come from the bounds. In this run the scenario has 3 rest days from expected utility (1, 2, 3) and 4 from bounds (4, 5, 6, 7), and sends 0 calendar requests over the week. Because expected utility already rests before the marks arrive, no block exists for the bounds to delete, so the scenario does not show the calendar delete path at this lambda.
 
 - Day 1: 0 h, rest day from expected utility; requests, night: no requests; on demand: no requests
 - Day 2: 0 h, rest day from expected utility; requests, night: no requests

@@ -176,8 +176,8 @@ settled by bounds (with each reason), or expected utility choosing 0 h for a cou
 **Plainly:** with the current tables and the presets 1 / 5 / 20, the three lambda presets give the same plan for the
 typical persona and different plans for the struggling and advanced personas, who get fewer hours as lambda rises
 (struggling 6 / 1 / 0 h, advanced 2 / 2 / 0 h). The presets are large because StudentLife shows only a weak link between
-deadline load and stress: E[stress next] moves by about 0.01 over 0 to 5 h, so a small lambda never outweighs a grade
-gain (the figures are in `eval/results/sensitivity_v3.md`). Lambda changes the plan where an extra hour of study raises
+deadline load and stress: E[stress next] moves by at most 0.0134 over 0 to 5 h, so a small lambda does not outweigh a grade
+gain for the three personas (the far-below student does rest from lambda 1; the figures are in `eval/results/sensitivity_v3.md`). Lambda changes the plan where an extra hour of study raises
 E[stress next] by more than it raises P(final >= t), scaled by lambda. And the rest-day scenario comes from the bounds
 (the targets are settled by arithmetic on the coursework scores, before any inference), not from the expected utility
 trading grades against stress.
