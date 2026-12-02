@@ -23,7 +23,7 @@ export interface ReplanDeps {
   /** Used for Canvas (through the GET-only client) and for Google (through calendar/ only). */
   fetchFn?: typeof fetch;
   cpts?: CptsV3File;
-  /** Study so far per canvas_course_id. Nothing derives it from the timer yet (#198), so the default is none. */
+  /** Study so far per canvas_course_id (planner/studySoFar.ts studySoFarFromStorage: override, then timer, else none). Omitted: none. */
   studySoFar?: () => Promise<DayInput["studySoFar"]>;
   /** Today's stress tap. Nothing stores taps yet (#199), so the default is none. */
   tap?: () => Promise<StressTap | null>;
