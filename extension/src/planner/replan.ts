@@ -7,6 +7,7 @@
  * Order: Canvas (GET only) into the stores -> one free/busy query for the day -> planDay -> syncRequests against the
  * planner's own stored blocks -> applySync -> the run is stored for the popup. Without a token nothing goes to Google.
  */
+import type { CourseCache } from "../canvas/load";
 import { applySync, InsufficientFreeTime, syncRequests, type OwnBlockStore, type Plan } from "../calendar/events";
 import { dayBudget, dropToken, SIGNED_OUT, type Identity } from "../calendar/freebusy";
 import { courseKey, type StressTap } from "../model/v3/evidence";
@@ -59,6 +60,19 @@ export function doneHours(started: readonly OwnBlock[], ids: readonly { id: numb
 }
 
 /**
+ * Hours already studied on the local day of `planned` per canvas_course_id, from the planner's own stored blocks: the
+ * one function Plan today (replanDay) and the popup's live plan (Tonight) both call, so they cannot disagree. The keys
+ * are the plan's own (calendarKeys over the courses planned that day), so a block matches only its own course.
+ */
+export function doneToday(ownBlocks: readonly OwnBlock[], courses: readonly CourseCache[], planned: Date, now: Date): Record<number, number> {
+  const date = ymd(planned);
+  const started = ownBlocks.filter((b) => b.date === date && Date.parse(b.start) < now.getTime());
+  const { picked } = plannedExams(courses, planned);
+  const keys = calendarKeys(picked.map((x) => x.course.course_code));
+  return doneHours(started, picked.map((x, i) => ({ id: x.course.canvas_course_id, key: keys[i] })));
+}
+
+/**
  * Plans `day` and, with a token, writes it to Google Calendar. `why` says why there is no token (shown when nothing is
  * written). Blocks that have already started are left as they are: only the planner's blocks for that day that start
  * after `now` are moved, patched or deleted, and the started ones stay busy in free/busy. The hours of the started
@@ -96,12 +110,11 @@ async function replanUnlocked({ day, now, token, why, deps }: ReplanArgs): Promi
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone; // dayBudget's study window is in this same local time
   const own = (await s.own_block.getAll()).filter((b) => b.date === date);
   const stored = own.filter((b) => Date.parse(b.start) >= now.getTime());
-  const started = own.filter((b) => Date.parse(b.start) < now.getTime()); // kept as they are; never patched or deleted
   const visible = visibleCourses(await s.course_cache.getAll(), settings, now);
+  // Blocks that started before now are kept as they are (never patched or deleted); their hours are done.
+  const done = doneToday(own, visible, planned, now);
   // The same keys the plan will carry: one per planned course, in plan order (calendarKeys checks the day's courses against each other).
-  const picked = plannedExams(visible, planned).picked;
-  const keys = calendarKeys(picked.map((x) => x.course.course_code));
-  const done = doneHours(started, picked.map((x, i) => ({ id: x.course.canvas_course_id, key: keys[i] })));
+  const keys = calendarKeys(plannedExams(visible, planned).picked.map((x) => x.course.course_code));
 
   const budget = await dayBudget(token, availability, day, now, stored, deps.fetchFn);
   const plan = planDay({

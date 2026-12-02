@@ -7,9 +7,10 @@ import type { EuRow } from "../planner/dp";
 import type { Level3 } from "../model/v3/evidence";
 import type { StudySoFarEvidence } from "../model/v3/studySoFar";
 import { planDay, type LambdaPreset } from "../planner/planDay";
+import { doneToday } from "../planner/replan";
 import { latestTap } from "../planner/stressTap";
 import { levelsOf } from "../planner/studySoFar";
-import type { Availability, StressTapRecord } from "../storage/db";
+import type { Availability, OwnBlock, StressTapRecord } from "../storage/db";
 import { StressToday } from "./StressToday";
 import { StudySoFar } from "./StudySoFar";
 
@@ -27,8 +28,9 @@ const cptsV3 = () => (tables ??= bundledCptsV3());
  * The six actions of one course: P(final >= target), E[stress next] and EU, the planned hours marked in text. Rows
  * above today's budget H stay visible (all six actions are always shown, 5i) but say they are over the budget.
  */
-export function EuTable({ c, H, day = "today" }: { c: { code: string; target: number; hours: number; rows: EuRow[] }; H: number; day?: "today" | "tomorrow" }) {
+export function EuTable({ c, H, day = "today" }: { c: { code: string; target: number; hours: number; done?: number; rows: EuRow[] }; H: number; day?: "today" | "tomorrow" }) {
   const code = c.code;
+  const done = c.done ?? 0; // rows are totals: the first `done` hours are already studied, and H budgets the hours beyond them
   return (
     <table>
       <caption>{code}: each action taken alone</caption>
@@ -48,7 +50,7 @@ export function EuTable({ c, H, day = "today" }: { c: { code: string; target: nu
             <td>{n4(r.p)}</td>
             <td>{n4(r.eStress)}</td>
             <td>{n4(r.eu)}</td>
-            <td>{r.hours === c.hours ? <strong>Planned</strong> : r.hours > H ? `Over ${day}'s budget (H = ${H} h)` : ""}</td>
+            <td>{r.hours === c.hours ? <strong>Planned</strong> : r.hours < done ? `Not available ${day}: already studied ${done} h` : r.hours > done + H ? `Over ${day}'s budget (H = ${H} h)` : ""}</td>
           </tr>
         ))}
       </tbody>
@@ -72,6 +74,7 @@ export function Tonight({
   calendarHours,
   hoursSource = "manual",
   windowClosed = false,
+  ownBlocks = [],
   onPlanToday,
   planning = false,
   studyEvidence,
@@ -95,6 +98,8 @@ export function Tonight({
   hoursSource?: "free/busy" | "manual";
   /** Today's study window has closed, so Google was not asked and H is 0 (dayBudget's `closed`). The popup says so instead of naming a source. */
   windowClosed?: boolean;
+  /** The planner's own stored blocks; those of today that started before now are hours already studied (planner/replan.ts doneToday), as in Plan today. */
+  ownBlocks?: OwnBlock[];
   courses: CourseCache[];
   submissions: Submission[];
   availability: Availability;
@@ -118,6 +123,7 @@ export function Tonight({
       budget: { hours, source: hoursSource },
       studySoFar: studyEvidence ? levelsOf(studyEvidence) : null, // the evidence order (override, timer, inferred) is planner/studySoFar.ts
       tap: latestTap(taps),
+      done: doneToday(ownBlocks, courses, now, now),
     });
   } catch (e) {
     // A bad table or input must not blank the rest of the popup (timer, grades, courses).
@@ -126,6 +132,7 @@ export function Tonight({
   if (!day.courses.length && !day.unconfirmed.length) return null;
   const source = SOURCE[day.source];
   const solved = day.courses.filter((c) => c.rows);
+  const studied = solved.reduce((a, c) => a + c.done, 0); // hours already studied today, part of every total
   return (
     <section>
       <h2>Tonight</h2>
@@ -155,7 +162,7 @@ export function Tonight({
       <p aria-label="Plan">
         {day.plan && (
           <>
-            Plan for today: {solved.map((c) => `${c.course.course_code} ${c.hours} h`).join(", ")}. Total {day.plan.total} h, plan EU{" "}
+            Plan for today: {solved.map((c) => `${c.course.course_code} ${c.hours} h`).join(", ")}. Total {day.plan.total} h{studied > 0 && ` (${studied} h already studied, ${day.plan.total - studied} h new)`}, plan EU{" "}
             {n4(day.plan.eu)} (the sum of each course&apos;s chance minus λ × E[stress next] for the day&apos;s total hours, so
             it is not a probability and can exceed 1).{" "}
           </>
@@ -202,7 +209,7 @@ export function Tonight({
           {c.bound ? (
             <p>Settled before any inference ({c.bound.reason}), so 0 h is planned and no table is shown.</p>
           ) : c.rows ? (
-            <EuTable c={{ code: c.course.course_code, target: c.target, hours: c.hours, rows: c.rows }} H={day.H} />
+            <EuTable c={{ code: c.course.course_code, target: c.target, hours: c.hours, done: c.done, rows: c.rows }} H={day.H} />
           ) : (
             <p>Not planned, so no table is shown:</p>
           )}

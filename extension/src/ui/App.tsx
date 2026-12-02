@@ -121,7 +121,9 @@ export function App({
   const [signedOut, setSignedOut] = useState(false);
   /** Today's budget with token `t`; a token Google rejects is dropped from Chrome and Connect is offered again. */
   const applyToken = async (t: string, a: Availability) => {
-    const h = await dayBudget(t, a, "today", new Date(), ownBlocks, calendarFetch);
+    // Only blocks that have not started are cut out of busy time, as in Plan today: a started block stays busy, so the budget H here is Plan today's.
+    const now = new Date();
+    const h = await dayBudget(t, a, "today", now, ownBlocks.filter((b) => Date.parse(b.start) >= now.getTime()), calendarFetch);
     if (h.expired) await forgetToken(t);
     setToken(h.expired ? null : t);
     setSignedOut(!!h.expired);
@@ -198,6 +200,7 @@ export function App({
         calendarHours={cal?.hours}
         hoursSource={cal?.source}
         windowClosed={cal?.closed}
+        ownBlocks={ownBlocks}
         courses={courses}
         submissions={submissions}
         availability={availability}
