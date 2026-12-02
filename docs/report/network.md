@@ -73,7 +73,7 @@ States are listed in index order. For difficulty, `hard` is the highest level.
 | # | Node | States | Parents | Table | Evidence in use |
 | --- | --- | --- | --- | --- | --- |
 | 1 | Course difficulty | `easy`, `med`, `hard` | — | Prior counted from OULAD | Observed: the course's historical average against its department's, UBC Grades 2021 to 2025. Unobserved for a course not in the file |
-| 2 | Study so far | `low`, `med`, `high` | — | Prior counted from OULAD | The student's override, then the study timer; otherwise unobserved and inferred from graded modules |
+| 2 | Study so far | `low`, `med`, `high` | — | Prior counted from OULAD | Evidence order is override, then study timer, then inferred. Open (issue #198): the extension passes none today, so Study so far is inferred from graded modules |
 | 3 | Days left | `le2`, `d3_7`, `gt7` | — | Uniform prior, unused | Always observed, from the exam date |
 | 4 | Study hours | `0`, `1`, `2`, `3`, `4`, `5` | — | Hand-built uniform prior, unused | Always set by the decision layer, to each action in turn |
 | 5 | Difficulty Dᵢ | `easy`, `med`, `hard` | #1 | **Learned, OULAD** | Observed when module i has a graded item with visible class statistics (class mean against course mean, ±5 points); otherwise predicted from #1 |
@@ -94,9 +94,9 @@ The causal story the grade network follows: a course's difficulty shapes each mo
 
 | # | Node | States | Parents | Table | Evidence in use |
 | --- | --- | --- | --- | --- | --- |
-| 14 | Load now | `low`, `med`, `high` | — | Uniform prior, unused | Always observed: Canvas deadlines in [today, today + W − 1]; 0 is low, 1 is med, 2 or more is high |
+| 14 | Load now | `low`, `med`, `high` | — | Uniform prior, unused | Always observed: dated Canvas items in [today, today + W − 1]; 0 is low, 1 is med, 2 or more is high. Counting exams as deadlines is open (issue #200) |
 | 15 | Base load tomorrow | `low`, `med`, `high` | — | Uniform prior, unused | Always observed: the same window shifted one day |
-| 16 | Stress now | `low`, `med`, `high` | #14 | **Learned, StudentLife** | Set as evidence when the student taps a level today |
+| 16 | Stress now | `low`, `med`, `high` | #14 | **Learned, StudentLife** | Set as evidence when the student taps a level today. The planner accepts a tap; storing taps in the extension is open (issue #199) |
 | 17 | Load tomorrow | `low`, `med`, `high` | #15, #4, #3 | Hand-built: study moves the load up one level with chance min(1, θ·hours·cram) | Never observed |
 | 18 | Stress next | `low`, `med`, `high` | #16, #17 | **Learned, StudentLife** | **Query variable**: E[stress next] |
 

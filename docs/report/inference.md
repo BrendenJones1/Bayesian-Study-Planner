@@ -37,10 +37,10 @@ Stress never changes P(grade): no edge joins the two networks, and the only node
 
 | Query | Always in the evidence | When available |
 | --- | --- | --- |
-| Grade (per course) | Days left, Study hours (the action), Coursework % | Course difficulty (when the course is in the UBC Grades file); Mastery Mᵢ for graded modules; Difficulty Dᵢ for graded modules whose class statistics Canvas shows; Study so far (the student's override, or the study timer) |
-| Stress (per day) | Days left (the nearest exam), Study hours (the day's total, capped at 5), Load now, Base load tomorrow | Stress now (a tap the student made today) |
+| Grade (per course) | Days left, Study hours (the action), Coursework % | Course difficulty (when the course is in the UBC Grades file); Mastery Mᵢ for graded modules; Difficulty Dᵢ for graded modules whose class statistics Canvas shows; Study so far (the model takes it as evidence when given; the extension does not yet supply it from the student's override or the study timer, issue #198, see [limitations.md](limitations.md)) |
+| Stress (per day) | Days left (the nearest exam), Study hours (the day's total, capped at 5), Load now, Base load tomorrow | Stress now (a tap the student made today; the planner accepts it, but the extension does not store taps yet, issue #199, see [limitations.md](limitations.md)) |
 
-Each piece of evidence comes from Canvas (GET requests only), the study timer, or the student's own input. An unobserved node is summed out. When Study so far is unobserved, graded modules' mastery updates it backward through table #6, and the updated Study so far predicts the mastery of the modules not yet graded. This is how the planner works for a student who never logs study time.
+Each piece of evidence comes from Canvas (GET requests only) or the student's own input; the extension does not yet pass the study timer or the override as Study so far evidence (issue #198). An unobserved node is summed out. When Study so far is unobserved, graded modules' mastery updates it backward through table #6, and the updated Study so far predicts the mastery of the modules not yet graded. This is how the planner works for a student who never logs study time.
 
 ## Algorithm
 
