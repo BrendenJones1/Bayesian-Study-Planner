@@ -37,7 +37,10 @@ export function App({
   ownBlocks = [],
   planToday,
   lastRun,
+  silentConnect,
 }: {
+  /** A token without any prompt (calendar/freebusy silentToken), asked for on open only if the student connected before. */
+  silentConnect?: () => Promise<string | null>;
   /** Re-plans today (planner/replan.ts) with the token from Connect, or null to plan without writing. Omit to hide the button. */
   planToday?: (token: string | null) => Promise<PlanRun>;
   /** The last stored plan run (nightly or Plan today). */
@@ -92,6 +95,16 @@ export function App({
   const [run, setRun] = useState(lastRun);
   const [planning, setPlanning] = useState(false);
   const [planError, setPlanError] = useState<string | null>(null);
+  // A student who clicked Connect in an earlier popup: Chrome is asked for the token without a prompt (silentToken).
+  // Never asked at all for a student who never connected.
+  useEffect(() => {
+    if (!silentConnect || !settings.calendar_connected) return;
+    void silentConnect().then(async (t) => {
+      if (!t) return;
+      setToken(t);
+      setCal(await dayBudget(t, initialAvailability, "today", new Date(), ownBlocks, calendarFetch));
+    });
+  }, []); // once, on open: the props are the popup's opening state
   const connectCal = async () => {
     const now = new Date();
     try {

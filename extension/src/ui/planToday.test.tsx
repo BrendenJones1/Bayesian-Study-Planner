@@ -2,6 +2,7 @@
 import "fake-indexeddb/auto";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { silentToken } from "../calendar/freebusy";
 import { replanDay } from "../planner/replan";
 import { course, GOOGLE, World } from "../planner/replan.fixture";
 import { openDb, stores } from "../storage/db";
@@ -20,7 +21,18 @@ afterEach(() => {
 });
 
 let n = 0;
-async function setup() {
+/** A fake Chrome identity API that hands out `token` (null: no grant) and records how it was asked. */
+const fakeIdentity = (token: string | null) => ({
+  getAuthToken: vi.fn(async (o: { interactive: boolean; scopes: string[] }) => {
+    void o;
+    if (!token) throw new Error("OAuth2 not granted or revoked.");
+    return { token };
+  }),
+  removeCachedAuthToken: vi.fn(async (o: { token: string }) => void o),
+});
+
+async function setup(o: { connectedBefore?: boolean; identity?: ReturnType<typeof fakeIdentity> } = {}) {
+  const identity = o.identity ?? fakeIdentity("tok");
   const db = await openDb(`plan-today-${n++}`);
   const world = new World([course(1, "MATH_O 100 001 2026W1", "2026-12-10"), course(2, "STAT_O 230 001 2026W1", "2026-12-08")]);
   await loadCanvasToDb(db, world.fetch);
@@ -36,10 +48,12 @@ async function setup() {
       connect={async () => "tok"}
       calendarFetch={world.fetch}
       saveSettings={saveSettings}
+      settings={{ id: "default", lambda_preset: "balanced", calendar_connected: o.connectedBefore }}
+      silentConnect={() => silentToken(identity)}
       planToday={(token) => replanDay({ day: "today", now: new Date(), token, deps: { db, fetchFn: world.fetch } })}
     />,
   );
-  return { db, world, saveSettings };
+  return { db, world, saveSettings, identity };
 }
 
 describe("issue 205: Plan today in the popup", () => {
@@ -60,8 +74,20 @@ describe("issue 205: Plan today in the popup", () => {
     expect((await stores(db).own_block.getAll()).every((b) => b.date === "2026-12-03")).toBe(true);
   });
 
+  it("connected in an earlier popup: on open Chrome is asked for a token without a prompt, and Plan today writes with it", async () => {
+    const { world, identity } = await setup({ connectedBefore: true });
+    await screen.findByText("Source: Google Calendar free/busy");
+    expect(identity.getAuthToken).toHaveBeenCalledTimes(1);
+    expect(identity.getAuthToken).toHaveBeenCalledWith(expect.objectContaining({ interactive: false }));
+    fireEvent.click(screen.getByRole("button", { name: "Plan today" }));
+    const last = await screen.findByRole("region", { name: "Last plan" });
+    expect(within(last).getByRole("status").textContent).toMatch(/^Google Calendar updated: [1-9]\d* created, 0 updated, 0 removed\.$/);
+    expect(world.calendarWrites().length).toBeGreaterThan(0);
+    expect(identity.getAuthToken.mock.calls.every(([a]) => a.interactive === false)).toBe(true); // never a prompt without a click
+  });
+
   it("not connected: Plan today shows the plan and says nothing was written to a calendar, and why; no request goes to Google", async () => {
-    const { world } = await setup();
+    const { world, identity } = await setup();
     world.calls = [];
     fireEvent.click(screen.getByRole("button", { name: "Plan today" }));
     const last = await screen.findByRole("region", { name: "Last plan" });
@@ -70,6 +96,7 @@ describe("issue 205: Plan today in the popup", () => {
     );
     expect(within(last).getByText(/^Plan: STAT 230 \d h, MATH 100 \d h\. Total [1-3] h, .* Budget H = 3 h, from your manual hours\./)).toBeTruthy();
     expect(world.calls.filter((c) => c.url.startsWith(GOOGLE))).toEqual([]);
+    expect(identity.getAuthToken).not.toHaveBeenCalled(); // never connected: Chrome is not even asked
   });
 
   it("criterion 6: the last plan, its EU table and the time it ran are stored locally and shown in the popup", async () => {

@@ -4,7 +4,7 @@ import { openDb, stores } from "../storage/db";
 import { localDay } from "../model/encode";
 import type { Cpts } from "../priors/cpts";
 import bundledCpts from "../../../priors/tables/cpts.json";
-import { connectCalendar } from "../calendar/freebusy";
+import { connectCalendar, silentToken } from "../calendar/freebusy";
 import { loadOnOpen } from "./open";
 import { downloadJson, exportData } from "../storage/export";
 import { replanDay } from "../planner/replan";
@@ -41,6 +41,7 @@ void openDb().then(async (db) => {
       removeSession={sessions.delete}
       ownBlocks={await stores(db).own_block.getAll()}
       connect={() => connectCalendar()}
+      silentConnect={() => silentToken()}
       planToday={(token) => replanDay({ day: "today", now: new Date(), token, deps: { db } })}
       lastRun={await stores(db).plan_run.get("last")}
       onExport={async () => downloadJson(await exportData(db))}
