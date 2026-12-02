@@ -20,7 +20,7 @@ These are the assumptions and limitations listed in `docs/design-v3.md` (Assumpt
 - **Coursework %** is spread uniformly within its bin, and ungraded coursework is assumed to follow the current average.
 - **Deadlines are unweighted;** exam anticipation beyond W days is not modelled. W = 3 is a default, not a validated choice.
 - **The study effect on load (θ and the cram factors) is assumed,** not learned. StudentLife has no study-hours data.
-- **The stress query caps total hours at 5** and uses the nearest exam's Days left for the whole day.
+- **The stress query caps total hours at 5** and uses the nearest dated exam's Days left, of any course, for the whole day.
 - **Observational data.** The tables are learned from students who chose how much to study; using them as the effect of an action is an assumption. Interface text says "students like you", never a promise about the student's own result.
 - **Re-planning is myopic** (one day ahead). The planner will not rest today to keep tomorrow free.
 - **Stress does not affect grades** in the model. No dataset in hand links the two.
@@ -87,7 +87,9 @@ What has been run: the Python demo pipeline in dry-run mode, which prints every 
 
 ## Other open items
 
-- **Courses with fewer than 3 modules get no plan in the extension.** K is at least 3, and many Canvas courses publish no modules. Decision pending (issue #218, Q33).
+- **Courses with fewer than 3 modules in Canvas are planned with K = 3 equal-weight modules, none observed** (issue #218, Q33, decided Dec 2). Many Canvas courses publish no modules, so the plan for them has no module-level evidence: each module's difficulty and mastery are predicted, and the popup says the modules were not found in Canvas. A student's saved module choice replaces this.
+- **Graded items with no due date** count at the time Canvas graded them (issue #218, Q30, decided Dec 2), so a paper midterm entered without a date still reaches coursework %, bounds and mastery, at its grading time rather than its sitting. With no grading time it is unused.
+- **A course whose timer sessions all fall before its counting period** has Study so far unobserved and inferred from graded work, not low (issue #218, Q38, decided Dec 2).
 - **Hidden class statistics.** When Canvas hides `score_statistics`, mastery cannot be computed and the module is unobserved. Measuring how often this happens is pending (issue #201).
-- **The cram factor on multi-course days** uses the nearest exam for the whole day. Decision pending (issue #218, Q5).
+- **The cram factor on multi-course days** uses the nearest dated exam, of any course whether or not it can be planned (issue #218, Q34, decided Dec 2), for the whole day. Whether it should follow each course's own Days left is pending (issue #218, Q5).
 - **Exams counted as deadlines for Load now and Base load tomorrow (issue #200).** The extension counts dated Canvas items worth points and every dated exam, whether it comes from a Canvas assignment, a Canvas calendar event or manual entry. An exam listed by more than one source is counted once, by the rules the Canvas loader merges by: a calendar event merges into an item with the same title or an exam on the same local day, and an exam added by hand merges into a Canvas item or calendar event with the same title or an exam on the same local day. Two exams added by hand are never merged with each other. A calendar event with a different title, on a different day from its assignment, is still counted as a separate deadline. The recount with exams as 2 deadlines exists as a separate helper for the sensitivity check; the planner does not use it.
