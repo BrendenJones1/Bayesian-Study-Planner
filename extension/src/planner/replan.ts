@@ -25,7 +25,7 @@ export interface ReplanDeps {
   cpts?: CptsV3File;
   /** Study so far per canvas_course_id (planner/studySoFar.ts studySoFarFromStorage: override, then timer, else none). Omitted: none. */
   studySoFar?: () => Promise<DayInput["studySoFar"]>;
-  /** Today's stress tap. Nothing stores taps yet (#199), so the default is none. */
+  /** The stress tap (planner/stressTap.ts stressTapFromStorage); only one dated today is evidence. Omitted: none. */
   tap?: () => Promise<StressTap | null>;
   /** Where a token Google rejects is dropped from (dropToken); default Chrome's identity API. */
   identity?: Identity;
