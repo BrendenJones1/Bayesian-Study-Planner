@@ -1,32 +1,14 @@
+// Parked (v2). Not on the active path since 2026-12-01; kept as history. See docs/design-v3.md, Out of scope and future work.
 /**
  * Load evidence and the stress curve S(h) (docs/design-v2.md, Stress). Pure. Stress never feeds back
  * into P(grade); it only prices the plan. Cut points come from cpts.json `cut_points`.
  */
-import type { Item } from "../canvas/load";
 import { THETA } from "./constants";
-import { localDay } from "./encode";
+import { loadState, type LoadCuts } from "./shared";
 import { stressNext, type Tables } from "./infer";
 
-export interface LoadCuts {
-  low_max: number;
-  med_max: number;
-}
-export const LOAD_WINDOW_DAYS = 3;
-
-/** Low at or below low_max, Med at or below med_max, else High. Fractional counts (θ·h added) are fine. */
-export const loadState = (count: number, cuts: LoadCuts): "Low" | "Med" | "High" =>
-  count <= cuts.low_max ? "Low" : count <= cuts.med_max ? "Med" : "High";
-
-/**
- * Canvas deadlines on the 3 local days starting at `day` (YYYY-MM-DD): day through day+2, so Load today
- * uses today and Load tomorrow uses tomorrow. Counts dated items with points > 0 in every course, whatever
- * their submission state (like StudentLife). Labs count; undated items are skipped. Excused items never
- * reach `items` (the loader drops them). `days` is the window length W (v3 reads it from cpts-v3.json).
- */
-export function deadlineCount(items: Item[], day: string, tz?: string, days: number = LOAD_WINDOW_DAYS): number {
-  const end = new Date(Date.parse(day) + days * 86_400_000).toISOString().slice(0, 10);
-  return items.filter((i) => i.due_at && (i.points ?? 0) > 0 && localDay(i.due_at, tz) >= day && localDay(i.due_at, tz) < end).length;
-}
+// loadState, deadlineCount and LoadCuts moved to ./shared (v3 uses them); re-exported so the v2 import paths keep working.
+export { deadlineCount, LOAD_WINDOW_DAYS, loadState, type LoadCuts } from "./shared";
 
 /**
  * S(h) for h = 0..H: E[stress next | stress now, Load tomorrow + θh]. Load today is evidence for Stress now;

@@ -1,3 +1,4 @@
+// Parked (v2). Not on the active path since 2026-12-01; kept as history. See docs/design-v3.md, Out of scope and future work.
 import { ACTION_HOURS as HOURS } from "../model/constants";
 import { ACTIONS, type Action } from "../model/query";
 

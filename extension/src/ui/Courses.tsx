@@ -1,5 +1,5 @@
 import type { CourseCache, Submission } from "../canvas/load";
-import { localDay } from "../model/encode";
+import { localDay } from "../model/shared";
 import { AddExam } from "./AddExam";
 import { Grades, gradeRows } from "./Grades";
 

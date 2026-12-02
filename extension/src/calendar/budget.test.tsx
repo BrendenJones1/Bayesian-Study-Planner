@@ -2,10 +2,8 @@
 import "fake-indexeddb/auto";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import bundledJson from "../../../priors/tables/cpts.json";
 import type { CourseCache, Item } from "../canvas/load";
 import { DEFAULTS } from "../planner/availability";
-import type { Cpts } from "../priors/cpts";
 import { openDb, stores, type Availability, type OwnBlock } from "../storage/db";
 import { App } from "../ui/App";
 import { EVENTS_SCOPE } from "./events";
@@ -115,7 +113,7 @@ describe("issue 194 criteria", () => {
     ];
     const view = (calendarFetch: typeof fetch) =>
       render(
-        <App save={async () => {}} initial={courses} initialCpts={bundledJson as unknown as Cpts} availability={thu3h} connect={async () => "t"} calendarFetch={calendarFetch} />,
+        <App save={async () => {}} initial={courses} availability={thu3h} connect={async () => "t"} calendarFetch={calendarFetch} />,
       );
     view(asFetch(mockFetch([range(12, 16, 22)])));
     expect(screen.getByText("Hours available today: 3.0")).toBeTruthy();

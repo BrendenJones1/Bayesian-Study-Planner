@@ -1,6 +1,5 @@
 import type { CourseCache, Submission } from "../canvas/load";
 import type { EuRow } from "../planner/dp";
-import type { Cpts } from "../priors/cpts";
 
 /** Design doc, Data model. Field names match the table there. */
 export interface StudySession {
@@ -127,7 +126,8 @@ export interface CptsCache {
   /** Singleton record. */
   id: "default";
   version: string;
-  data: Cpts;
+  /** The v2 tables file (priors/cpts.ts, parked). Typed unknown here so the storage layer does not import v2 types. */
+  data: unknown;
 }
 
 /** store name -> [key path, record type]. */

@@ -1,9 +1,7 @@
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { openDb, stores } from "../storage/db";
-import { localDay } from "../model/encode";
-import type { Cpts } from "../priors/cpts";
-import bundledCpts from "../../../priors/tables/cpts.json";
+import { localDay } from "../model/shared";
 import { connectCalendar, silentToken } from "../calendar/freebusy";
 import { loadOnOpen } from "./open";
 import { downloadJson, exportData } from "../storage/export";
@@ -22,17 +20,13 @@ void openDb().then(async (db) => {
     await sessions.put(x);
     if (!(await meta.get("default"))) await meta.put({ id: "default", first_use: localDay(x.started_at) });
   };
-  const bundled = bundledCpts as unknown as Cpts; // JSON import boundary; priors/ writes it in Cpts' shape
-  const cached = (await stores(db).cpts_cache.get("default"))?.data ?? bundled;
   root.render(
     <App
-      load={(progress) => loadOnOpen(db, { bundled }, progress)}
-      initialCpts={cached}
+      load={(progress) => loadOnOpen(db, {}, progress)}
       availability={await stores(db).availability.get("default")}
       putAvailability={stores(db).availability.put}
       settings={await stores(db).settings.get("default")}
       saveSettings={stores(db).settings.put}
-      firstUse={(await meta.get("default"))?.first_use}
       initial={await courseCache.getAll()}
       save={courseCache.put}
       submissions={await stores(db).submission_history.getAll()}

@@ -1,17 +1,13 @@
 import type { CourseCache, Submission } from "../canvas/load";
 import { loadCanvas } from "../canvas/load";
 import { createCanvasClient } from "../canvas/client";
-import { loadCpts, type Cpts, type CptsResult } from "../priors/cpts";
 import { stores } from "../storage/db";
 
 export interface Loaded {
   courses: CourseCache[];
   submissions: Submission[];
-  cpts: Cpts | null;
   /** One message per failed step, shown as-is. */
   errors: string[];
-  /** Neutral messages (not errors), shown as-is. */
-  notes: string[];
 }
 
 /** Loads Canvas (GET only) into the course and submission stores; one message per skipped course. A failed course list throws. */
@@ -26,10 +22,10 @@ export function loadCanvasToDb(db: IDBDatabase, canvasFetch?: typeof fetch): Pro
 
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-/** Popup open: Canvas first, then the tables; a failure in one is reported and the other still runs. Returns what is stored. */
+/** Popup open: loads Canvas (GET only) and returns what is stored. A failure is reported as a message. The tables are the bundled v3 file, validated once by bundledCptsV3, so nothing else is loaded here. */
 export async function loadOnOpen(
   db: IDBDatabase,
-  o: { canvasFetch?: typeof fetch; fetchFn?: typeof fetch; bundled?: Cpts },
+  o: { canvasFetch?: typeof fetch },
   progress: (step: string) => void = () => {},
 ): Promise<Loaded> {
   const s = stores(db);
@@ -40,19 +36,9 @@ export async function loadOnOpen(
   } catch (e) {
     errors.push(msg(e));
   }
-  progress("Loading tables…");
-  let r: CptsResult = { cpts: null };
-  try {
-    r = await loadCpts(db, { fetchFn: o.fetchFn, bundled: o.bundled });
-  } catch (e) {
-    errors.push(msg(e));
-  }
-  if (r.message) errors.push(r.message);
   return {
     courses: await s.course_cache.getAll(),
     submissions: await s.submission_history.getAll(),
-    cpts: r.cpts,
     errors,
-    notes: r.note ? [r.note] : [],
   };
 }

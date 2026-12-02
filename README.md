@@ -2,7 +2,7 @@
 
 A local-first Chrome extension for UBC Canvas. Each night for tomorrow, and on demand for today, it picks how many hours to study for every course with an upcoming exam. The choice per course per day is one of six actions, 0, 1, 2, 3, 4 or 5 hours, made by comparing expected utility: the chance of reaching a grade target, minus a stress cost. Two discrete Bayesian networks compute the two numbers, using tables learned by counting from public datasets, plus the student's own Canvas data. A decision layer outside the networks picks the plan and writes it to Google Calendar. Full design and the reasons behind each choice: [`docs/design-v3.md`](docs/design-v3.md). The previous design, [`docs/design-v2.md`](docs/design-v2.md), is kept as history.
 
-Status: v3 is the current design, and the code is being moved to it issue by issue. Until that lands, the extension still runs the v2 model with three actions, and the commands under "Rebuild the CSVs and `cpts.json`" build the v2 tables.
+Status: v3 is the current design and what the popup and the nightly job run. The v2 model (three actions, the personal offset) is parked: kept in the repo with its tests, marked `Parked (v2)`, and off the active path. The commands under "Rebuild the CSVs and `cpts.json`" build the parked v2 tables.
 
 ## The Bayesian network
 
@@ -85,7 +85,7 @@ Run the full checks (the same ones CI runs) from the repo root with `scripts/ci-
 No student data leaves the browser, with one exception: the student's own Google Calendar, and only after they click Connect.
 
 - Canvas is read-only: the extension only sends GET requests to `canvas.ubc.ca/api/v1/...`.
-- It GETs the published `cpts.json` (population tables, no student data).
+- The population tables (`cpts-v3.json`, no student data) are bundled with the extension; the popup and the nightly job fetch no tables file.
 - Google Calendar exception: free/busy queries (scope `calendar.freebusy`), and create, update or delete of the study blocks the planner itself wrote (scope `calendar.events`). Event titles and details are never read. Study-block titles carry only a course code and hours, never grades, probabilities or stress.
 - No other host is contacted.
 
@@ -120,6 +120,8 @@ What it writes: one or more blocks per course for the chosen hours, titled with 
 **Python demo.** `python -m bsp_eval.demo --persona typical` runs the whole pipeline on a simulated student: pgmpy inference, the expected-utility table for all six actions, the plan, and the calendar requests. It is a dry run by default: it prints each Google Calendar API request and writes an `.ics`, and needs no credentials. To write to a real calendar, install the optional extra (`pip install -e "eval[calendar]"`), set `BSP_GOOGLE_CLIENT_SECRETS` to the path of your OAuth client JSON and `BSP_GOOGLE_CALENDAR_ID` to a dedicated test calendar (`primary` is refused), and add `--live`. The token is cached at `~/.config/bsp/token.json`. Credentials are never committed. Details: `eval/README.md`.
 
 ## Rebuild the CSVs and `cpts.json`
+
+This is the parked v2 path, kept so the v2 code and its tests still run; the v3 command is at the end of this section.
 
 ```bash
 pip install -e priors -e eval

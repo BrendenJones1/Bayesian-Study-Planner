@@ -1,3 +1,4 @@
+# Parked (v2). Not on the active path since 2026-12-01; kept as history. See docs/design-v3.md, Out of scope and future work.
 """Learn p0 and m for the personal offset (docs/design-v2.md, Personal offset).
 
 Research basis: a Dirichlet-multinomial prior with m pseudo-counts, so the posterior mean is

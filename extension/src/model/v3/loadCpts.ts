@@ -1,7 +1,7 @@
 /**
  * Loads cpts-v3.json, the v3 tables (docs/design-v3.md, Learning the tables: the cpts-v3.json schema). The file is
- * bundled with the extension, the way v2 bundles cpts.json (src/ui/main.tsx imports it from priors/tables), until the
- * Pages workflow publishes it; no new host is contacted (rule 1).
+ * bundled with the extension (imported here from priors/tables; the popup and the nightly job both reach it through
+ * bundledCptsV3) until the Pages workflow publishes it; no new host is contacted (rule 1).
  *
  * The loader only checks; it never turns counts into probabilities (rule 4). It refuses a file whose `constants`
  * differ from the compiled ASSUMED_CONSTANTS, because the hand-built tables #7 and #17 are regenerated from the

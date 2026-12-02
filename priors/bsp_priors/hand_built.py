@@ -1,3 +1,4 @@
+# Parked (v2). Not on the active path since 2026-12-01; kept as history. See docs/design-v3.md, Out of scope and future work.
 """Hand-built deterministic CPTs: exam difficulty, Perf, and Study before the exam.
 
 Research basis: design-v2 (Network, Prediction). Study-volume anchor of ~3 h per course per week

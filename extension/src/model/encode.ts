@@ -1,8 +1,13 @@
+// Parked (v2). Not on the active path since 2026-12-01; kept as history. See docs/design-v3.md, Out of scope and future work.
 /**
  * Pure encoders from the student's own data to network evidence states (design-v2, Network).
  * Cut points come from cpts.json `cut_points`; each returns null when the node should stay unobserved.
  */
 import type { StudySession } from "../storage/db";
+import { localDay } from "./shared";
+
+// localDay moved to ./shared (v3 uses it); re-exported so the v2 import paths keep working.
+export { localDay } from "./shared";
 
 export interface CutPoints {
   study_volume_hours_per_course_week: { low_max: number; med_max: number };
@@ -13,10 +18,6 @@ export interface CutPoints {
 const DAY = 86_400_000;
 const dayOf = (iso: string) => iso.slice(0, 10);
 const WINDOW_DAYS = 28; // OULAD's 4-week Study window; same as WINDOW_DAYS in hand_built.py
-
-/** Calendar date (YYYY-MM-DD) of an instant in `tz` (default: the browser's timezone). */
-export const localDay = (iso: string, tz?: string) =>
-  new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(iso));
 
 /**
  * Study so far for one course: the trailing 28 days up to `today` (local YYYY-MM-DD). Hours per week and

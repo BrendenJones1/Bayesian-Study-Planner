@@ -1,3 +1,4 @@
+// Parked (v2). Not on the active path since 2026-12-01; kept as history. See docs/design-v3.md, Out of scope and future work.
 /**
  * The grade query P(grade >= t | e, a) and the single place that assembles evidence e (design-v2, Network
  * and Prediction). Pure. The UI calls these; it never builds evidence or recomputes the probability.

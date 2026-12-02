@@ -16,7 +16,7 @@
  */
 import type { CourseCache, Item, Submission } from "../canvas/load";
 import { coverage } from "../canvas/coverage";
-import type { Bound } from "../model/bounds";
+import type { Bound } from "../model/shared";
 import { checkExamModules, MIN_MODULES } from "../model/v3/examModules";
 import { LAMBDA_PRESETS } from "../model/v3/constants";
 import { wholeDaysBetween } from "../model/v3/daysLeft";
