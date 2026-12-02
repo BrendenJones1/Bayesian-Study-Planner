@@ -339,7 +339,7 @@ def test_issue_270_the_previous_default_is_reproducible_with_the_within_assessme
     subprocess.run([sys.executable, "-m", "bsp_priors.publish_v3", "--out", str(out), "--variant", "within_assessment"],
                    check=True, capture_output=True)
     previous = json.loads(out.read_text())
-    assert previous["variant"] == "within_assessment"
+    assert previous["variant"] == "within_assessment" == previous["constants"]["MASTERY_RANK_SCOPE"]  # names its variant
     _assert_same(previous, pub.build(variant="within_assessment", built_at=previous["built_at"]))
     # the previous default: mastery from the within-assessment column, exam standing from the real exams, tied
     exam = previous["tables"]["exam_standing"]

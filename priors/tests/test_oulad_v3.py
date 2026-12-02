@@ -201,6 +201,52 @@ def poisoned(d, t):
     return d
 
 
+def shifted(d, t, by=30.0):
+    """Every score of every assessment dated on or after day t raised by `by` points (issue #270 review).
+
+    Unlike `poisoned`, which permutes scores within an assessment and so keeps every rank in the presentation's
+    pool, a shift moves later scores up against earlier ones: a parent ranked against the whole presentation's
+    pool, later scores included, changes.
+    """
+    d = {k: f.copy() for k, f in d.items()}
+    sa = d["student_assessment"]
+    dates = v.with_dates(d["assessments"], d["courses"])
+    later = sa.id_assessment.isin(dates[dates.date >= t].id_assessment)
+    sa.loc[later, "score"] = sa.loc[later, "score"] + by
+    return d
+
+
+# Student-level parents built from ranks or clicks (5b); the class-level difficulty labels are class means, tested
+# with the permutation poison above (see docs/design-v3.md, #5 and #10).
+STUDENT_PARENTS = {"oulad_mastery": ["study_so_far"], "oulad_exam_standing": ["overall_mastery", "preparation",
+                                                                              "overall_mastery_course"],
+                   "oulad_exam_standing_proxy": ["overall_mastery", "preparation"]}
+
+
+def test_issue_270_no_leakage_a_shift_of_later_scores_changes_no_student_level_parent():
+    """Scores dated on or after day t moved up by 30 points: no student-level parent of a row dated on or before t
+    may change, including the row's own score (the parent ranks only scores dated strictly before the row)."""
+    key = ["id_assessment", "id_student"]
+
+    def build(d):
+        tables = v.build_tables(**d)
+        return {name: tables[name].sort_values(key).reset_index(drop=True) for name in STUDENT_PARENTS}
+
+    base = build(make())
+    for t in (30, 40, 100):
+        after = build(shifted(make(), t))
+        for name, parents in STUDENT_PARENTS.items():
+            b, a = base[name], after[name]
+            assert b[key].equals(a[key])
+            upto = b.date <= t
+            if not upto.any():
+                continue
+            assert b[upto][parents].equals(a[upto][parents]), (name, t)
+    # the shift had an effect: later rows' mastery_course (an outcome, allowed to use the whole pool) moved
+    after = build(shifted(make(), 40))
+    assert not base["oulad_mastery"].mastery_course.equals(after["oulad_mastery"].mastery_course)
+
+
 def test_no_leakage_event_on_or_after_the_assessment_changes_no_parent_column():
     key = ["id_assessment", "id_student"]
 
@@ -320,7 +366,8 @@ def test_mastery_course_and_exam_standing_proxy_rank_against_the_whole_presentat
     assert set(proxy.id_assessment) == {2} and len(proxy) == 6
     assert set(proxy.exam_difficulty) == {"easy"}  # its own module difficulty: 50 points above the TMA mean
     assert col(proxy, "exam_standing", 2) == {1: 6, 2: 7, 3: 8, 4: 8, 5: 9, 6: 10}  # decile among all 12 scores
-    assert col(proxy, "overall_mastery", 2) == col(m, "mastery_course", 1)  # earlier levels, with mastery_course
+    # earlier levels ranked among the scores dated before the row only (5b, #270): on day 20 that is the first TMA alone
+    assert col(proxy, "overall_mastery", 2) == thirds != col(m, "mastery_course", 1)
     assert col(proxy, "preparation", 2) == thirds  # clicks on day 15, in the 14 days before day 20
     # the real exams (within_assessment variant): overall mastery from `mastery`, standing within the exam;
     # overall_mastery_course is the same mean over the `mastery_course` levels (issue #270, held-out evidence)

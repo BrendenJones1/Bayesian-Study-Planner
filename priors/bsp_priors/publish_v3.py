@@ -359,7 +359,9 @@ def build(tables: Path = V3, bins_csv: Path = BINS_CSV, variant: str = DEFAULT_V
         "built_at": built_at or datetime.now(UTC).isoformat(timespec="seconds"),
         "alpha": ALPHA,
         "variant": variant,
-        "constants": {name: getattr(constants, name) for name in constants.ASSUMED_CONSTANTS},
+        # MASTERY_RANK_SCOPE names the variant, so a within_assessment build says so (issue #270 review)
+        "constants": {name: variant if name == "MASTERY_RANK_SCOPE" else getattr(constants, name)
+                      for name in constants.ASSUMED_CONSTANTS},
         "cut_points": {
             "load_deadlines_window_days": constants.LOAD_WINDOW_DAYS,
             "load": constants.LOAD_CUTS,

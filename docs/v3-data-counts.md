@@ -10,7 +10,7 @@ Every learned table is a count of rows in one CSV, smoothed with add-one (Laplac
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | #5 Module difficulty given Course difficulty | `oulad_module_difficulty.csv` | 182 | 3 | 6 | 30.3 | 46 | 0 | pass |
 | #6 Mastery given Study so far, Module difficulty (child `mastery_course`: rank among all the presentation's non-exam scores) | `oulad_mastery.csv` | 124,729 | 9 | 18 | 6,929.4 | 1,848 | 0 | pass |
-| #10 Exam standing given Overall mastery, Preparation, Exam difficulty (every assessment as an exam proxy, all 27 parent combinations) | `oulad_exam_standing_proxy.csv` | 107,775 | 27 | 243 | 443.5 | 223 | 0 | pass |
+| #10 Exam standing given Overall mastery, Preparation, Exam difficulty (every assessment as an exam proxy, all 27 parent combinations) | `oulad_exam_standing_proxy.csv` | 107,775 | 27 | 243 | 443.5 | 208 | 0 | pass |
 | #16 Stress now given Load now | `studentlife_stress_now_counts.csv` | 1,611 | 3 | 6 | 268.5 | 421 | 0 | pass |
 | #18 Stress next given Stress now, Load tomorrow | `studentlife_stress_next_counts.csv` | 895 | 9 | 18 | 49.7 | 63 | 0 | pass |
 
