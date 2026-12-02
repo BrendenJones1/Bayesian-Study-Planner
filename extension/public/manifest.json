@@ -3,6 +3,7 @@
   "name": "Bayesian Study Planner",
   "version": "0.2.0",
   "description": "Local-first study planner for UBC Canvas.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAlDN8+n4wApnzwthH5swNG76S08xZ4YKb9OiXEuuf6MpDcW+44+IGm+cKAS/F8Ofaafm8d+EvSiGLSUnLOCHeSQF6ePfgruCwfChdLOVmvGSFwszGzhDf70BJB5lqczO78uAw3JiR73UPd0FL04KacYGTASBZwCdU9q580QOK/dXNxq6eJc+VLwwb1J1lQdRZj+Z/6YOl44sAqhjJczQuapVVFSfP9bivv41j1iNQQvQk+Smd0NBrl6pKxnbICSX7oqkh1TLXTMfwnYpdQ7WMji3ezOZQdBpzEg5xzGzVFIJTq/NkZFyxyUyWzBqL8yXd3HMdkVS+n4yQI77kWefa1wIDAQAB",
   "action": { "default_popup": "popup.html" },
   "background": { "service_worker": "background.js", "type": "module" },
   "permissions": ["idle", "identity", "alarms"],

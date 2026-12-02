@@ -78,6 +78,8 @@ cd extension && npm ci && npm run build
 
 Then open `chrome://extensions`, turn on Developer mode, click **Load unpacked** and pick `extension/dist`.
 
+The `key` field in `extension/public/manifest.json` fixes the extension ID to `cfinhkcojoecemeekoblphkdolbkicmi` wherever it is loaded from. Google Calendar Connect needs an OAuth client of type **Chrome Extension** registered to that ID, with its client ID in the manifest's `oauth2.client_id`. Changing the key changes the ID and breaks Connect.
+
 Run the full checks (the same ones CI runs) from the repo root with `scripts/ci-local.sh`.
 
 ## Privacy model

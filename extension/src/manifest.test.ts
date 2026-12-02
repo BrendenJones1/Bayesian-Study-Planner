@@ -1,4 +1,5 @@
 import { execSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import manifest from "../public/manifest.json";
@@ -7,6 +8,9 @@ import { FREEBUSY_SCOPE, FREEBUSY_URL } from "./calendar/freebusy";
 import pkg from "../package.json";
 import bundledCpts from "../../priors/tables/cpts-v3.json";
 import parkedCpts from "../../priors/tables/cpts.json";
+
+/** The fixed extension ID from the manifest "key"; changing the key breaks Google Calendar Connect. */
+const EXTENSION_ID = "cfinhkcojoecemeekoblphkdolbkicmi";
 
 describe("criterion 1: extension is Vite + TS + React, MV3, host permission only canvas.ubc.ca", () => {
   it("is Manifest V3", () => expect(manifest.manifest_version).toBe(3));
@@ -34,6 +38,13 @@ describe("criterion 1: extension is Vite + TS + React, MV3, host permission only
 
   it("issues 61 and 195: oauth2 block asks only for the calendar.freebusy and calendar.events scopes", () => {
     expect(manifest.oauth2.scopes).toEqual([FREEBUSY_SCOPE, EVENTS_SCOPE]);
+  });
+
+  it("the manifest key fixes the extension ID, which the Google OAuth client (Chrome Extension type) is registered to", () => {
+    // Chrome's ID: the first 32 hex digits of SHA-256(public key DER), each mapped 0-f to a-p.
+    const hex = createHash("sha256").update(Buffer.from(manifest.key, "base64")).digest("hex").slice(0, 32);
+    const id = [...hex].map((c) => String.fromCharCode(97 + parseInt(c, 16))).join("");
+    expect(id).toBe(EXTENSION_ID);
   });
 
   it("build puts manifest.json and popup.html at the dist root", () => {
