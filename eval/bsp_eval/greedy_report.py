@@ -51,7 +51,7 @@ PERSONA_WEEKS = ("struggling", "typical", "advanced", "rest-week")
 SEEDS = (0, 1, 2)
 SYNTHETIC_COUNT = 2000
 SYNTHETIC_SEED = 211
-SYNTHETIC_LAMBDAS = (*LAMBDA_PRESETS.values(), 2.0, 5.0, 10.0)  # the three presets and three larger values
+SYNTHETIC_LAMBDAS = tuple(dict.fromkeys((*LAMBDA_PRESETS.values(), 2.0, 5.0, 10.0)))  # the presets and 2, 5, 10, each once (#269)
 KINDS = ("concave", "threshold", "arbitrary")
 KIND_TEXT = {"concave": "concave (diminishing returns)", "threshold": "threshold-shaped (a late jump)",
              "arbitrary": "arbitrary non-monotone"}

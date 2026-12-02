@@ -45,7 +45,8 @@ async function start(o: { connected: boolean; token: string | null }) {
   vi.stubGlobal("chrome", fake.chrome);
   vi.stubGlobal("fetch", world.fetch);
   const db = await openDb();
-  await stores(db).settings.put({ id: "default", lambda_preset: "balanced", calendar_connected: o.connected });
+  // Grades first (lambda 1): with the presets 1 / 5 / 20 (#269) the fixture's MATH 100 student gets hours only here.
+  await stores(db).settings.put({ id: "default", lambda_preset: "grades", calendar_connected: o.connected });
   vi.resetModules();
   await import("./background");
   return { ...fake, db };
@@ -88,7 +89,7 @@ describe("issue 205: the nightly job", () => {
     const db = w.db;
     const want = planDay({
       cpts: bundledCptsV3(), courses: await stores(db).course_cache.getAll(), submissions: await stores(db).submission_history.getAll(),
-      now: new Date(), planned: new Date(2026, 11, 4), targets: {}, lambda: "balanced", budget: { hours: 6, source: "free/busy" }, studySoFar: null,
+      now: new Date(), planned: new Date(2026, 11, 4), targets: {}, lambda: "grades", budget: { hours: 6, source: "free/busy" }, studySoFar: null,
     });
     expect(run).toMatchObject({ day: "tomorrow", date: "2026-12-04", H: 6, source: "free/busy", total: want.plan!.total, eu: want.plan!.eu });
     expect(run.courses.map((c) => [c.code, c.hours, c.rows])).toEqual(want.courses.map((c) => [courseKey(c.course.course_code), c.hours, c.rows]));
@@ -96,7 +97,7 @@ describe("issue 205: the nightly job", () => {
     // The expected requests: one insert per planned course, in tomorrow's free time after 10:00.
     const writes = world.calls.filter((c) => c.url.startsWith(`${GOOGLE}/calendars/`));
     expect(writes.map((c) => [c.method, c.url, (c.body as { summary: string }).summary, Date.parse((c.body as { start: { dateTime: string } }).start.dateTime)])).toEqual([
-      ["POST", `${GOOGLE}/calendars/primary/events`, "STAT 230: 3 h study", local(4, 10)],
+      ["POST", `${GOOGLE}/calendars/primary/events`, "STAT 230: 3 h study", local(4, 10)], // #270 tables: 3 h each
       ["POST", `${GOOGLE}/calendars/primary/events`, "MATH 100: 3 h study", local(4, 13)],
     ]);
     expect((await stores(db).own_block.getAll()).map((b) => [b.eventId, b.date])).toEqual([["bsp-1", "2026-12-04"], ["bsp-2", "2026-12-04"]]);

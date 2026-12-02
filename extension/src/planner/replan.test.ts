@@ -15,7 +15,9 @@ afterEach(() => vi.useRealTimers());
 let n = 0;
 const fresh = async (settings: Partial<Settings> = {}) => {
   const db = await openDb(`replan-${n++}`);
-  await stores(db).settings.put({ id: "default", lambda_preset: "balanced", ...settings });
+  // With the presets 1 / 5 / 20 (#269) the fixture's MATH 100 student gets study hours only at Grades first (lambda 1);
+  // Balanced and Well-being first give a rest day, which would leave nothing to write to the calendar.
+  await stores(db).settings.put({ id: "default", lambda_preset: "grades", ...settings });
   return db;
 };
 const MATH = () => course(1, "MATH_O 100 001 2026W1", "2026-12-10");
@@ -52,6 +54,7 @@ describe("issue 205: re-plan today on demand and tomorrow nightly", () => {
     expect(run).toMatchObject({ day: "tomorrow", date: "2026-12-04", source: "free/busy", H: 6 });
     for (const c of run.courses) expect(c.rows!.map((r) => r.hours)).toEqual([0, 1, 2, 3, 4, 5]);
     expect(run.total).toBeLessThanOrEqual(run.H);
+    // Balanced on the committed course_relative tables (#270): 3 h each.
     expect(run.courses.map((c) => [c.code, c.hours])).toEqual([["STAT 230", 3], ["MATH 100", 3]]);
     // Blocks go into tomorrow's free time after the busy 08:00-10:00, course codes and hours only in the titles.
     const posts = w.calls.filter((c) => c.method === "POST" && c.url === `${GOOGLE}/calendars/primary/events`);
@@ -97,7 +100,8 @@ describe("issue 205: re-plan today on demand and tomorrow nightly", () => {
   it("criterion 3: re-planning a day patches blocks whose time or hours changed, deletes blocks no longer in the plan and inserts new ones; unchanged blocks cause no request", async () => {
     const db = await fresh();
     const w = new World([MATH(), STAT()]);
-    await tomorrow(db, w); // STAT 08-11 (bsp-1), MATH 11-14 (bsp-2)
+    w.busy = [range(4, 8, 10)];
+    await tomorrow(db, w); // STAT 10-13 (bsp-1), MATH 13-16 (bsp-2)
     expect(w.calendarWrites()).toEqual(["POST new", "POST new"]);
 
     w.calls = [];
@@ -105,15 +109,15 @@ describe("issue 205: re-plan today on demand and tomorrow nightly", () => {
     expect(w.calendarWrites()).toEqual([]);
     expect(same.message).toBe("Google Calendar already matched this plan, so nothing was sent.");
 
-    // STAT is unticked, COSC is new, MATH's target goes to 80%. On the committed tables (Well-being first) this gives
-    // COSC 2 h and MATH 1 h: MATH changes (PATCH), STAT goes (DELETE), COSC is new (POST).
-    await stores(db).settings.put({ id: "default", lambda_preset: "wellbeing", ticked: { 2: false }, targets: { 1: 80 } });
+    // STAT is unticked, COSC is new, and 08:00-10:00 is free again. MATH moves (PATCH), STAT goes (DELETE), COSC is new (POST).
+    await stores(db).settings.put({ id: "default", lambda_preset: "grades", ticked: { 2: false } });
     w.courses.push(course(3, "COSC_O 121 001 2026W1", "2026-12-08"));
+    w.busy = [];
     w.calls = [];
     const run = await tomorrow(db, w);
-    expect(run.courses.map((c) => [c.code, c.hours])).toEqual([["COSC 121", 2], ["MATH 100", 1]]);
+    expect(run.courses.map((c) => [c.code, c.hours])).toEqual([["COSC 121", 3], ["MATH 100", 3]]); // #270 tables
     expect(w.calendarWrites().sort()).toEqual(["DELETE bsp-1", "PATCH bsp-2", "POST new"]);
-    expect(w.events.get("bsp-2")).toMatchObject({ summary: "MATH 100: 1 h review" });
+    expect(w.events.get("bsp-2")).toMatchObject({ summary: "MATH 100: 3 h study" });
     expect(run.written).toEqual({ created: 1, updated: 1, removed: 1 });
     expect(await ids(db)).toEqual(planned(w));
     privacy(w.calls);

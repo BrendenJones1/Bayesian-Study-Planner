@@ -1,10 +1,10 @@
 # Personas and difficulty scenarios (v3): findings first, then the tables
 
-- Q1 (difficulty): the same student with all modules easy vs all modules hard gets plans that are, under the course_relative (committed): struggling different (MATH 100 2, CHEM 121 2, ECON 101 2 (6 h) vs MATH 100 1, CHEM 121 3, ECON 101 2 (6 h)), typical different (MATH 200 2, COSC 111 1, MATH 221 2 (5 h) vs MATH 200 2, COSC 111 2, MATH 221 1 (5 h)), advanced identical (MATH 101 1, ECON 101 1 (2 h) vs MATH 101 1, ECON 101 1 (2 h)); under the within_assessment: struggling identical (MATH 100 0, CHEM 121 3, ECON 101 3 (6 h) vs MATH 100 0, CHEM 121 3, ECON 101 3 (6 h)), typical identical (MATH 200 2, COSC 111 2, MATH 221 1 (5 h) vs MATH 200 2, COSC 111 2, MATH 221 1 (5 h)), advanced identical (MATH 101 1, ECON 101 1 (2 h) vs MATH 101 1, ECON 101 1 (2 h)).
-- Q21 (lambda): the three presets 0.1 / 0.4 / 1.0 give the same plan for 3 of 3 personas under course_relative (committed) and for 3 of 3 personas under within_assessment. Smallest lambda in the sweep (0.1 to 50) at which a persona's plan changes, committed tables: struggling 20; typical never in this range; advanced 10; and at which it becomes a rest day: struggling 20; typical never in this range; advanced 20.
-- Known behaviour (far below the target): the far-below student (target 70%, coursework 50%) at Well-being first, lambda 1.0, course_relative (committed): is given MATH 100 5 (5 h) (Balanced: MATH 100 5 (5 h); Grades first: MATH 100 5 (5 h)); within_assessment: rests (Balanced: MATH 100 2 (2 h); Grades first: MATH 100 5 (5 h)). Smallest lambda in the sweep at which this student rests: course_relative (committed) 5; within_assessment 1.
+- Q1 (difficulty): the same student with all modules easy vs all modules hard gets plans that are, under the course_relative (committed): struggling different (MATH 100 2, CHEM 121 2, ECON 101 2 (6 h) vs MATH 100 1, CHEM 121 3, ECON 101 2 (6 h)), typical different (MATH 200 2, COSC 111 1, MATH 221 2 (5 h) vs MATH 200 2, COSC 111 2, MATH 221 1 (5 h)), advanced different (MATH 101 1, ECON 101 0 (1 h) vs MATH 101 1, ECON 101 1 (2 h)); under the within_assessment: struggling identical (MATH 100 0, CHEM 121 0, ECON 101 1 (1 h) vs MATH 100 0, CHEM 121 0, ECON 101 1 (1 h)), typical identical (MATH 200 2, COSC 111 2, MATH 221 1 (5 h) vs MATH 200 2, COSC 111 2, MATH 221 1 (5 h)), advanced identical (MATH 101 1, ECON 101 1 (2 h) vs MATH 101 1, ECON 101 1 (2 h)).
+- Q21 (lambda): the three presets 1 / 5 / 20 give the same plan for 1 of 3 personas under course_relative (committed) and for 1 of 3 personas under within_assessment. Smallest lambda in the sweep (0.1 to 50) at which a persona's plan changes, committed tables: struggling 20; typical never in this range; advanced 10; and at which it becomes a rest day: struggling 20; typical never in this range; advanced 20.
+- Known behaviour (far below the target): the far-below student (target 70%, coursework 50%) at Well-being first, lambda 20, course_relative (committed): rests (Balanced: MATH 100 0 (0 h); Grades first: MATH 100 5 (5 h)); within_assessment: rests (Balanced: MATH 100 0 (0 h); Grades first: MATH 100 0 (0 h)). Smallest lambda in the sweep at which this student rests: course_relative (committed) 5; within_assessment 1.
 - Bounds first lets a target through that the network cannot reach: an 80% target on 45% coursework is inside the bounds' range (best case 83.5%), but the network keeps ungraded coursework at the current average, so its largest P(final >= t) is 0.0000 and the student rests at every lambda: no hour can change a probability of 0, so this is not the threshold-reward behaviour (unreachable-in-network-*).
-- Days left (the first course alone at gt7, d3_7 and le2), the total hours chosen: course_relative (committed): struggling 5/5/5, typical 3/4/5, advanced 1/1/2; within_assessment: struggling 5/5/5, typical 3/4/5, advanced 1/1/2.
+- Days left (the first course alone at gt7, d3_7 and le2), the total hours chosen: course_relative (committed): struggling 5/3/5, typical 3/3/5, advanced 1/0/1; within_assessment: struggling 0/0/5, typical 3/3/5, advanced 1/0/1.
 - The struggling persona's first course gets 2 h under the committed course_relative tables and 0 h under within_assessment.
 - P(final >= t) falls with hours in 0 (scenario, variant, course, hour) cases in this file.
 - These are questions for the project owner (issue #218, Q1 and Q21). Nothing in this file was tuned: no persona, constant, target or scenario was changed to make a relation hold.
@@ -15,52 +15,52 @@ Simulated students only (`eval/bsp_eval/personas.py`, `eval/bsp_eval/scenarios.p
 
 | Scenario | What | lambda | H | course_relative plan | course_relative EU | within_assessment plan | within_assessment EU |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| persona-struggling | the persona as written, Balanced | balanced (0.4) | 6 | MATH 100 2, CHEM 121 2, ECON 101 2 (6 h) | 1.5058 | MATH 100 0, CHEM 121 3, ECON 101 3 (6 h) | 1.5233 |
-| persona-typical | the persona as written, Balanced | balanced (0.4) | 5 | MATH 200 2, COSC 111 2, MATH 221 1 (5 h) | 1.7191 | MATH 200 2, COSC 111 2, MATH 221 1 (5 h) | 1.7434 |
-| persona-advanced | the persona as written, Balanced | balanced (0.4) | 6 | MATH 101 1, ECON 101 1 (2 h) | 1.2893 | MATH 101 1, ECON 101 1 (2 h) | 1.4181 |
-| lambda-struggling-grades | lambda = 0.1 | grades (0.1) | 6 | MATH 100 2, CHEM 121 2, ECON 101 2 (6 h) | 1.7199 | MATH 100 0, CHEM 121 3, ECON 101 3 (6 h) | 1.7373 |
-| lambda-struggling-balanced | lambda = 0.4 | balanced (0.4) | 6 | MATH 100 2, CHEM 121 2, ECON 101 2 (6 h) | 1.5058 | MATH 100 0, CHEM 121 3, ECON 101 3 (6 h) | 1.5233 |
-| lambda-struggling-wellbeing | lambda = 1.0 | wellbeing (1) | 6 | MATH 100 2, CHEM 121 2, ECON 101 2 (6 h) | 1.0778 | MATH 100 0, CHEM 121 3, ECON 101 3 (6 h) | 1.0952 |
-| lambda-typical-grades | lambda = 0.1 | grades (0.1) | 5 | MATH 200 2, COSC 111 2, MATH 221 1 (5 h) | 1.8806 | MATH 200 2, COSC 111 2, MATH 221 1 (5 h) | 1.9049 |
-| lambda-typical-balanced | lambda = 0.4 | balanced (0.4) | 5 | MATH 200 2, COSC 111 2, MATH 221 1 (5 h) | 1.7191 | MATH 200 2, COSC 111 2, MATH 221 1 (5 h) | 1.7434 |
-| lambda-typical-wellbeing | lambda = 1.0 | wellbeing (1) | 5 | MATH 200 2, COSC 111 2, MATH 221 1 (5 h) | 1.3960 | MATH 200 2, COSC 111 2, MATH 221 1 (5 h) | 1.4203 |
-| lambda-advanced-grades | lambda = 0.1 | grades (0.1) | 6 | MATH 101 1, ECON 101 1 (2 h) | 1.4425 | MATH 101 1, ECON 101 1 (2 h) | 1.5713 |
-| lambda-advanced-balanced | lambda = 0.4 | balanced (0.4) | 6 | MATH 101 1, ECON 101 1 (2 h) | 1.2893 | MATH 101 1, ECON 101 1 (2 h) | 1.4181 |
-| lambda-advanced-wellbeing | lambda = 1.0 | wellbeing (1) | 6 | MATH 101 1, ECON 101 1 (2 h) | 0.9829 | MATH 101 1, ECON 101 1 (2 h) | 1.1117 |
-| difficulty-struggling-easy-all | easy: all modules | balanced (0.4) | 6 | MATH 100 2, CHEM 121 2, ECON 101 2 (6 h) | 2.3596 | MATH 100 0, CHEM 121 3, ECON 101 3 (6 h) | 1.5214 |
-| difficulty-struggling-easy-graded | easy: graded modules only | balanced (0.4) | 6 | MATH 100 2, CHEM 121 2, ECON 101 2 (6 h) | 1.8332 | MATH 100 0, CHEM 121 3, ECON 101 3 (6 h) | 1.5251 |
-| difficulty-struggling-easy-ungraded | easy: ungraded modules only | balanced (0.4) | 6 | MATH 100 2, CHEM 121 2, ECON 101 2 (6 h) | 1.8451 | MATH 100 0, CHEM 121 3, ECON 101 3 (6 h) | 1.5200 |
-| difficulty-struggling-hard-all | hard: all modules | balanced (0.4) | 6 | MATH 100 1, CHEM 121 3, ECON 101 2 (6 h) | 1.0256 | MATH 100 0, CHEM 121 3, ECON 101 3 (6 h) | 1.5276 |
-| difficulty-struggling-hard-graded | hard: graded modules only | balanced (0.4) | 6 | MATH 100 2, CHEM 121 2, ECON 101 2 (6 h) | 1.2344 | MATH 100 0, CHEM 121 3, ECON 101 3 (6 h) | 1.5246 |
-| difficulty-struggling-hard-ungraded | hard: ungraded modules only | balanced (0.4) | 6 | MATH 100 2, CHEM 121 2, ECON 101 2 (6 h) | 1.1430 | MATH 100 0, CHEM 121 3, ECON 101 3 (6 h) | 1.5265 |
-| difficulty-typical-easy-all | easy: all modules | balanced (0.4) | 5 | MATH 200 2, COSC 111 1, MATH 221 2 (5 h) | 2.3894 | MATH 200 2, COSC 111 2, MATH 221 1 (5 h) | 1.7277 |
-| difficulty-typical-easy-graded | easy: graded modules only | balanced (0.4) | 5 | MATH 200 1, COSC 111 2, MATH 221 2 (5 h) | 2.0997 | MATH 200 2, COSC 111 2, MATH 221 1 (5 h) | 1.7455 |
-| difficulty-typical-easy-ungraded | easy: ungraded modules only | balanced (0.4) | 5 | MATH 200 2, COSC 111 2, MATH 221 1 (5 h) | 2.0318 | MATH 200 2, COSC 111 2, MATH 221 1 (5 h) | 1.7260 |
-| difficulty-typical-hard-all | hard: all modules | balanced (0.4) | 5 | MATH 200 2, COSC 111 2, MATH 221 1 (5 h) | 1.3056 | MATH 200 2, COSC 111 2, MATH 221 1 (5 h) | 1.7449 |
-| difficulty-typical-hard-graded | hard: graded modules only | balanced (0.4) | 5 | MATH 200 2, COSC 111 2, MATH 221 1 (5 h) | 1.5045 | MATH 200 2, COSC 111 2, MATH 221 1 (5 h) | 1.7450 |
-| difficulty-typical-hard-ungraded | hard: ungraded modules only | balanced (0.4) | 5 | MATH 200 1, COSC 111 2, MATH 221 2 (5 h) | 1.4899 | MATH 200 2, COSC 111 2, MATH 221 1 (5 h) | 1.7432 |
-| difficulty-advanced-easy-all | easy: all modules | balanced (0.4) | 6 | MATH 101 1, ECON 101 1 (2 h) | 1.6149 | MATH 101 1, ECON 101 1 (2 h) | 1.3998 |
-| difficulty-advanced-easy-graded | easy: graded modules only | balanced (0.4) | 6 | MATH 101 1, ECON 101 1 (2 h) | 1.4962 | MATH 101 1, ECON 101 1 (2 h) | 1.4181 |
-| difficulty-advanced-easy-ungraded | easy: ungraded modules only | balanced (0.4) | 6 | MATH 101 1, ECON 101 1 (2 h) | 1.4077 | MATH 101 1, ECON 101 1 (2 h) | 1.3998 |
-| difficulty-advanced-hard-all | hard: all modules | balanced (0.4) | 6 | MATH 101 1, ECON 101 1 (2 h) | 1.1187 | MATH 101 1, ECON 101 1 (2 h) | 1.4213 |
-| difficulty-advanced-hard-graded | hard: graded modules only | balanced (0.4) | 6 | MATH 101 1, ECON 101 1 (2 h) | 1.1846 | MATH 101 1, ECON 101 1 (2 h) | 1.4181 |
-| difficulty-advanced-hard-ungraded | hard: ungraded modules only | balanced (0.4) | 6 | MATH 101 1, ECON 101 1 (2 h) | 1.2176 | MATH 101 1, ECON 101 1 (2 h) | 1.4213 |
-| days-left-struggling-gt7 | first course alone, exam in 10 days (gt7) | balanced (0.4) | 6 | MATH 100 5 (5 h) | 0.1609 | MATH 100 5 (5 h) | 0.1101 |
-| days-left-struggling-d3_7 | first course alone, exam in 5 days (d3_7) | balanced (0.4) | 6 | MATH 100 5 (5 h) | 0.1407 | MATH 100 5 (5 h) | 0.1001 |
-| days-left-struggling-le2 | first course alone, exam in 2 days (le2) | balanced (0.4) | 6 | MATH 100 5 (5 h) | 0.1047 | MATH 100 5 (5 h) | 0.0869 |
-| days-left-typical-gt7 | first course alone, exam in 10 days (gt7) | balanced (0.4) | 5 | MATH 200 3 (3 h) | 0.4946 | MATH 200 3 (3 h) | 0.5133 |
-| days-left-typical-d3_7 | first course alone, exam in 5 days (d3_7) | balanced (0.4) | 5 | MATH 200 4 (4 h) | 0.4928 | MATH 200 4 (4 h) | 0.5115 |
-| days-left-typical-le2 | first course alone, exam in 2 days (le2) | balanced (0.4) | 5 | MATH 200 5 (5 h) | 0.4746 | MATH 200 5 (5 h) | 0.4951 |
-| days-left-advanced-gt7 | first course alone, exam in 10 days (gt7) | balanced (0.4) | 6 | MATH 101 1 (1 h) | 0.4229 | MATH 101 1 (1 h) | 0.5172 |
-| days-left-advanced-d3_7 | first course alone, exam in 5 days (d3_7) | balanced (0.4) | 6 | MATH 101 1 (1 h) | 0.4208 | MATH 101 1 (1 h) | 0.5151 |
-| days-left-advanced-le2 | first course alone, exam in 2 days (le2) | balanced (0.4) | 6 | MATH 101 2 (2 h) | 0.3927 | MATH 101 2 (2 h) | 0.4870 |
-| far-below-grades | lambda = 0.1 | grades (0.1) | 6 | MATH 100 5 (5 h) | 0.0249 | MATH 100 5 (5 h) | -0.0265 |
-| far-below-balanced | lambda = 0.4 | balanced (0.4) | 6 | MATH 100 5 (5 h) | -0.1891 | MATH 100 2 (2 h) | -0.2390 |
-| far-below-wellbeing | lambda = 1.0 | wellbeing (1) | 6 | MATH 100 5 (5 h) | -0.6172 | MATH 100 0 (0 h) | -0.6597 |
-| unreachable-in-network-grades | P = 0 at every hour, lambda = 0.1 | grades (0.1) | 6 | MATH 100 0 (0 h) | -0.0700 | MATH 100 0 (0 h) | -0.0700 |
-| unreachable-in-network-wellbeing | P = 0 at every hour, lambda = 1.0 | wellbeing (1) | 6 | MATH 100 0 (0 h) | -0.7000 | MATH 100 0 (0 h) | -0.7000 |
-| multi-course-mixed | strong, weak and middling courses on one day | balanced (0.4) | 6 | MATH 101 1, MATH 200 2, CHEM 121 3 (6 h) | 1.8306 | MATH 101 1, MATH 200 3, CHEM 121 2 (6 h) | 1.9580 |
-| rest-day | both targets settled by bounds | balanced (0.4) | 6 | ECON 101 0, MATH 101 0 (0 h) | 0.7973 | ECON 101 0, MATH 101 0 (0 h) | 0.7973 |
+| persona-struggling | the persona as written, Balanced | balanced (5) | 6 | MATH 100 2, CHEM 121 2, ECON 101 2 (6 h) | -1.7759 | MATH 100 0, CHEM 121 0, ECON 101 1 (1 h) | -1.7444 |
+| persona-typical | the persona as written, Balanced | balanced (5) | 5 | MATH 200 2, COSC 111 2, MATH 221 1 (5 h) | -0.7576 | MATH 200 2, COSC 111 2, MATH 221 1 (5 h) | -0.7333 |
+| persona-advanced | the persona as written, Balanced | balanced (5) | 6 | MATH 101 1, ECON 101 1 (2 h) | -1.0595 | MATH 101 1, ECON 101 1 (2 h) | -0.9307 |
+| lambda-struggling-grades | lambda = 1.0 | grades (1) | 6 | MATH 100 2, CHEM 121 2, ECON 101 2 (6 h) | 1.0778 | MATH 100 0, CHEM 121 3, ECON 101 3 (6 h) | 1.0952 |
+| lambda-struggling-balanced | lambda = 5.0 | balanced (5) | 6 | MATH 100 2, CHEM 121 2, ECON 101 2 (6 h) | -1.7759 | MATH 100 0, CHEM 121 0, ECON 101 1 (1 h) | -1.7444 |
+| lambda-struggling-wellbeing | lambda = 20.0 | wellbeing (20) | 6 | MATH 100 0, CHEM 121 0, ECON 101 0 (0 h) | -12.4123 | MATH 100 0, CHEM 121 0, ECON 101 0 (0 h) | -12.2462 |
+| lambda-typical-grades | lambda = 1.0 | grades (1) | 5 | MATH 200 2, COSC 111 2, MATH 221 1 (5 h) | 1.3960 | MATH 200 2, COSC 111 2, MATH 221 1 (5 h) | 1.4203 |
+| lambda-typical-balanced | lambda = 5.0 | balanced (5) | 5 | MATH 200 2, COSC 111 2, MATH 221 1 (5 h) | -0.7576 | MATH 200 2, COSC 111 2, MATH 221 1 (5 h) | -0.7333 |
+| lambda-typical-wellbeing | lambda = 20.0 | wellbeing (20) | 5 | MATH 200 2, COSC 111 2, MATH 221 1 (5 h) | -8.8337 | MATH 200 2, COSC 111 2, MATH 221 1 (5 h) | -8.8094 |
+| lambda-advanced-grades | lambda = 1.0 | grades (1) | 6 | MATH 101 1, ECON 101 1 (2 h) | 0.9829 | MATH 101 1, ECON 101 1 (2 h) | 1.1117 |
+| lambda-advanced-balanced | lambda = 5.0 | balanced (5) | 6 | MATH 101 1, ECON 101 1 (2 h) | -1.0595 | MATH 101 1, ECON 101 1 (2 h) | -0.9307 |
+| lambda-advanced-wellbeing | lambda = 20.0 | wellbeing (20) | 6 | MATH 101 0, ECON 101 0 (0 h) | -8.6890 | MATH 101 0, ECON 101 0 (0 h) | -8.5556 |
+| difficulty-struggling-easy-all | easy: all modules | balanced (5) | 6 | MATH 100 2, CHEM 121 2, ECON 101 2 (6 h) | -0.9221 | MATH 100 0, CHEM 121 0, ECON 101 1 (1 h) | -1.7457 |
+| difficulty-struggling-easy-graded | easy: graded modules only | balanced (5) | 6 | MATH 100 2, CHEM 121 2, ECON 101 2 (6 h) | -1.4485 | MATH 100 0, CHEM 121 0, ECON 101 1 (1 h) | -1.7421 |
+| difficulty-struggling-easy-ungraded | easy: ungraded modules only | balanced (5) | 6 | MATH 100 2, CHEM 121 2, ECON 101 2 (6 h) | -1.4366 | MATH 100 0, CHEM 121 0, ECON 101 1 (1 h) | -1.7476 |
+| difficulty-struggling-hard-all | hard: all modules | balanced (5) | 6 | MATH 100 1, CHEM 121 3, ECON 101 2 (6 h) | -2.2561 | MATH 100 0, CHEM 121 0, ECON 101 1 (1 h) | -1.7401 |
+| difficulty-struggling-hard-graded | hard: graded modules only | balanced (5) | 6 | MATH 100 2, CHEM 121 2, ECON 101 2 (6 h) | -2.0473 | MATH 100 0, CHEM 121 0, ECON 101 1 (1 h) | -1.7430 |
+| difficulty-struggling-hard-ungraded | hard: ungraded modules only | balanced (5) | 6 | MATH 100 2, CHEM 121 2, ECON 101 2 (6 h) | -2.1387 | MATH 100 0, CHEM 121 0, ECON 101 1 (1 h) | -1.7412 |
+| difficulty-typical-easy-all | easy: all modules | balanced (5) | 5 | MATH 200 2, COSC 111 1, MATH 221 2 (5 h) | -0.0872 | MATH 200 2, COSC 111 2, MATH 221 1 (5 h) | -0.7490 |
+| difficulty-typical-easy-graded | easy: graded modules only | balanced (5) | 5 | MATH 200 1, COSC 111 2, MATH 221 2 (5 h) | -0.3770 | MATH 200 2, COSC 111 2, MATH 221 1 (5 h) | -0.7311 |
+| difficulty-typical-easy-ungraded | easy: ungraded modules only | balanced (5) | 5 | MATH 200 2, COSC 111 2, MATH 221 1 (5 h) | -0.4449 | MATH 200 2, COSC 111 2, MATH 221 1 (5 h) | -0.7507 |
+| difficulty-typical-hard-all | hard: all modules | balanced (5) | 5 | MATH 200 2, COSC 111 2, MATH 221 1 (5 h) | -1.1711 | MATH 200 2, COSC 111 2, MATH 221 1 (5 h) | -0.7318 |
+| difficulty-typical-hard-graded | hard: graded modules only | balanced (5) | 5 | MATH 200 2, COSC 111 2, MATH 221 1 (5 h) | -0.9722 | MATH 200 2, COSC 111 2, MATH 221 1 (5 h) | -0.7317 |
+| difficulty-typical-hard-ungraded | hard: ungraded modules only | balanced (5) | 5 | MATH 200 1, COSC 111 2, MATH 221 2 (5 h) | -0.9868 | MATH 200 2, COSC 111 2, MATH 221 1 (5 h) | -0.7334 |
+| difficulty-advanced-easy-all | easy: all modules | balanced (5) | 6 | MATH 101 1, ECON 101 0 (1 h) | -0.7282 | MATH 101 1, ECON 101 1 (2 h) | -0.9489 |
+| difficulty-advanced-easy-graded | easy: graded modules only | balanced (5) | 6 | MATH 101 1, ECON 101 0 (1 h) | -0.8495 | MATH 101 1, ECON 101 1 (2 h) | -0.9307 |
+| difficulty-advanced-easy-ungraded | easy: ungraded modules only | balanced (5) | 6 | MATH 101 1, ECON 101 1 (2 h) | -0.9411 | MATH 101 1, ECON 101 1 (2 h) | -0.9489 |
+| difficulty-advanced-hard-all | hard: all modules | balanced (5) | 6 | MATH 101 1, ECON 101 1 (2 h) | -1.2301 | MATH 101 1, ECON 101 1 (2 h) | -0.9275 |
+| difficulty-advanced-hard-graded | hard: graded modules only | balanced (5) | 6 | MATH 101 1, ECON 101 1 (2 h) | -1.1642 | MATH 101 1, ECON 101 1 (2 h) | -0.9307 |
+| difficulty-advanced-hard-ungraded | hard: ungraded modules only | balanced (5) | 6 | MATH 101 1, ECON 101 1 (2 h) | -1.1312 | MATH 101 1, ECON 101 1 (2 h) | -0.9275 |
+| days-left-struggling-gt7 | first course alone, exam in 10 days (gt7) | balanced (5) | 6 | MATH 100 5 (5 h) | -3.0900 | MATH 100 0 (0 h) | -3.1356 |
+| days-left-struggling-d3_7 | first course alone, exam in 5 days (d3_7) | balanced (5) | 6 | MATH 100 3 (3 h) | -3.1325 | MATH 100 0 (0 h) | -3.1356 |
+| days-left-struggling-le2 | first course alone, exam in 2 days (le2) | balanced (5) | 6 | MATH 100 5 (5 h) | -3.1770 | MATH 100 5 (5 h) | -3.1948 |
+| days-left-typical-gt7 | first course alone, exam in 10 days (gt7) | balanced (5) | 5 | MATH 200 3 (3 h) | -1.9536 | MATH 200 3 (3 h) | -1.9349 |
+| days-left-typical-d3_7 | first course alone, exam in 5 days (d3_7) | balanced (5) | 5 | MATH 200 3 (3 h) | -1.9699 | MATH 200 3 (3 h) | -1.9509 |
+| days-left-typical-le2 | first course alone, exam in 2 days (le2) | balanced (5) | 5 | MATH 200 5 (5 h) | -2.0129 | MATH 200 5 (5 h) | -1.9924 |
+| days-left-advanced-gt7 | first course alone, exam in 10 days (gt7) | balanced (5) | 6 | MATH 101 1 (1 h) | -1.6904 | MATH 101 1 (1 h) | -1.5961 |
+| days-left-advanced-d3_7 | first course alone, exam in 5 days (d3_7) | balanced (5) | 6 | MATH 101 0 (0 h) | -1.6940 | MATH 101 0 (0 h) | -1.5993 |
+| days-left-advanced-le2 | first course alone, exam in 2 days (le2) | balanced (5) | 6 | MATH 101 1 (1 h) | -2.0648 | MATH 101 1 (1 h) | -1.9704 |
+| far-below-grades | lambda = 1.0 | grades (1) | 6 | MATH 100 5 (5 h) | -0.6172 | MATH 100 0 (0 h) | -0.6597 |
+| far-below-balanced | lambda = 5.0 | balanced (5) | 6 | MATH 100 0 (0 h) | -3.4353 | MATH 100 0 (0 h) | -3.4597 |
+| far-below-wellbeing | lambda = 20.0 | wellbeing (20) | 6 | MATH 100 0 (0 h) | -13.9353 | MATH 100 0 (0 h) | -13.9597 |
+| unreachable-in-network-grades | P = 0 at every hour, lambda = 1.0 | grades (1) | 6 | MATH 100 0 (0 h) | -0.7000 | MATH 100 0 (0 h) | -0.7000 |
+| unreachable-in-network-wellbeing | P = 0 at every hour, lambda = 20.0 | wellbeing (20) | 6 | MATH 100 0 (0 h) | -14.0000 | MATH 100 0 (0 h) | -14.0000 |
+| multi-course-mixed | strong, weak and middling courses on one day | balanced (5) | 6 | MATH 101 1, MATH 200 2, CHEM 121 3 (6 h) | -0.6460 | MATH 101 1, MATH 200 3, CHEM 121 2 (6 h) | -0.5187 |
+| rest-day | both targets settled by bounds | balanced (5) | 6 | ECON 101 0, MATH 101 0 (0 h) | -1.5340 | ECON 101 0, MATH 101 0 (0 h) | -1.5340 |
 
 ## Lambda sweep (issue #218, Q21)
 

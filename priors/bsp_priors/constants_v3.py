@@ -67,10 +67,12 @@ PREP_SPACING: dict[str, float] = {"le2": 0.6, "d3_7": 1.0, "gt7": 1.2}
 # --- Assumed numbers: decision layer and load ---------------------------------------------------
 
 # lambda: weight on E[stress next] in EU = sum_c P_c(final >= t_c) - lambda * S(h). The student's
-# setting (Grades first, Balanced, Well-being first), never fitted. Same values as v2.
+# setting (Grades first 1, Balanced 5, Well-being first 20), never fitted. The values are large
+# because StudentLife shows only a weak link between deadline load and stress, so E[stress next]
+# moves by at most 0.0134 over 0 to 5 h and a small lambda does not outweigh a grade gain for the three personas (#218 Q21, #269).
 # Sensitivity check (#210): the chosen hours per persona under each of the three presets, and the
-# lambda at which each persona's plan changes.
-LAMBDA_PRESETS: dict[str, float] = {"grades": 0.1, "balanced": 0.4, "wellbeing": 1.0}
+# lambda at which each persona's plan changes; the presets were widened to 1 / 5 / 20 in #269.
+LAMBDA_PRESETS: dict[str, float] = {"grades": 1.0, "balanced": 5.0, "wellbeing": 20.0}
 
 # Daily cap on total planned study hours: H = min(free time, cap). A setting with a default.
 # Sensitivity check (#210): cap = 4 and 8 hours; whether any chosen action changes.

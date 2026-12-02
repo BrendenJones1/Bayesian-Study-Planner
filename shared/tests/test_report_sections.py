@@ -121,7 +121,9 @@ def test_actions_and_utility_md_defines_A_maps_the_spec_examples_and_gives_utili
     for symbol in ("p_c(a)", "S(h)", "λ", "H", "n"):
         assert f"| {symbol} |" in utility, symbol
     lam = section(text, "λ, the student's setting")
-    assert "0.1" in lam and "0.4" in lam and "1.0" in lam and "never fitted" in lam
+    assert "λ = 1)" in lam and "λ = 5)" in lam and "λ = 20)" in lam and "never fitted" in lam
+    assert "StudentLife shows only a weak link between deadline load and stress" in lam  # #269: why λ is large
+    assert "0.0134 (source: eval/results/sensitivity_v3.md)" in lam
     assert "H = min(free time, daily cap)" in section(text, "Hours budget")
     dp = section(text, "Solver: exact dynamic programming")
     assert "G_k(h) = \\max_{a \\in A" in dp and "solve_dp" in dp
@@ -194,12 +196,12 @@ def test_limitations_md_states_each_evaluation_finding_and_the_live_run_status()
     text = read("limitations.md")
     findings = section(text, "Findings from the evaluation")
     for title in (
-        "Module difficulty changes the plan of one persona of three",
-        "The three λ presets give the same plan for the three personas",
-        "Expected utility alone rarely chooses a rest day",
+        "Module difficulty changes the plan of every persona at Balanced, partly by construction",
+        "The three λ presets change the plan for two of the three personas",
+        "Expected utility now chooses rest days, and the rest-week scenario no longer shows the bounds deleting a block",
         "P(final ≥ t) is not monotone in hours for some evidence",
         "The learned stress table is not monotone in load",
-        "The simulation does not show front-loading or rest days from expected utility",
+        "The simulation shows rest days from expected utility but not front-loading or more rest for the advanced student",
         "On real exams the published Exam standing table is less accurate than coursework alone",
         "W is a default, not validated",
         "Exam standing is learned from exam proxies",
@@ -289,7 +291,7 @@ def test_every_figure_with_a_source_marker_is_in_the_named_file(name):
         assert figure in tokens or figure.replace(",", "") in tokens, (name, figure, m.group(1))
 
 
-@pytest.mark.parametrize("variant, hard_marker", [("within_assessment", "0.6656"), ("course_relative", "0.8740")])
+@pytest.mark.parametrize("variant, hard_marker", [("within_assessment", "0.6656"), ("course_relative", "0.8757")])
 def test_difficulty_figures_in_limitations_are_the_source_values_in_the_right_sentence(variant, hard_marker):
     """A figure that occurs elsewhere in the source file (0.6862 for 0.6861) must not pass: take both values from the
     MATH 200 row of each scenario and require them in the sentence that says easy modules and hard modules."""

@@ -149,9 +149,10 @@ describe("issue 206 criteria: the v3 EU table and today's plan", () => {
   });
 
   it("says why the planned row is not always the row with the highest EU, marks rows over today's budget, and says the plan EU is not a probability", async () => {
-    // Three courses, H = 6, Grades first: the plan shares the hours, so at least one course is planned below its best row.
+    // Three courses, H = 4, Grades first: the plan shares the hours, so at least one course is planned below its best row.
+    // (H = 4 since issue #270: on the course_relative tables every course gets its best row at H = 6.)
     const fx = [cosc, stat, math];
-    await setupFx(fx, { preset: "grades" });
+    await setupFx(fx, { availability: hoursPerDay(4), preset: "grades" });
     await screen.findByText(/^Plan for today/);
     const notBest = fx.filter((f) => {
       const rows = rowsOf(f.course.course_code);
@@ -161,7 +162,10 @@ describe("issue 206 criteria: the v3 EU table and today's plan", () => {
     expect(notBest.length).toBeGreaterThan(0);
     expect(screen.getByText(WHY)).toBeTruthy();
     expect(planLine().textContent).toContain(EU_SUM);
+    cleanup();
     // With H = 6 no row is over the budget.
+    await setupFx(fx, { preset: "grades" });
+    await screen.findByText(/^Plan for today/);
     for (const f of fx) expect(rowsOf(f.course.course_code).filter((r) => /Over today's budget/.test(r[4]!))).toEqual([]);
     cleanup();
 
