@@ -87,7 +87,8 @@ STAMP = dt.datetime(2026, 12, 1, tzinfo=dt.UTC)  # DTSTAMP of every .ics, so out
 # were written for that purpose, before any plan was computed; what happens on day 4 follows from
 # the bounds arithmetic, not from expected utility. (A first draft with targets of 50% and 85% was
 # discarded because both were already near-certain or near-impossible before the marks, so no
-# blocks ever existed to delete. At lambda 5 (#269) the same happens to this one: see summary.md.)
+# blocks ever existed to delete. At lambda 5 (#269) the same happened to this one; at Balanced = 1
+# (#286) it has blocks on days 1 to 3 again: see summary.md.)
 REST_WEEK = Persona(
     name="rest-week",
     description="Scenario: the last coursework marks arrive on day 4 and settle both targets by bounds.",

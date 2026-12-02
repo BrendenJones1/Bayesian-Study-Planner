@@ -41,7 +41,7 @@ python -m bsp_eval.demo --persona typical --live                 # send the requ
 | `--busy <json>` | Busy intervals to compute H from instead of a live free/busy query: a list of `{"start", "end"}` ISO 8601 datetimes with an offset, or a saved `freeBusy` reply, inline or as a file path. H = min(whole free hours in 1 h+ blocks inside 08:00–22:00, 6) |
 | `--out DIR` | Where the `.ics` is written (default: the current directory), as `bsp-<persona>-<date>.ics`. A rest day writes no file |
 | `--date YYYY-MM-DD` | The planned day (default 2026-12-07, fixed so the dry-run output is reproducible; with `--live` and no `--date`, today's local date, printed before any request is sent); exams are counted from it |
-| `--lambda grades\|balanced\|wellbeing` | Override the persona's λ preset (1 / 5 / 20) |
+| `--lambda grades\|balanced\|wellbeing` | Override the persona's λ preset (0.5 / 1 / 2) |
 | `--live` | Send the requests to Google instead of printing them only |
 
 Budget order: `--live` uses the live free/busy reply. If that call fails (network, auth), it falls back to `--hours`
@@ -90,7 +90,7 @@ earlier blocks instead of duplicating them. Never commit the client JSON, the to
 Sample: `python -m bsp_eval.demo --persona typical` (the UTC offsets come from the installed tz database).
 
 ```text
-Persona: typical (simulated data)   planned day: 2026-12-07   lambda: balanced (5.0)
+Persona: typical (simulated data)   planned day: 2026-12-07   lambda: balanced (1.0)
 Hours budget H = 5 h, from free/busy (2 free blocks, cap 6 h)
 Stress evidence: days_left=d3_7, load_now=med, base_load_tomorrow=high
 
@@ -102,28 +102,28 @@ MATH 221: exam in 10 days, K = 6, w = 50%, target 68%, coursework 75% on 35% gra
   grade evidence: days_left=gt7, coursework_pct=72-75, course_difficulty=med, mastery_1=med, mastery_2=med
 
 course    hours  P(final>=t)  E[stress next]       EU
-MATH 200      0       0.6411          0.5384  -2.0509
-MATH 200      1       0.6739          0.5384  -2.0182
-MATH 200      2       0.6918          0.5384  -2.0002  <- chosen
-MATH 200      3       0.7044          0.5384  -1.9877
-MATH 200      4       0.7075          0.5384  -1.9846
-MATH 200      5       0.7075          0.5384  -1.9846
-COSC 111      0       0.4335          0.5384  -2.2586
-COSC 111      1       0.4659          0.5384  -2.2261
-COSC 111      2       0.4858          0.5384  -2.2062  <- chosen
-COSC 111      3       0.4997          0.5384  -2.1923
-COSC 111      4       0.5032          0.5384  -2.1889
-COSC 111      5       0.5032          0.5384  -2.1889
-MATH 221      0       0.7228          0.5384  -1.9692
-MATH 221      1       0.7568          0.5384  -1.9352  <- chosen
-MATH 221      2       0.7719          0.5384  -1.9201
-MATH 221      3       0.7780          0.5384  -1.9140
-MATH 221      4       0.7802          0.5384  -1.9119
-MATH 221      5       0.7817          0.5384  -1.9104
-plan: 5 h in total, E[stress next] 0.5384, EU -0.7576
+MATH 200      0       0.6411          0.5384   0.1027
+MATH 200      1       0.6739          0.5384   0.1355
+MATH 200      2       0.6918          0.5384   0.1534  <- chosen
+MATH 200      3       0.7044          0.5384   0.1660
+MATH 200      4       0.7075          0.5384   0.1691
+MATH 200      5       0.7075          0.5384   0.1691
+COSC 111      0       0.4335          0.5384  -0.1049
+COSC 111      1       0.4659          0.5384  -0.0725
+COSC 111      2       0.4858          0.5384  -0.0526  <- chosen
+COSC 111      3       0.4997          0.5384  -0.0387
+COSC 111      4       0.5032          0.5384  -0.0352
+COSC 111      5       0.5032          0.5384  -0.0352
+MATH 221      0       0.7228          0.5384   0.1844
+MATH 221      1       0.7568          0.5384   0.2184  <- chosen
+MATH 221      2       0.7719          0.5384   0.2335
+MATH 221      3       0.7780          0.5384   0.2396
+MATH 221      4       0.7802          0.5384   0.2418
+MATH 221      5       0.7817          0.5384   0.2433
+plan: 5 h in total, E[stress next] 0.5384, EU 1.3960
 
-DP plan:     MATH 200 = 2 h, COSC 111 = 2 h, MATH 221 = 1 h  (EU -0.7576)
-Greedy plan: MATH 200 = 2 h, COSC 111 = 2 h, MATH 221 = 1 h  (EU -0.7576)
+DP plan:     MATH 200 = 2 h, COSC 111 = 2 h, MATH 221 = 1 h  (EU 1.3960)
+Greedy plan: MATH 200 = 2 h, COSC 111 = 2 h, MATH 221 = 1 h  (EU 1.3960)
 EU difference (DP - greedy): 0.0000
 
 DRY RUN: the Google Calendar API requests --live would send (nothing is sent):
@@ -164,21 +164,23 @@ the whole day, with stress taken at the day's total hours. A re-plan prints `PAT
 that moved and `DELETE .../events/<id>` for one no longer in the plan, addressed by the stored id. In a dry run the
 calendar id is `BSP_GOOGLE_CALENDAR_ID` when set, else `test-calendar`.
 
-Plans on the default day at the three presets, Grades first (lambda 1) / Balanced (5) / Well-being first (20), on the
-committed `course_relative` tables: struggling 6 h / 6 h / 0 h (Balanced: MATH 100 = 2 h, CHEM 121 = 2 h, ECON 101 = 2 h);
-typical 5 h at all three (MATH 200 = 2 h, COSC 111 = 2 h, MATH 221 = 1 h); advanced 2 h / 2 h / 0 h (Balanced:
-MATH 101 = 1 h, ECON 101 = 1 h); rest-day scenario 0 h everywhere (both courses settled by bounds), which prints the
-freeBusy query and two deletes. Every number is in `eval/results/personas_v3.md`.
+Plans on the default day at the three presets, Grades first (lambda 0.5) / Balanced (1) / Well-being first (2), on the
+committed `course_relative` tables: struggling 6 h at all three (MATH 100 = 2 h, CHEM 121 = 2 h, ECON 101 = 2 h);
+typical 5 h at all three (MATH 200 = 2 h, COSC 111 = 2 h, MATH 221 = 1 h); advanced 2 h at all three (MATH 101 = 1 h,
+ECON 101 = 1 h); rest-day scenario 0 h everywhere (both courses settled by bounds), which prints the freeBusy query and
+two deletes. Every number is in `eval/results/personas_v3.md`.
 
 When the day's plan is all zeros, the report ends with one more line saying what produced the rest day: every course
 settled by bounds (with each reason), or expected utility choosing 0 h for a course the network was asked about.
 
-**Plainly:** with the current tables and the presets 1 / 5 / 20, the three lambda presets give the same plan for the
-typical persona and different plans for the struggling and advanced personas, who get fewer hours as lambda rises
-(struggling 6 / 6 / 0 h, advanced 2 / 2 / 0 h, on the committed `course_relative` tables). The presets are large because StudentLife shows only a weak link between
-deadline load and stress: E[stress next] moves by at most 0.0134 over 0 to 5 h, so a small lambda does not outweigh a grade
-gain for the three personas (the far-below student rests from lambda 5; the figures are in `eval/results/sensitivity_v3.md`). Lambda changes the plan where an extra hour of study raises
-E[stress next] by more than it raises P(final >= t), scaled by lambda. And the rest-day scenario comes from the bounds
+**Plainly:** with the current tables and the presets 0.5 / 1 / 2 (#286), the three lambda presets give the same plan for
+all three personas. Their tomorrow's load is med or high, where E[stress next] moves by at most 0.0134 over 0 to 5 h, so a
+lambda of 2 or less does not outweigh their grade gains; their plans first change at lambda 10 (advanced) and 20
+(struggling). The presets are small because E[stress next] rises with study mainly when tomorrow's load is light: over
+every stress-evidence cell the 0 to 5 h rise has a median of 0.0397 when Base load tomorrow is low, 0.0095 when med and 0
+when high. The presets do move the far-below student (5 h / 5 h / 3 h; it rests from lambda 5). The figures are in
+`eval/results/sensitivity_v3.md`. Lambda changes the plan where an extra hour of study raises E[stress next] by more
+than it raises P(final >= t), scaled by lambda. And the rest-day scenario comes from the bounds
 (the targets are settled by arithmetic on the coursework scores, before any inference), not from the expected utility
 trading grades against stress.
 
@@ -186,7 +188,7 @@ What drives these plans, with the learned tables: the whole 0 -> 5 h gain in P(f
 course, and E[stress next] rises little with hours (it is flat when tomorrow's load is already high), so the plan
 mostly follows where P stops rising (sooner for higher study so far: the advanced student's P is flat after 1 h)
 and which course an hour buys the most for. On the committed `course_relative` tables (issue #270) the struggling
-student's three courses get 2 h each at Grades first and Balanced; on the previous `within_assessment` tables its
+student's three courses get 2 h each at all three presets; on the previous `within_assessment` tables its
 MATH 100, furthest below its target, got 0 h at Grades first while the other two courses got 3 h each
 (`eval/results/personas_v3.md` shows both).
 
@@ -199,21 +201,22 @@ running the scenarios of `eval/results/personas_v3.md`, on the committed `course
 ```sh
 python -m bsp_eval.demo --scenario days-left-struggling-le2 --out /tmp/bsp  # MATH 100 = 5 h, "(mandatory)", opaque
 python -m bsp_eval.demo --scenario multi-course-mixed --out /tmp/bsp    # MATH 101 = 1 h, MATH 200 = 2 h, CHEM 121 = 3 h
-python -m bsp_eval.demo --scenario days-left-typical-d3_7 --lambda grades --out /tmp/bsp  # MATH 200 = 4 h
-python -m bsp_eval.demo --scenario far-below-wellbeing --out /tmp/bsp   # rest day, chosen by expected utility
+python -m bsp_eval.demo --scenario days-left-typical-d3_7 --out /tmp/bsp  # MATH 200 = 4 h
+python -m bsp_eval.demo --scenario rest-day --out /tmp/bsp              # rest day, both courses settled by bounds
 ```
 
-The 0 h of the last command is a plan of 0 h, so it writes no event and no `.ics` (a rest day on a calendar that
-already holds blocks shows as deletes). Add `--live` to any of them to write to the test calendar instead.
+The 0 h of the last command is a plan of 0 h, so it writes no event and no `.ics`; its stored blocks from an earlier
+plan show as deletes. Add `--live` to any of them to write to the test calendar instead.
 
 The far-below student is a constructed scenario, not one of the personas: one course (MATH 100), target 70%, coursework
 at 50% (on 30% graded). It is run at each lambda preset: on the committed `course_relative` tables
-`far-below-grades` (1) gives 5 h, and `far-below-balanced` (5) and `far-below-wellbeing` (20) give 0 h, a rest day
-chosen by the EU table (on the previous `within_assessment` tables it rests at all three presets). The names encode
-the preset and `--lambda` overrides it. The rest day of the `rest-day` scenario comes from the bounds, while this one
-comes from the EU table: the report's last line says which. The 5 h day of the sequence is the struggling persona's
-first course alone with the exam two days away (`days-left-struggling-le2`), and the 4 h day is the typical persona's
-first course alone with the exam five days away, at Grades first.
+`far-below-grades` (0.5) and `far-below-balanced` (1) give 5 h and `far-below-wellbeing` (2) gives 3 h (on the
+previous `within_assessment` tables it gets 1 h at Grades first and rests at the other two). The names encode the
+preset and `--lambda` overrides it. At the presets 0.5 / 1 / 2 no scenario rests by trading grades against stress, so
+the sequence's rest day is the `rest-day` scenario, from the bounds; `--scenario unreachable-in-network-wellbeing`
+shows a rest day from the EU table (its P(final >= t) is 0 at every hour): the report's last line says which. The 5 h
+day of the sequence is the struggling persona's first course alone with the exam two days away
+(`days-left-struggling-le2`), and the 4 h day is the typical persona's first course alone with the exam five days away.
 
 # Seven-day simulation
 
@@ -240,6 +243,7 @@ plan (invariant 5k). `eval/tests/test_greedy_report.py` regenerates the file and
 `python -m bsp_eval.sensitivity_v3 --out eval/results/sensitivity_v3.md` varies every assumed number of
 `bsp_priors/constants_v3.py` one at a time over the range in docs/design-v3.md (Decision layer), plus a joint lambda x theta
 table, for the three personas, the far-below student and the mixed day, and reports whether the chosen hours change. It
+also reports the rise in E[stress next] from 0 h to 5 h by Base load tomorrow over every stress-evidence cell. It
 reports; it never changes a constant or a table. `eval/tests/test_sensitivity_v3.py` regenerates the file and compares.
 
 # Held-out calibration

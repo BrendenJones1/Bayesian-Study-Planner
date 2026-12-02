@@ -34,7 +34,9 @@ from __future__ import annotations
 import argparse
 import contextlib
 import io
+import itertools
 import shutil
+import statistics
 import tempfile
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
@@ -67,7 +69,12 @@ from bsp_eval.demo.pipeline import (
     persona_busy,
     stored_records,
 )
-from bsp_eval.network_v3 import build_stress_network, load_cpts, query_stress
+from bsp_eval.network_v3 import (
+    build_stress_network,
+    load_cpts,
+    query_stress,
+    stress_curve,
+)
 from bsp_eval.personas import PERSONAS, Persona
 from bsp_eval.scenarios import FAR_BELOW, MIXED, SWEEP_LAMBDAS, sweep_thresholds
 
@@ -90,17 +97,17 @@ LINKING_MINS = (100, 1000)
 # deadlines carry no weight. An exam worth w of the final grade counts as round(w / reference)
 # deadlines (at least 1); every other deadline counts 1. Two references are shown.
 WEIGHT_REFERENCES = (0.10, 0.25)
-JOINT_LAMBDAS = (0.4, 1.0, 5.0, 20.0)  # 1, 5 and 20 are the presets (#269); 0.4 is the old Balanced, below Grades first
+JOINT_LAMBDAS = (0.5, 1.0, 2.0, 5.0, 20.0)  # 0.5, 1 and 2 are the presets (#286); 5 and 20 are the previous Balanced and Well-being first (#269)
 JOINT_THETAS = (0.2, 0.3, 0.5, 1.0)  # 0.5 and 1.0 are beyond the design's 0.3
 OUT_OF_RANGE = "outside the design's range"
-LAMBDAS_IN = tuple(x for x in JOINT_LAMBDAS if x in LAMBDA_PRESETS.values())  # (1.0, 5.0, 20.0)
+LAMBDAS_IN = tuple(x for x in JOINT_LAMBDAS if x in LAMBDA_PRESETS.values())  # (0.5, 1.0, 2.0)
 THETAS_IN = tuple(x for x in JOINT_THETAS if x <= max(THETAS))  # (0.2, 0.3)
-LAMBDAS_OUT = tuple(x for x in JOINT_LAMBDAS if x not in LAMBDA_PRESETS.values())  # (0.4,)
+LAMBDAS_OUT = tuple(x for x in JOINT_LAMBDAS if x not in LAMBDA_PRESETS.values())  # (5.0, 20.0)
 BALANCED = LAMBDA_PRESETS["balanced"]
 
 
 def _nums(xs) -> str:
-    """Numbers as prose: 1, 5 and 20."""
+    """Numbers as prose: 0.5, 1 and 2."""
     t = [f"{x:g}" for x in xs]
     return t[0] if len(t) == 1 else ", ".join(t[:-1]) + " and " + t[-1]
 
@@ -171,6 +178,7 @@ class Report:
     joint: dict[str, list[tuple[float, list[Cell]]]]  # persona -> [(lambda, [Cell per JOINT_THETAS])]
     joint_baseline: dict[str, Cell]
     context: list[Ctx]
+    stress_rise: dict[str, list[float]]  # Base load tomorrow -> rise in E[stress next], 0 h to 5 h, one per evidence cell
 
 
 # ------------------------------------------------------------------ one plan under one variant
@@ -523,7 +531,7 @@ def why_table(base: dict, stress_now: str = "high") -> list[str]:
 
 
 def build_joint(base: dict) -> tuple[dict, dict]:
-    """The lambda x theta table for the three personas: plan at each pair, and the plan at Balanced (lambda 5), theta 0.2."""
+    """The lambda x theta table for the three personas: plan at each pair, and the plan at Balanced (lambda 1), theta 0.2."""
     per_theta = {t: with_load_tomorrow(base, theta=t) for t in JOINT_THETAS}
     joint = {n: [(lam, [plan_cell(p, per_theta[t], lam=lam) for t in JOINT_THETAS]) for lam in JOINT_LAMBDAS]
              for n, p in PERSONAS.items()}
@@ -543,11 +551,33 @@ def build_context(base: dict) -> list[Ctx]:
     return out
 
 
+def stress_rise_by_base_load(base: dict) -> dict[str, list[float]]:
+    """The rise in E[stress next] from 0 h to 5 h (committed weights) in every stress-evidence cell, by Base load tomorrow.
+
+    A cell is one combination of Days left x Load now x Base load tomorrow x Stress now, with Stress now at each
+    of its levels or unobserved: 3 x 3 x 3 x 4 = 108 cells, each queried by variable elimination on the stress
+    network of `base` (the same queries the planner makes, `network_v3.stress_curve`). Reports only: issue #286.
+    """
+    t, net = base["tables"], build_stress_network(base)
+    out: dict[str, list[float]] = {level: [] for level in t["base_load_tomorrow"]["states"]}
+    for days, load, tomorrow, now in itertools.product(t["days_left"]["states"], t["load_now"]["states"],
+                                                       t["base_load_tomorrow"]["states"], [*t["stress_now"]["states"], None]):
+        ev = {"days_left": days, "load_now": load, "base_load_tomorrow": tomorrow}
+        s = stress_curve(net, ev if now is None else {**ev, "stress_now": now}, 5)
+        out[tomorrow].append(s[5] - s[0])
+    return out
+
+
 def compute(base: dict | None = None) -> Report:
     """All sweeps, the joint table and the context, on the committed tables unless `base` is given."""
     base = base or load_cpts(CPTS_PATH)
     joint, joint_base = build_joint(base)
-    return Report(build_sweeps(base), joint, joint_base, build_context(base))
+    return Report(build_sweeps(base), joint, joint_base, build_context(base), stress_rise_by_base_load(base))
+
+
+def stress_rise_rows(report: Report) -> list[tuple[str, int, float, float, float]]:
+    """(Base load tomorrow, cells, min, median, max) of the rise in E[stress next] from 0 h to 5 h."""
+    return [(level, len(xs), min(xs), statistics.median(xs), max(xs)) for level, xs in report.stress_rise.items()]
 
 
 # ------------------------------------------------------------------ what changed
@@ -632,7 +662,7 @@ class JointStats(NamedTuple):
 
     theta_in_range: list[tuple[str, float]]  # (persona, lambda) rows where theta 0.2 vs 0.3 changes the plan
     theta_all: list[tuple[str, float]]  # the same over all four thetas, two of them outside the design's range
-    lambda_presets: list[tuple[str, float]]  # (persona, theta) cells where the lambda presets 1, 5 and 20 do not all give the same plan
+    lambda_presets: list[tuple[str, float]]  # (persona, theta) cells where the lambda presets 0.5, 1 and 2 do not all give the same plan
     lambda_all: list[tuple[str, float]]  # the same over all four lambdas, two of them outside the design's range
     corner: list[tuple[str, float, float]]  # (persona, lambda, theta) differing from the committed plan, both in range
     rows: int  # (persona, lambda) rows
@@ -751,8 +781,13 @@ def findings(report: Report) -> list[str]:
         + "; ".join(f"{n} {never if a is None else f'{a:g}'} / {never if b is None else f'{b:g}'}" for n, (a, b) in first.items())
         + f". Lambda {beyond} are {OUT_OF_RANGE} (the design's range is the three presets "
         f"{', '.join(f'{x:g}' for x in LAMBDA_PRESETS.values())}), so a threshold at one of them is outside it too. "
-        f"Why lambda has to be large: StudentLife shows only a weak link between deadline load and stress, so from 0 h to 5 h E[stress next] (committed weights 0 / 0.5 / 1) rises by {min(dS):.4f} to {max(dS):.4f} across the five students "
-        f"(about {max(dS) / 5:.4f} per hour at most; flat when tomorrow's load is already high), while P(final >= t) changes by "
+        f"Why the presets are small: E[stress next] rises with study mainly when tomorrow's load is light. Over every "
+        f"stress-evidence cell, the rise from 0 h to 5 h (committed weights 0 / 0.5 / 1) has median / max "
+        + "; ".join(f"{lvl} {med:.4f} / {mx:.4f}" for lvl, _, _, med, mx in stress_rise_rows(report))
+        + f" by Base load tomorrow (table below). For the five students here, whose Base load tomorrow is "
+        f"{', '.join(sorted({c.load.split(' / ')[1] for c in presets.baseline.values()}))}, it rises by only "
+        f"{min(dS):.4f} to {max(dS):.4f} (about {max(dS) / 5:.4f} per hour at most): the previous presets 1 / 5 / 20 "
+        "(#269) were set on these students, where the stress curve is nearly flat. P(final >= t) changes by "
         f"{min(gains):+.4f} to {max(gains):+.4f} for the courses the bounds do not settle, and is lower at some hour than at the "
         f"hour before for {len(falls)} of the {len(report.context)} planned courses of these five students. At lambda {BALANCED:g} (Balanced) the stress cost of 5 h is at most "
         f"{BALANCED * max(dS):.4f}, and at lambda {max(LAMBDA_PRESETS.values()):g} (Well-being first) "
@@ -818,6 +853,12 @@ def render(report: Report) -> str:
           "| --- | --- | --- | --- | --- | --- | --- |"]
     L += [f"| {x.student} | {x.course} | {x.p0:.4f} | {x.p5:.4f} | {x.s0:.4f} | {x.s5:.4f} | {'yes' if x.falls else 'no'} |"
           for x in report.context]
+    L += ["", "## Rise in E[stress next] from 0 h to 5 h, by Base load tomorrow (every stress-evidence cell)", "",
+          ("E[stress next] at 5 h minus at 0 h (committed weights 0 / 0.5 / 1), on the committed tables, in every "
+           "combination of Days left x Load now x Base load tomorrow x Stress now (low, med, high or unobserved): "
+           f"{sum(len(x) for x in report.stress_rise.values())} cells, grouped by Base load tomorrow. Issue #286."), "",
+          "| Base load tomorrow | Cells | Min | Median | Max |", "| --- | --- | --- | --- | --- |"]
+    L += [f"| {lvl} | {n} | {lo:.4f} | {med:.4f} | {hi:.4f} |" for lvl, n, lo, med, hi in stress_rise_rows(report)]
     L += ["", "## One number at a time", ""]
     for sw in report.sweeps:
         L += _sweep_text(sw)

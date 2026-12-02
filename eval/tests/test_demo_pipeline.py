@@ -501,20 +501,20 @@ def test_live_without_date_plans_today_and_says_the_date_before_sending_any_requ
     assert f"planned day: {pipeline.DEFAULT_DATE}" in out and "2026-12-02" not in out
 
 
-def test_readme_states_which_personas_the_three_lambda_presets_change_and_it_is_true(capsys, tmp_path):
-    """At 1 / 5 / 20 (#269) the typical persona keeps one plan; struggling and advanced get fewer hours."""
+def test_readme_states_that_the_three_lambda_presets_give_the_same_plan_for_all_three_personas_and_it_is_true(
+        capsys, tmp_path):
+    """Measured at 0.5 / 1 / 2 (#286) on the committed course_relative tables: every persona keeps one plan."""
     totals = {}
     for name in PERSONAS:
         plans = [dp_plan(run(capsys, "--persona", name, "--lambda", lam, "--out", str(tmp_path))[1])
                  for lam in ("grades", "balanced", "wellbeing")]
         totals[name] = [sum(p.values()) for p in plans]
-        assert (plans[0] == plans[1] == plans[2]) == (name == "typical"), name
-    # measured on the committed course_relative tables (#270); on the within_assessment tables struggling was 6 / 1 / 0
-    assert totals == {"struggling": [6, 6, 0], "typical": [5, 5, 5], "advanced": [2, 2, 0]}
+        assert plans[0] == plans[1] == plans[2], name
+    assert totals == {"struggling": [6, 6, 6], "typical": [5, 5, 5], "advanced": [2, 2, 2]}
     day = pipeline.decide(SCENARIOS["rest-day"], CPTS, pipeline.DEFAULT_DATE, 6, "balanced", "manual")
     assert all(b is not None for b in day.bounds) and set(day.plan.values()) == {0}  # bounds, not the EU
     text = " ".join((ROOT / "eval" / "README.md").read_text().split())
-    assert "the three lambda presets give the same plan for the typical persona and different plans for the struggling and advanced personas" in text
+    assert "the three lambda presets give the same plan for all three personas" in text
     assert "rest-day scenario comes from the bounds" in text
 
 
@@ -666,14 +666,17 @@ def test_a_5_hour_day_gives_a_mandatory_opaque_block_in_the_log_and_the_ics():
         assert ics_hours(ics) == {"MATH 100": 5}
 
 
-def test_far_below_scenario_with_lambda_wellbeing_gives_a_rest_day_chosen_by_expected_utility_and_says_so():
-    out, ics = cached("--scenario", "far-below-wellbeing")
+def test_a_rest_day_chosen_by_expected_utility_says_so_and_far_below_at_well_being_first_now_gets_3_h():
+    """Measured at 0.5 / 1 / 2 (#286): far-below-wellbeing plans 3 h (it rested at lambda 20, #269), so the EU rest day
+    is shown by the unreachable-in-network scenario, whose network query gives P = 0 at every hour."""
+    assert dp_plan(cached("--scenario", "far-below-wellbeing")[0]) == {"MATH 100": 3}
+    out, ics = cached("--scenario", "unreachable-in-network-wellbeing")
     assert dp_plan(out) == {"MATH 100": 0} and not ics
     assert "Rest day produced by expected utility: the network was asked about MATH 100" in out
     assert "bounds first" not in out and "produced by bounds" not in out  # the network was queried, nothing settled it
     assert [h for h, *_ in eu_rows(out)["MATH 100"]] == list(ACTIONS)  # a real EU table, all six actions
     assert printed_requests(out) == [("POST", FREEBUSY_URL)]  # nothing to write on an empty calendar
-    assert "produced by the hours budget" in cached("--scenario", "far-below-wellbeing", "--hours", "0")[0]
+    assert "produced by the hours budget" in cached("--scenario", "unreachable-in-network-wellbeing", "--hours", "0")[0]
     bounds_out, _ = cached("--scenario", "rest-day")  # the other kind of rest day says it is bounds, with reasons
     assert "Rest day produced by bounds: every course was settled before any inference" in bounds_out
     assert "already locked in" in bounds_out and "out of reach" in bounds_out

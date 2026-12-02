@@ -121,9 +121,9 @@ def test_actions_and_utility_md_defines_A_maps_the_spec_examples_and_gives_utili
     for symbol in ("p_c(a)", "S(h)", "λ", "H", "n"):
         assert f"| {symbol} |" in utility, symbol
     lam = section(text, "λ, the student's setting")
-    assert "λ = 1)" in lam and "λ = 5)" in lam and "λ = 20)" in lam and "never fitted" in lam
-    assert "StudentLife shows only a weak link between deadline load and stress" in lam  # #269: why λ is large
-    assert "0.0134 (source: eval/results/sensitivity_v3.md)" in lam
+    assert "(λ = 0.5)" in lam and "(λ = 1)" in lam and "(λ = 2)" in lam and "never fitted" in lam
+    assert "mainly when tomorrow's load is light" in lam  # #286: why the presets are 0.5 / 1 / 2
+    assert "0.0397 (source: eval/results/sensitivity_v3.md)" in lam and "0.0134 (source: eval/results/sensitivity_v3.md)" in lam
     assert "H = min(free time, daily cap)" in section(text, "Hours budget")
     dp = section(text, "Solver: exact dynamic programming")
     assert "G_k(h) = \\max_{a \\in A" in dp and "solve_dp" in dp
@@ -196,12 +196,12 @@ def test_limitations_md_states_each_evaluation_finding_and_the_live_run_status()
     text = read("limitations.md")
     findings = section(text, "Findings from the evaluation")
     for title in (
-        "Module difficulty changes the plan of every persona at Balanced, partly by construction",
-        "The three λ presets change the plan for two of the three personas",
-        "Expected utility now chooses rest days, and the rest-week scenario no longer shows the bounds deleting a block",
+        "Module difficulty changes the plan of two of the three personas at Balanced, partly by construction",
+        "The three λ presets give the same plan for the three personas",
+        "Expected utility rarely chooses a rest day",
         "P(final ≥ t) is not monotone in hours for some evidence",
         "The learned stress table is not monotone in load",
-        "The simulation shows rest days from expected utility but not front-loading or more rest for the advanced student",
+        "The simulation does not show front-loading or rest days from expected utility",
         "On real exams the published Exam standing table is less accurate than coursework alone",
         "W is a default, not validated",
         "Exam standing is learned from exam proxies",
@@ -454,19 +454,22 @@ def test_dec2_kept_as_built_answers_replace_pending_for_q4_q5_q13_q26_and_instru
 def test_design_far_below_student_and_study_so_far_code_pointer_match_the_repo():
     design = flat(DESIGN.read_text())
     assert "who rests from λ = 1" not in design
-    assert "plans 5 h at λ = 1 and rests from λ = 5 on the committed tables" in design
+    assert "plans 5 h at λ = 0.5 and λ = 1, 3 h at λ = 2, and rests from λ = 5 on the committed tables" in design
     personas = (REPO / "eval/results/personas_v3.md").read_text()
-    assert re.search(r"^\| far-below-grades \| lambda = 1.0 \| grades \(1\) \| 6 \| MATH 100 5 \(5 h\)", personas, re.MULTILINE)
-    assert re.search(r"^\| far-below-balanced \| lambda = 5.0 \| balanced \(5\) \| 6 \| MATH 100 0 \(0 h\)", personas, re.MULTILINE)
+    assert re.search(r"^\| far-below-grades \| lambda = 0.5 \| grades \(0.5\) \| 6 \| MATH 100 5 \(5 h\)", personas, re.MULTILINE)
+    assert re.search(r"^\| far-below-balanced \| lambda = 1.0 \| balanced \(1\) \| 6 \| MATH 100 5 \(5 h\)", personas, re.MULTILINE)
+    assert re.search(r"^\| far-below-wellbeing \| lambda = 2.0 \| wellbeing \(2\) \| 6 \| MATH 100 3 \(3 h\)", personas, re.MULTILINE)
+    assert "| far-below | 5 h (5) | 5 h (5) | 5 h (5) | 5 h (5) | 3 h (3) | 0 h (0) |" in personas  # rests from lambda 5
     assert "today's code (`encodeStudy`)" not in design
     assert "extension/src/planner/studySoFar.ts" in design and (REPO / "extension/src/planner/studySoFar.ts").exists()
 
 
-def test_limitations_lists_the_days_left_advanced_rest_day_and_eval_readme_has_no_v1_notebook_line():
+def test_limitations_no_longer_lists_a_days_left_advanced_rest_day_and_eval_readme_has_no_v1_notebook_line():
+    """At Balanced = 1 (#286) the advanced student's single course 5 days out gets 1 h, so it is not a rest day."""
     text = flat(read("limitations.md"))
-    assert "`days-left-advanced-d3_7` scenario, MATH 101 at 0 h" in text
+    assert "`days-left-advanced-d3_7` scenario, MATH 101 at 0 h" not in text
     personas = (REPO / "eval/results/personas_v3.md").read_text()
-    assert re.search(r"^\| days-left-advanced-d3_7 \| .* \| balanced \(5\) \| 6 \| MATH 101 0 \(0 h\)", personas, re.MULTILINE)
+    assert re.search(r"^\| days-left-advanced-d3_7 \| .* \| balanced \(1\) \| 6 \| MATH 101 1 \(1 h\)", personas, re.MULTILINE)
     readme = (REPO / "eval/README.md").read_text()
     assert "quiz validation" not in readme and "LOO comparison" not in readme
     assert "bsp_eval/network_v3.py" in readme.splitlines()[0]

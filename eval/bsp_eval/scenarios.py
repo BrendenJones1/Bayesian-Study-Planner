@@ -49,7 +49,7 @@ from bsp_eval.personas import (
 )
 
 COMMITTED, OTHER = "course_relative", "within_assessment"  # the committed tables and the in-memory comparison
-SWEEP_LAMBDAS = (0.1, 0.4, 1, 2, 5, 10, 20, 50)  # the three presets and five larger values, for issue #218 Q21
+SWEEP_LAMBDAS = (0.1, 0.4, 0.5, 1, 2, 5, 10, 20, 50)  # the three presets 0.5 / 1 / 2 (#286) and six other values, for issue #218 Q21
 DAYS_LEFT_DAYS = {"gt7": 10, "d3_7": 5, "le2": 2}  # exam_in_days that give each Days left state
 PRESETS = tuple(LAMBDA_PRESETS)  # grades, balanced, wellbeing
 

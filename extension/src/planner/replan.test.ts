@@ -15,8 +15,8 @@ afterEach(() => vi.useRealTimers());
 let n = 0;
 const fresh = async (settings: Partial<Settings> = {}) => {
   const db = await openDb(`replan-${n++}`);
-  // With the presets 1 / 5 / 20 (#269) the fixture's MATH 100 student gets study hours only at Grades first (lambda 1);
-  // Balanced and Well-being first give a rest day, which would leave nothing to write to the calendar.
+  // At the presets 0.5 / 1 / 2 (#286) the fixture's MATH 100 student studies at every preset; the expected hours and
+  // blocks below are measured at Grades first (lambda 0.5).
   await stores(db).settings.put({ id: "default", lambda_preset: "grades", ...settings });
   return db;
 };
