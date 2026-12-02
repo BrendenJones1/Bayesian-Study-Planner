@@ -51,13 +51,23 @@ export function calendarKeys(codes: readonly string[]): string[] {
  * written). Blocks that have already started are left as they are: only the planner's blocks for that day that start
  * after `now` are moved, patched or deleted, and the started ones stay busy in free/busy. The returned run is stored.
  */
-export async function replanDay({ day, now, token, why, deps }: {
+export async function replanDay(args: ReplanArgs): Promise<PlanRun> {
+  // One run at a time across the popup and the worker (same extension origin), so two runs for a day cannot both
+  // insert its blocks. Web Locks need no permission; where they are missing (Node tests) the run goes straight through.
+  const locks = (globalThis as { navigator?: { locks?: LockManager } }).navigator?.locks;
+  return locks ? await locks.request(REPLAN_LOCK, { mode: "exclusive" }, () => replanUnlocked(args)) : replanUnlocked(args);
+}
+
+export const REPLAN_LOCK = "bsp-replan";
+interface ReplanArgs {
   day: Day;
   now: Date;
   token: string | null;
   why?: string;
   deps: ReplanDeps;
-}): Promise<PlanRun> {
+}
+
+async function replanUnlocked({ day, now, token, why, deps }: ReplanArgs): Promise<PlanRun> {
   const s = stores(deps.db);
   const errors: string[] = [];
   try {

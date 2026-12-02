@@ -217,6 +217,31 @@ describe("issue 205: re-plan today on demand and tomorrow nightly", () => {
   });
 });
 
+describe("no overlapping runs", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("two concurrent today-runs on the same calendar create each block once (replanDay holds an exclusive Web Lock)", async () => {
+    // A minimal exclusive LockManager: requests for one name run one after another, in order.
+    const names: string[] = [];
+    let tail: Promise<unknown> = Promise.resolve();
+    const request = (name: string, opts: { mode: string }, cb: () => Promise<unknown>) => {
+      names.push(`${name}:${opts.mode}`);
+      const run = tail.then(cb);
+      tail = run.catch(() => {});
+      return run;
+    };
+    vi.stubGlobal("navigator", { locks: { request } });
+    const db = await fresh();
+    const w = new World([MATH(), STAT()]);
+    const today = () => replanDay({ day: "today", now: new Date(), token: "tok", deps: { db, fetchFn: w.fetch } });
+    await Promise.all([today(), today()]);
+    expect(names).toEqual(["bsp-replan:exclusive", "bsp-replan:exclusive"]);
+    expect(w.calendarWrites()).toEqual(["POST new", "POST new"]);
+    expect(planned(w)).toHaveLength(2);
+    expect(await ids(db)).toEqual(planned(w));
+  });
+});
+
 describe("short course codes in the calendar", () => {
   it("calendarKeys gives the short code, and the full Canvas code when there is none or two courses of the day share one", () => {
     expect(calendarKeys(["MATH_O 100 001 2026W1", "STAT_O 230 001 2026W1", "CPSC_V 110 101 2026W1"])).toEqual(["MATH 100", "STAT 230", "CPSC_V 110 101 2026W1"]);
