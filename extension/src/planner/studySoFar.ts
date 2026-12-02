@@ -5,11 +5,11 @@
  */
 import type { CourseCache } from "../canvas/load";
 import { localDay } from "../model/shared";
-import type { Level3 } from "../model/v3/evidence";
 import { bundledCptsV3, type CptsV3File } from "../model/v3/loadCpts";
 import { studySoFarEvidence, type StudySoFarEvidence } from "../model/v3/studySoFar";
-import { stores, type StudyOverride, type StudySession } from "../storage/db";
+import { stores, type PlanRun, type StudyOverride, type StudySession } from "../storage/db";
 import type { DayInput } from "./planDay";
+import { replanDay, type ReplanDeps } from "./replan";
 
 export interface StudyData {
   courses: readonly CourseCache[];
@@ -81,3 +81,9 @@ export async function readStudyData(db: IDBDatabase, now: Date, cpts: CptsV3File
 export const studySoFarFromStorage =
   (db: IDBDatabase, now: Date, cpts?: CptsV3File): (() => Promise<DayInput["studySoFar"]>) =>
   async () => levelsOf(studySoFarByCourse(await readStudyData(db, now, cpts)));
+
+/** "Plan today" in the popup: replanDay for today, with Study so far read from storage at the moment of the click. */
+export function planTodayFromStorage(db: IDBDatabase, token: string | null, deps: Partial<ReplanDeps> = {}): Promise<PlanRun> {
+  const now = new Date();
+  return replanDay({ day: "today", now, token, deps: { db, ...deps, studySoFar: studySoFarFromStorage(db, now) } });
+}

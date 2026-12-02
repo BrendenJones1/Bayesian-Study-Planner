@@ -5,8 +5,7 @@ import { localDay } from "../model/shared";
 import { connectCalendar, silentToken } from "../calendar/freebusy";
 import { loadOnOpen } from "./open";
 import { downloadJson, exportData } from "../storage/export";
-import { replanDay } from "../planner/replan";
-import { studySoFarFromStorage } from "../planner/studySoFar";
+import { planTodayFromStorage } from "../planner/studySoFar";
 
 const root = createRoot(document.getElementById("root")!);
 // A failed read shows a message instead of a blank popup.
@@ -41,10 +40,7 @@ void openDb().then(async (db) => {
       putOverride={stores(db).study_override.put}
       removeOverride={stores(db).study_override.delete}
       firstUse={(await meta.get("default"))?.first_use ?? null}
-      planToday={(token) => {
-        const now = new Date();
-        return replanDay({ day: "today", now, token, deps: { db, studySoFar: studySoFarFromStorage(db, now) } });
-      }}
+      planToday={(token) => planTodayFromStorage(db, token)}
       lastRun={await stores(db).plan_run.get("last")}
       onExport={async () => downloadJson(await exportData(db))}
     />,
