@@ -106,6 +106,16 @@ export type Hours = {
 };
 
 /**
+ * The study window [lo, hi] in ms on the local day of `date`. For today, `now` is given and the window starts no earlier
+ * than `now`; for any other day it is null and the window starts at `window_start`. Shared by the free/busy query and
+ * the .ics export (ics.ts), so both place study time by the same rule.
+ */
+export function studyWindow(a: Availability, date: Date, now: Date | null): Interval {
+  const at = (min: number) => new Date(date.getFullYear(), date.getMonth(), date.getDate(), 0, min).getTime();
+  return [Math.max(at(a.window_start ?? DEFAULTS.window_start), now?.getTime() ?? -Infinity), at(a.window_end ?? DEFAULTS.window_end)];
+}
+
+/**
  * The hours budget H for `day`. Today counts from `now` to the end of the study window, tomorrow the whole window.
  * Without a token (not connected) or when Google fails, H is the manual hours for that weekday and `source` says so.
  */
@@ -120,9 +130,7 @@ export async function dayBudget(
   const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() + (day === "tomorrow" ? 1 : 0));
   const manual: Hours = { hours: availableHours(a, date), source: "manual" };
   if (!token) return manual;
-  const at = (min: number) => new Date(date.getFullYear(), date.getMonth(), date.getDate(), 0, min).getTime();
-  const lo = Math.max(at(a.window_start ?? DEFAULTS.window_start), day === "today" ? now.getTime() : -Infinity);
-  const hi = at(a.window_end ?? DEFAULTS.window_end);
+  const [lo, hi] = studyWindow(a, date, day === "today" ? now : null);
   if (lo >= hi) return { hours: 0, source: "free/busy" };
   try {
     const free = freeBlocks(await busyIntervals(token, lo, hi, fetchFn), [lo, hi], ownBlocks);

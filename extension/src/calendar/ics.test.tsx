@@ -7,15 +7,17 @@ import { course, World } from "../planner/replan.fixture";
 import { openDb, stores, type Availability, type PlanRun } from "../storage/db";
 import { App } from "../ui/App";
 import { loadCanvasToDb } from "../ui/open";
-import { silentToken } from "./freebusy";
+import { silentToken, studyWindow } from "./freebusy";
 import { eventsToIcs, fold, planRunToIcs } from "./ics";
 import type { CalendarEvent } from "./events";
-import { title } from "./events";
+import { InsufficientFreeTime, title } from "./events";
 
 /** Local noon on Thursday Dec 3 2026. Pinned in every test: the popup and the plan depend on the date. */
 const NOON = new Date(2026, 11, 3, 12);
 const TZ = Intl.DateTimeFormat().resolvedOptions().timeZone;
-const hour = (h: number) => new Date(2026, 11, 3, h);
+const hour = (h: number, day = 3) => new Date(2026, 11, day, h);
+/** Before the study window opens (08:00), so a plan for today starts at the window start. */
+const MORNING = hour(6);
 const utc = (d: Date) => d.toISOString().replace(/[-:]|\.\d{3}/g, "");
 
 beforeEach(() => {
@@ -70,7 +72,7 @@ const vevents = (text: string) =>
 
 describe("issue 196 criteria", () => {
   it("criterion 1: a VCALENDAR with one VEVENT per study block, each with UID, DTSTART, DTEND, SUMMARY and TRANSP, placed from the start of the study window", () => {
-    const text = planRunToIcs(runOf({ "MATH 100": 5, "STAT 230": 1 }), availability, TZ, NOON);
+    const text = planRunToIcs(runOf({ "MATH 100": 5, "STAT 230": 1 }), availability, TZ, MORNING);
     const lines = unfold(text);
     expect(lines.slice(0, 4)).toEqual(["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Bayesian Study Planner//v3//EN", "CALSCALE:GREGORIAN"]);
     expect(lines.at(-1)).toBe("END:VCALENDAR");
@@ -78,16 +80,16 @@ describe("issue 196 criteria", () => {
     expect(events).toHaveLength(2);
     // The window opens at 08:00 local: the 5 h block, then the 1 h review. TRANSP follows the Google path.
     expect(events[0]).toEqual({
-      UID: "2026-12-03-MATH-100-1@bayesian-study-planner",
-      DTSTAMP: utc(NOON),
+      UID: "2026-12-03-MATH%20100-1@bayesian-study-planner",
+      DTSTAMP: utc(MORNING),
       DTSTART: utc(hour(8)),
       DTEND: utc(hour(13)),
       SUMMARY: "MATH 100: 5 h study (mandatory)",
       TRANSP: "OPAQUE",
     });
     expect(events[1]).toEqual({
-      UID: "2026-12-03-STAT-230-1@bayesian-study-planner",
-      DTSTAMP: utc(NOON),
+      UID: "2026-12-03-STAT%20230-1@bayesian-study-planner",
+      DTSTAMP: utc(MORNING),
       DTSTART: utc(hour(13)),
       DTEND: utc(hour(14)),
       SUMMARY: "STAT 230: 1 h review",
@@ -97,7 +99,7 @@ describe("issue 196 criteria", () => {
     expect(events[0].SUMMARY).toBe(title("MATH 100", 5, 5));
     expect(events[1].SUMMARY).toBe(title("STAT 230", 1, 1));
     // 2, 3 and 4 h blocks are free (transparent), like the Google blocks.
-    const mid = vevents(planRunToIcs(runOf({ "MATH 100": 3 }), availability, TZ, NOON));
+    const mid = vevents(planRunToIcs(runOf({ "MATH 100": 3 }), availability, TZ, MORNING));
     expect(mid.map((e) => [e.SUMMARY, e.TRANSP])).toEqual([["MATH 100: 3 h study", "TRANSPARENT"]]);
   });
 
@@ -110,7 +112,7 @@ describe("issue 196 criteria", () => {
       end: { dateTime: "2026-12-03T09:00:00-08:00", timeZone: "America/Vancouver" },
       transparency: "transparent",
     };
-    const text = eventsToIcs([ev], "2026-12-03", NOON);
+    const text = eventsToIcs([ev], "2026-12-03", NOON, [long]);
     expect(text.endsWith("\r\n")).toBe(true);
     expect(text.replace(/\r\n/g, "")).not.toMatch(/[\r\n]/); // every line break is CRLF
     const physical = text.split("\r\n").slice(0, -1);
@@ -126,7 +128,7 @@ describe("issue 196 criteria", () => {
     const line = `SUMMARY:${"é".repeat(100)}`;
     expect(fold(line).replace(/\r\n /g, "")).toBe(line);
     // The same block keeps its UID when exported again, and the stamp does not change it.
-    const again = eventsToIcs([ev], "2026-12-03", new Date(NOON.getTime() + 86_400_000));
+    const again = eventsToIcs([ev], "2026-12-03", new Date(NOON.getTime() + 86_400_000), [long]);
     expect(vevents(again)[0].UID).toBe(vevents(text)[0].UID);
   });
 
@@ -140,23 +142,24 @@ describe("issue 196 criteria", () => {
       })),
       "2026-12-03",
       NOON,
+      ["MATH 100"],
     );
     const uids = vevents(text).map((e) => e.UID);
     expect(new Set(uids).size).toBe(2);
   });
 
   it("criterion 2: a rest day (0 h for every course) exports a valid VCALENDAR with no VEVENT", () => {
-    const text = planRunToIcs(runOf({ "MATH 100": 0, "STAT 230": 0 }), availability, TZ, NOON);
+    const text = planRunToIcs(runOf({ "MATH 100": 0, "STAT 230": 0 }), availability, TZ, MORNING);
     expect(unfold(text)).toEqual(["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Bayesian Study Planner//v3//EN", "CALSCALE:GREGORIAN", "END:VCALENDAR"]);
     expect(text).not.toContain("VEVENT");
     expect(text.endsWith("\r\n")).toBe(true);
     // A run with no course at all is the same.
-    expect(unfold(planRunToIcs(runOf({}), availability, TZ, NOON))).toHaveLength(5);
+    expect(unfold(planRunToIcs(runOf({}), availability, TZ, MORNING))).toHaveLength(5);
   });
 
   it("criterion 3: the file carries no grade, probability or stress anywhere, and has no DESCRIPTION", () => {
     const run = runOf({ "MATH 100": 4, "STAT 230": 2 }, { message: `Plan EU ${SECRETS.eu}, stress ${SECRETS.eStress}` });
-    const text = planRunToIcs(run, availability, TZ, NOON);
+    const text = planRunToIcs(run, availability, TZ, MORNING);
     expect(vevents(text)).toHaveLength(2);
     for (const secret of [...Object.values(SECRETS).map(String), "61735", "42424", "31415", "87", "stress", "grade", "probab", "EU", "Students like you"]) {
       expect(text.toLowerCase()).not.toContain(secret.toLowerCase());
@@ -230,10 +233,10 @@ describe("issue 196 popup", () => {
     const run = (await stores(db).plan_run.get("last"))!;
     const planned = run.courses.filter((c) => c.hours > 0);
     expect(planned.length).toBeGreaterThan(0);
-    // The same blocks the Google path would write with no free/busy: from 08:00, in plan order, nothing else.
+    // The same blocks the Google path would write with no free/busy, for today: from the export time (noon), in plan order.
     const events = vevents(text);
     expect(events.map((e) => e.SUMMARY.split(":")[0]).sort()).toEqual(planned.map((c) => c.code).sort());
-    expect(events[0].DTSTART).toBe(utc(hour(8)));
+    expect(events[0].DTSTART).toBe(utc(NOON));
     for (const e of events) expect(e.SUMMARY).toMatch(/^(MATH 100|STAT 230): \d h (study|review)( \(mandatory\))?$/);
     expect(world.calendarWrites()).toEqual([]);
   });
@@ -270,12 +273,63 @@ describe("issue 196 popup", () => {
     expect(identity.getAuthToken).not.toHaveBeenCalled();
     expect(dl.blobs[0].type).toBe("text/calendar");
     // Pure function too: with fetch stubbed, building the text makes no call.
-    planRunToIcs(runOf({ "MATH 100": 2 }), availability, TZ, NOON);
+    planRunToIcs(runOf({ "MATH 100": 2 }), availability, TZ, MORNING);
     expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("fix round 1: an export made in the afternoon for today places no block before the export time, like the Google path", () => {
+    const at3pm = hour(15);
+    const events = vevents(planRunToIcs(runOf({ "MATH 100": 3 }), availability, TZ, at3pm));
+    expect(events.map((e) => [e.DTSTART, e.DTEND])).toEqual([[utc(hour(15)), utc(hour(18))]]);
+    // Not on the hour: the first block starts at the export time, never before it.
+    const at320 = new Date(2026, 11, 3, 15, 20);
+    const later = vevents(planRunToIcs(runOf({ "MATH 100": 2, "STAT 230": 1 }), availability, TZ, at320));
+    expect(later[0].DTSTART).toBe(utc(at320));
+    for (const e of later) expect(e.DTSTART >= utc(at320)).toBe(true);
+    // The same rule as the free/busy query (dayBudget): today's window starts at max(window start, now).
+    expect(studyWindow(availability, hour(0), at3pm)[0]).toBe(at3pm.getTime());
+    expect(studyWindow(availability, hour(0), null)[0]).toBe(hour(8).getTime());
+    // A plan for tomorrow still starts at the study window start, whatever the time of export.
+    const tomorrow = vevents(planRunToIcs(runOf({ "MATH 100": 3 }, { day: "tomorrow", date: "2026-12-04" }), availability, TZ, at3pm));
+    expect(tomorrow[0].DTSTART).toBe(utc(hour(8, 4)));
+  });
+
+  it("fix round 1: a late export with fewer hours left in today's window than the plan holds raises InsufficientFreeTime, and the popup shows the message and no file", () => {
+    const at9pm = new Date(2026, 11, 3, 21, 30); // 30 minutes left in the 08:00 to 22:00 window: 0 whole hours
+    expect(() => planRunToIcs(runOf({ "MATH 100": 3 }), availability, TZ, at9pm)).toThrow(InsufficientFreeTime);
+    vi.setSystemTime(at9pm);
+    render(<App save={async () => {}} availability={availability} lastRun={runOf({ "MATH 100": 3 })} />);
+    const dl = stubDownload();
+    fireEvent.click(screen.getByRole("button", { name: "Download .ics" }));
+    expect(screen.getByRole("alert").textContent).toMatch(/^Could not make the \.ics file: plan needs 3 h but free time holds only 0 whole hours/);
+    expect(dl.blobs).toEqual([]);
+    expect(dl.clicked).toEqual([]);
+  });
+
+  it("fix round 1: two course keys that differ only in punctuation, or one that contains ': ', get different UIDs, stable across exports", () => {
+    const keys = ["MATH 100", "MATH-100", "CPSC 110: Intro"];
+    const run = runOf({ "MATH 100": 1, "MATH-100": 1, "CPSC 110: Intro": 1 });
+    const events = vevents(planRunToIcs(run, availability, TZ, MORNING));
+    expect(events).toHaveLength(3);
+    expect(new Set(events.map((e) => e.UID)).size).toBe(3);
+    expect(events.map((e) => e.UID).sort()).toEqual(keys.map((k) => `2026-12-03-${encodeURIComponent(k)}-1@bayesian-study-planner`).sort());
+    // The course is the whole key, not the part before the first ": ".
+    expect(events.find((e) => e.SUMMARY.startsWith("CPSC 110: Intro"))!.SUMMARY).toBe("CPSC 110: Intro: 1 h review");
+    // Exported again later the same morning: same UIDs.
+    expect(vevents(planRunToIcs(run, availability, TZ, hour(7))).map((e) => e.UID)).toEqual(events.map((e) => e.UID));
+  });
+
+  it("fix round 1: a run whose day has already passed offers no download and says the plan is out of date", () => {
+    vi.setSystemTime(hour(9, 5)); // Dec 5; the run is for Dec 3
+    expect(() => planRunToIcs(runOf({ "MATH 100": 3 }), availability, TZ, new Date())).toThrow(/out of date/);
+    render(<App save={async () => {}} availability={availability} lastRun={runOf({ "MATH 100": 3 })} />);
+    const region = screen.getByRole("region", { name: "Calendar file" });
+    expect(within(region).queryByRole("button", { name: "Download .ics" })).toBeNull();
+    expect(within(region).getByText(/This plan is for 2026-12-03, which has passed/)).toBeTruthy();
   });
 
   it("a plan that needs more hours than the study window holds says so instead of writing a file", () => {
     const tight: Availability = { ...availability, window_start: 480, window_end: 540 };
-    expect(() => planRunToIcs(runOf({ "MATH 100": 3 }), tight, TZ, NOON)).toThrow(/free time holds only 1 whole hours/);
+    expect(() => planRunToIcs(runOf({ "MATH 100": 3 }), tight, TZ, MORNING)).toThrow(/free time holds only 1 whole hours/);
   });
 });

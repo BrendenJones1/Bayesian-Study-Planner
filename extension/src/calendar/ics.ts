@@ -1,5 +1,6 @@
+import { localDay } from "../model/shared";
 import type { Availability, PlanRun } from "../storage/db";
-import { DEFAULTS } from "../planner/availability";
+import { studyWindow } from "./freebusy";
 import { planToEvents, type CalendarEvent, type Plan } from "./events";
 
 /**
@@ -44,21 +45,23 @@ export function fold(line: string): string {
 }
 
 /**
- * One VEVENT per event, in the order given; no VEVENT on a rest day. `date` is the planned local day. A block's UID is
- * date + course + the block's order within that course that day, so the same block keeps its UID when the plan is
- * exported again, and calendars that match on UID can update it instead of adding a second copy. The course is the
- * title's code (the part of the summary before ": "), which `title` in events.ts always writes.
+ * One VEVENT per event, in the order given; no VEVENT on a rest day. `date` is the planned local day and `courses` the
+ * plan's course keys. A block's UID is date + percent-encoded course key + the block's order within that course that
+ * day, so the same block keeps its UID when the plan is exported again, and calendars that match on UID can update it
+ * instead of adding a second copy. Different keys always give different UIDs (the encoding is injective and the order
+ * is the final number). The block's course is the longest key that its summary starts with, followed by ": ".
  */
-export function eventsToIcs(events: readonly CalendarEvent[], date: string, stamp: Date): string {
+export function eventsToIcs(events: readonly CalendarEvent[], date: string, stamp: Date, courses: readonly string[]): string {
   const seen = new Map<string, number>();
   const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", `PRODID:${PRODID}`, "CALSCALE:GREGORIAN"];
   for (const e of events) {
-    const course = e.summary.split(": ")[0];
+    const course = [...courses].sort((x, y) => y.length - x.length).find((c) => e.summary.startsWith(`${c}: `));
+    if (course === undefined) throw new Error(`No course of the plan matches the block "${e.summary}"`);
     const i = (seen.get(course) ?? 0) + 1;
     seen.set(course, i);
     lines.push(
       "BEGIN:VEVENT",
-      `UID:${date}-${course.replace(/[^A-Za-z0-9]+/g, "-")}-${i}@${UID_DOMAIN}`,
+      `UID:${date}-${encodeURIComponent(course)}-${i}@${UID_DOMAIN}`,
       `DTSTAMP:${utc(stamp.toISOString())}`,
       `DTSTART:${utc(e.start.dateTime)}`,
       `DTEND:${utc(e.end.dateTime)}`,
@@ -71,17 +74,22 @@ export function eventsToIcs(events: readonly CalendarEvent[], date: string, stam
   return lines.map((l) => `${fold(l)}\r\n`).join("");
 }
 
+/** True when the run's planned day has already passed on `now`'s local calendar: its blocks would all be in the past. */
+export const isPastRun = (run: PlanRun, now: Date, tz: string): boolean => run.date < localDay(now.toISOString(), tz);
+
 /**
- * The .ics text for a stored plan run (the same plan, course keys and hours the Google path writes). There is no
- * free/busy data, so `planToEvents` is given the whole study window of the run's day as one free block and places
- * the blocks from the start of the window. Throws InsufficientFreeTime when the plan needs more hours than the window holds.
+ * The .ics text for a stored plan run (the same plan, course keys and hours the Google path writes), exported at `now`.
+ * There is no free/busy data, so `planToEvents` is given the study window of the run's day as one free block, from
+ * `studyWindow` as the free/busy query uses it: for today it starts no earlier than `now`, for a later day at the
+ * window start. Throws InsufficientFreeTime when the plan needs more whole hours than that window holds, and an Error
+ * for a run whose day has passed.
  */
-export function planRunToIcs(run: PlanRun, availability: Availability, tz: string, stamp: Date): string {
+export function planRunToIcs(run: PlanRun, availability: Availability, tz: string, now: Date): string {
+  if (isPastRun(run, now, tz)) throw new Error(`the plan for ${run.date} is out of date`);
   const [y, m, d] = run.date.split("-").map(Number);
-  const at = (min: number) => new Date(y, m - 1, d, 0, min).getTime();
-  const window = [at(availability.window_start ?? DEFAULTS.window_start), at(availability.window_end ?? DEFAULTS.window_end)] as const;
+  const window = studyWindow(availability, new Date(y, m - 1, d), run.date === localDay(now.toISOString(), tz) ? now : null);
   const plan: Plan = Object.fromEntries(run.courses.flatMap((c) => (c.rows ? [[c.code, c.hours]] : [])));
-  return eventsToIcs(planToEvents(plan, [window], run.date, tz), run.date, stamp);
+  return eventsToIcs(planToEvents(plan, [window], run.date, tz), run.date, now, Object.keys(plan));
 }
 
 /** Saves the text as an .ics file through the browser's download (a Blob and an object URL: no permission, no request). */
