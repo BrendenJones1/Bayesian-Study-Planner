@@ -1,9 +1,9 @@
 # Sensitivity sweeps of the assumed numbers (v3): findings first, then the tables
 
 - Of the 14 assumed numbers swept here over the design's stated ranges, 11 change at least one student's plan. Ordered by how many (student, value) cells differ from the committed plan: STUDY_SPACING_CUTS 7 (typical, advanced, mixed, struggling, far-below) [a whole level for every observed course at once, an upper bound for a +/- 1 shift of a cut]; PREP_BASE 6 (typical, advanced, mixed, struggling); PREP_DIMINISH 5 (struggling, mixed, typical, advanced); PREP_GAIN 4 (advanced, mixed, struggling); DAILY_CAP_HOURS 3 (struggling, typical, mixed); MASTERY_RANK_SCOPE 3 (struggling, far-below, mixed); THETA 2 (far-below); LAMBDA_PRESETS 2 (far-below); LOAD_WINDOW_DAYS 2 (far-below); STRESS_WEIGHTS 2 (advanced, far-below); CRAM 1 (far-below). No plan changes for any of the five students under: PREP_SPACING, LOAD_CUTS, LINKING_MIN_STUDENTS. PREP_WINDOW_DAYS and MODULE_DIFFICULTY_POINTS are not swept here: they need the raw OULAD rebuild.
-- The three lambda presets (0.1, 0.4, 1.0) give the same plan for 3 of the 3 main personas. Smallest lambda in the wider sweep at which the plan differs from the plan at 0.1 / at which every course gets 0 h: struggling 5 / 10; typical never in 0.1 to 50 / never in 0.1 to 50; advanced 10 / 20. Behind it: from 0 h to 5 h E[stress next] rises by 0.0000 to 0.0134 across the five students (about 0.0027 per hour at most; flat when tomorrow's load is already high), while P(final >= t) changes by +0.0046 to +0.0445 for the courses the bounds do not settle, and is lower at some hour than at the hour before for 0 of the 12 planned courses of these five students. At lambda 0.4 the stress cost of 5 h is at most 0.0054.
+- The three lambda presets (0.1, 0.4, 1.0) give the same plan for 3 of the 3 main personas. Smallest lambda in the wider sweep at which the plan differs from the plan at 0.1 / at which every course gets 0 h: struggling 5 / 10; typical never in 0.1 to 50 / never in 0.1 to 50; advanced 10 / 20. Lambda 2, 5, 10, 20, 50 are outside the design's range (the design's range is the three presets 0.1, 0.4, 1.0), so every threshold above 1.0 is outside it too. Behind it: from 0 h to 5 h E[stress next] rises by 0.0000 to 0.0134 across the five students (about 0.0027 per hour at most; flat when tomorrow's load is already high), while P(final >= t) changes by +0.0046 to +0.0445 for the courses the bounds do not settle, and is lower at some hour than at the hour before for 0 of the 12 planned courses of these five students. At lambda 0.4 the stress cost of 5 h is at most 0.0054.
 - Stress-side assumptions, each over its own range, change the plan of: THETA (far-below); CRAM (far-below); STRESS_WEIGHTS (advanced, far-below); LOAD_WINDOW_DAYS (far-below); LOAD_CUTS (no student). Main personas whose plan any of them changes: advanced.
-- Joint lambda x theta (three personas, lambda 0.4, 1, 5, 20 by theta 0.2, 0.3, 0.5, 1.0): theta 0.2 vs 0.3 changes the plan in 2 of 12 (persona, lambda) rows (struggling at 5; advanced at 5); adding the two thetas outside the design's range, shown for the lambda decision, in 2 of 12 (struggling at 5; advanced at 5). Lambda changes the plan in 8 of 12 (persona, theta) columns.
+- Joint lambda x theta (three personas; lambda 0.4, 1, 5, 20 by theta 0.2, 0.3, 0.5, 1.0). Lambda within the presets (0.4 and 1.0) changes the plan in 0 of 12 (persona, theta) cells (none); including lambda 5 and 20, outside the design's range, in 8 of 12. Theta within 0.2 to 0.3 changes the plan in 2 of 12 (persona, lambda) rows (struggling at 5; advanced at 5); including theta 0.5 and 1.0, outside the design's range, in 2 of 12 (struggling at 5; advanced at 5). Within both ranges (lambda 0.4 and 1.0, theta 0.2 and 0.3) 0 of 12 cells differ from the persona's committed plan.
 - These are reports for the project owner's decisions on the lambda presets and the stress model's assumed strength. Nothing in this file was tuned: no constant, table, persona or scenario was changed, and no range was widened to make a sweep show a change. A sweep that shows none is the result.
 
 Simulated students only (`eval/bsp_eval/personas.py`, `eval/bsp_eval/scenarios.py`). Regenerate with `python -m bsp_eval.sensitivity_v3 --out eval/results/sensitivity_v3.md`; `eval/tests/test_sensitivity_v3.py` regenerates it and compares. Planned day 2026-12-07, tables `priors/tables/cpts-v3.json`. One assumed number is varied at a time (ranges: docs/design-v3.md, Decision layer, Assumed numbers) and everything else stays at its committed value; each student keeps the lambda preset it is written with. A cell is the hours per course, in the order of the header, then the total hours; **[differs]** marks a plan that differs from the same student's plan at the committed value. The students are the three personas, the far-below-target student and the mixed three-course day.
@@ -20,7 +20,7 @@ Simulated students only (`eval/bsp_eval/personas.py`, `eval/bsp_eval/scenarios.p
 | PREP_SPACING | all 1.0 (no spacing effect) | no |
 | PREP_WINDOW_DAYS | 7 and 28 days | not swept here: needs the raw OULAD rebuild |
 | LAMBDA_PRESETS | Grades first 0.1, Balanced 0.4, Well-being first 1.0 | yes: far-below at Grades first (0.1), Balanced (0.4) |
-| LAMBDA_PRESETS, wider sweep | lambda in 0.1, 0.4, 1, 2, 5, 10, 20, 50 | yes: far-below at 0.1, 0.4; struggling at 5, 10, 20, 50; advanced at 10, 20, 50 |
+| LAMBDA_PRESETS, wider sweep | lambda 0.1, 0.4, 1 (the three presets) and 2, 5, 10, 20, 50 (outside the design's range) | yes: far-below at 0.1, 0.4; struggling at 5 (outside the design's range), 10 (outside the design's range), 20 (outside the design's range), 50 (outside the design's range); advanced at 10 (outside the design's range), 20 (outside the design's range), 50 (outside the design's range) |
 | DAILY_CAP_HOURS | 4, 6, 8 hours | yes: struggling at 4; typical at 4; mixed at 4 |
 | LOAD_WINDOW_DAYS (W) | W in 1, 2, 3, 5, 7 | yes: far-below at 5, 7 |
 | LOAD_CUTS (how deadlines are counted) | exams counted as 2 deadlines; deadlines counted by grade weight | no |
@@ -29,7 +29,7 @@ Simulated students only (`eval/bsp_eval/personas.py`, `eval/bsp_eval/scenarios.p
 | STUDY_SPACING_CUTS | each cut +/- 1 | yes: typical at one level lower, one level higher; advanced at one level lower; mixed at one level lower, one level higher; struggling at one level higher; far-below at one level higher (a whole level for every observed course at once, an upper bound for a +/- 1 shift of a cut) |
 | LINKING_MIN_STUDENTS | 100 and 1,000 students | no |
 | MASTERY_RANK_SCOPE | "assessment" and "course_relative" | yes: struggling at "course_relative"; far-below at "course_relative"; mixed at "course_relative" |
-| joint lambda x theta | lambda 0.4, 1, 5, 20 by theta 0.2, 0.3, 0.5, 1.0 (outside the design's range, shown for the lambda decision for theta > 0.3) | yes: theta changes 2 of 12 rows (2 within the design's range); lambda changes 8 of 12 columns |
+| joint lambda x theta | lambda 0.4, 1 (presets) and 5, 20 (outside the design's range) by theta 0.2, 0.3 and 0.5, 1.0 (outside the design's range) | lambda: 0 of 12 cells within the presets, 8 of 12 including 5 and 20; theta: 2 of 12 rows within 0.2 to 0.3, 2 of 12 including 0.5 and 1.0 |
 
 Constants covered: 16 of 16 in `ASSUMED_CONSTANTS` (CRAM, DAILY_CAP_HOURS, LAMBDA_PRESETS, LINKING_MIN_STUDENTS, LOAD_CUTS, LOAD_WINDOW_DAYS, MASTERY_RANK_SCOPE, MODULE_DIFFICULTY_POINTS, PREP_BASE, PREP_DIMINISH, PREP_GAIN, PREP_SPACING, PREP_WINDOW_DAYS, STRESS_WEIGHTS, STUDY_SPACING_CUTS, THETA).
 
@@ -151,24 +151,24 @@ Result: the plan differs from the committed one for far-below at Grades first (0
 
 ### LAMBDA_PRESETS, wider sweep
 
-What was varied: lambda as a number, the day's own P and S queries reused and the DP run again (the sweep of `bsp_eval.scenarios.lambda_sweep`, which `eval/results/personas_v3.md` also reports, on the five students). Values beyond the three presets are outside the design's range.
+What was varied: lambda as a number, the day's own P and S queries reused and the DP run again (the sweep of `bsp_eval.scenarios.lambda_sweep`, which `eval/results/personas_v3.md` also reports, on the five students). Lambda 2, 5, 10, 20, 50 are outside the design's range (the design's range is the three presets).
 
 | Value tried | struggling (MATH 100 / CHEM 121 / ECON 101) | typical (MATH 200 / COSC 111 / MATH 221) | advanced (MATH 101 / ECON 101) | far-below (MATH 100) | mixed (MATH 101 / MATH 200 / CHEM 121) |
 | --- | --- | --- | --- | --- | --- |
 | 0.1 | 0/3/3 = 6 h | 2/2/1 = 5 h | 1/1 = 2 h | 5 = 5 h **[differs]** | 1/3/2 = 6 h |
 | 0.4 | 0/3/3 = 6 h | 2/2/1 = 5 h | 1/1 = 2 h | 2 = 2 h **[differs]** | 1/3/2 = 6 h |
 | 1 | 0/3/3 = 6 h | 2/2/1 = 5 h | 1/1 = 2 h | 0 = 0 h | 1/3/2 = 6 h |
-| 2 | 0/3/3 = 6 h | 2/2/1 = 5 h | 1/1 = 2 h | 0 = 0 h | 1/3/2 = 6 h |
-| 5 | 0/0/1 = 1 h **[differs]** | 2/2/1 = 5 h | 1/1 = 2 h | 0 = 0 h | 1/3/2 = 6 h |
-| 10 | 0/0/0 = 0 h **[differs]** | 2/2/1 = 5 h | 1/0 = 1 h **[differs]** | 0 = 0 h | 1/3/2 = 6 h |
-| 20 | 0/0/0 = 0 h **[differs]** | 2/2/1 = 5 h | 0/0 = 0 h **[differs]** | 0 = 0 h | 1/3/2 = 6 h |
-| 50 | 0/0/0 = 0 h **[differs]** | 2/2/1 = 5 h | 0/0 = 0 h **[differs]** | 0 = 0 h | 1/3/2 = 6 h |
+| 2 (outside the design's range) | 0/3/3 = 6 h | 2/2/1 = 5 h | 1/1 = 2 h | 0 = 0 h | 1/3/2 = 6 h |
+| 5 (outside the design's range) | 0/0/1 = 1 h **[differs]** | 2/2/1 = 5 h | 1/1 = 2 h | 0 = 0 h | 1/3/2 = 6 h |
+| 10 (outside the design's range) | 0/0/0 = 0 h **[differs]** | 2/2/1 = 5 h | 1/0 = 1 h **[differs]** | 0 = 0 h | 1/3/2 = 6 h |
+| 20 (outside the design's range) | 0/0/0 = 0 h **[differs]** | 2/2/1 = 5 h | 0/0 = 0 h **[differs]** | 0 = 0 h | 1/3/2 = 6 h |
+| 50 (outside the design's range) | 0/0/0 = 0 h **[differs]** | 2/2/1 = 5 h | 0/0 = 0 h **[differs]** | 0 = 0 h | 1/3/2 = 6 h |
 
-Result: the plan differs from the committed one for far-below at 0.1, 0.4; struggling at 5, 10, 20, 50; advanced at 10, 20, 50. (A table beyond the three presets: outside the design's range.)
+Result: the plan differs from the committed one for far-below at 0.1, 0.4; struggling at 5 (outside the design's range), 10 (outside the design's range), 20 (outside the design's range), 50 (outside the design's range); advanced at 10 (outside the design's range), 20 (outside the design's range), 50 (outside the design's range). (A table beyond the three presets: outside the design's range.)
 
-- struggling: plan first differs from the plan at lambda 0.1 at lambda 5; every course at 0 h from lambda 10.
+- struggling: plan first differs from the plan at lambda 0.1 at lambda 5 (outside the design's range); every course at 0 h from lambda 10 (outside the design's range).
 - typical: plan first differs from the plan at lambda 0.1 at never in this range; every course at 0 h from never in this range.
-- advanced: plan first differs from the plan at lambda 0.1 at lambda 10; every course at 0 h from lambda 20.
+- advanced: plan first differs from the plan at lambda 0.1 at lambda 10 (outside the design's range); every course at 0 h from lambda 20 (outside the design's range).
 - far-below: plan first differs from the plan at lambda 0.1 at lambda 0.4; every course at 0 h from lambda 1.
 - mixed: plan first differs from the plan at lambda 0.1 at never in this range; every course at 0 h from never in this range.
 
@@ -266,7 +266,7 @@ Result: the plan differs from the committed one for struggling at "course_relati
 
 ## Joint table: lambda x theta (for the lambda decision)
 
-The single-constant sweeps cannot show how the two interact, so this varies both at once for the three personas: the plan (hours per course, in exam order) and total hours, with every other number committed. theta 0.2 is committed and 0.3 is the top of the design's range; theta 0.5 and 1.0 are outside the design's range, shown for the lambda decision. A plan that differs from the persona's committed plan (lambda 0.4, theta 0.2) is marked. This reports; it does not recommend a setting.
+The single-constant sweeps cannot show how the two interact, so this varies both at once for the three personas: the plan (hours per course, in exam order) and total hours, with every other number committed. theta 0.2 is committed and 0.3 is the top of the design's range; theta 0.5 and 1.0 are outside the design's range, shown for the lambda decision. Lambda 0.4 and 1 are presets; lambda 5 and 20 are outside the design's range (the design's range is the three presets). A plan that differs from the persona's committed plan (lambda 0.4, theta 0.2) is marked. This reports; it does not recommend a setting.
 
 ### struggling (MATH 100 / CHEM 121 / ECON 101)
 
@@ -274,8 +274,8 @@ The single-constant sweeps cannot show how the two interact, so this varies both
 | --- | --- | --- | --- | --- |
 | 0.4 (committed Balanced) | 0/3/3 = 6 h | 0/3/3 = 6 h | 0/3/3 = 6 h | 0/3/3 = 6 h |
 | 1 | 0/3/3 = 6 h | 0/3/3 = 6 h | 0/3/3 = 6 h | 0/3/3 = 6 h |
-| 5 | 0/0/1 = 1 h **[differs]** | 0/0/0 = 0 h **[differs]** | 0/0/0 = 0 h **[differs]** | 0/0/0 = 0 h **[differs]** |
-| 20 | 0/0/0 = 0 h **[differs]** | 0/0/0 = 0 h **[differs]** | 0/0/0 = 0 h **[differs]** | 0/0/0 = 0 h **[differs]** |
+| 5 (outside the design's range) | 0/0/1 = 1 h **[differs]** | 0/0/0 = 0 h **[differs]** | 0/0/0 = 0 h **[differs]** | 0/0/0 = 0 h **[differs]** |
+| 20 (outside the design's range) | 0/0/0 = 0 h **[differs]** | 0/0/0 = 0 h **[differs]** | 0/0/0 = 0 h **[differs]** | 0/0/0 = 0 h **[differs]** |
 
 ### typical (MATH 200 / COSC 111 / MATH 221)
 
@@ -283,8 +283,8 @@ The single-constant sweeps cannot show how the two interact, so this varies both
 | --- | --- | --- | --- | --- |
 | 0.4 (committed Balanced) | 2/2/1 = 5 h | 2/2/1 = 5 h | 2/2/1 = 5 h | 2/2/1 = 5 h |
 | 1 | 2/2/1 = 5 h | 2/2/1 = 5 h | 2/2/1 = 5 h | 2/2/1 = 5 h |
-| 5 | 2/2/1 = 5 h | 2/2/1 = 5 h | 2/2/1 = 5 h | 2/2/1 = 5 h |
-| 20 | 2/2/1 = 5 h | 2/2/1 = 5 h | 2/2/1 = 5 h | 2/2/1 = 5 h |
+| 5 (outside the design's range) | 2/2/1 = 5 h | 2/2/1 = 5 h | 2/2/1 = 5 h | 2/2/1 = 5 h |
+| 20 (outside the design's range) | 2/2/1 = 5 h | 2/2/1 = 5 h | 2/2/1 = 5 h | 2/2/1 = 5 h |
 
 ### advanced (MATH 101 / ECON 101)
 
@@ -292,5 +292,5 @@ The single-constant sweeps cannot show how the two interact, so this varies both
 | --- | --- | --- | --- | --- |
 | 0.4 (committed Balanced) | 1/1 = 2 h | 1/1 = 2 h | 1/1 = 2 h | 1/1 = 2 h |
 | 1 | 1/1 = 2 h | 1/1 = 2 h | 1/1 = 2 h | 1/1 = 2 h |
-| 5 | 1/1 = 2 h | 1/0 = 1 h **[differs]** | 1/0 = 1 h **[differs]** | 0/0 = 0 h **[differs]** |
-| 20 | 0/0 = 0 h **[differs]** | 0/0 = 0 h **[differs]** | 0/0 = 0 h **[differs]** | 0/0 = 0 h **[differs]** |
+| 5 (outside the design's range) | 1/1 = 2 h | 1/0 = 1 h **[differs]** | 1/0 = 1 h **[differs]** | 0/0 = 0 h **[differs]** |
+| 20 (outside the design's range) | 0/0 = 0 h **[differs]** | 0/0 = 0 h **[differs]** | 0/0 = 0 h **[differs]** | 0/0 = 0 h **[differs]** |

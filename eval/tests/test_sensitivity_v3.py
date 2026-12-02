@@ -89,7 +89,9 @@ def test_the_three_lambda_presets_give_the_chosen_hours_per_persona(report, base
             assert cells[name].plan == sc.plan_day(replace(persona, lam=preset), base).plan
     # The wider sweep is the sweep of scenarios.lambda_sweep, on the same numbers.
     wide = sweep(report, "LAMBDA_PRESETS, wider sweep")
-    assert not wide.design_range and labels(wide) == [f"{x:g}" for x in sc.SWEEP_LAMBDAS]
+    assert not wide.design_range and labels(wide) == [sv.lambda_label(x) for x in sc.SWEEP_LAMBDAS]
+    assert [lab for lab in labels(wide) if sv.OUT_OF_RANGE in lab] == [
+        f"{x:g} ({sv.OUT_OF_RANGE})" for x in (2, 5, 10, 20, 50)]  # the three presets carry no label
     existing = sc.lambda_sweep(base)
     for name, series in existing.items():
         for (lam, plan), (_, cells) in zip(series, wide.rows, strict=True):
@@ -98,8 +100,8 @@ def test_the_three_lambda_presets_give_the_chosen_hours_per_persona(report, base
     notes = " ".join(wide.notes)
     for name, series in existing.items():
         changes, rests = sc.sweep_thresholds(series)
-        want_changes = "never in this range" if changes is None else f"lambda {changes:g}"
-        want_rests = "never in this range" if rests is None else f"lambda {rests:g}"
+        want_changes = "never in this range" if changes is None else f"lambda {sv.lambda_label(changes)}"
+        want_rests = "never in this range" if rests is None else f"lambda {sv.lambda_label(rests)}"
         assert (f"{name}: plan first differs from the plan at lambda 0.1 at {want_changes}; every course at 0 h from "
                 f"{want_rests}") in notes
 
@@ -245,6 +247,47 @@ def test_the_joint_lambda_by_theta_table_covers_the_three_personas_and_labels_th
     head = next(line for line in text.split("## Joint table")[1].splitlines() if line.startswith("| lambda |"))
     assert head.count(sv.OUTSIDE) == 2 and "theta 0.5 (" in head and "theta 1 (" in head
     assert "theta 0.3 |" in head  # 0.3 is the top of the design's range: no label
+    rows = [line for line in text.split("## Joint table")[1].splitlines() if line.startswith("| ")]
+    for lam in ("5", "20"):  # lambda 5 and 20 are outside the three presets, and say so in every persona's table
+        assert sum(r.startswith(f"| {lam} ({sv.OUT_OF_RANGE}) |") for r in rows) == len(sv.MAIN)
+    assert sum(r.startswith(("| 0.4 (committed Balanced) |", "| 1 |")) for r in rows) == 2 * len(sv.MAIN)
+
+
+def test_the_joint_headline_counts_are_split_by_the_design_ranges(report, text):
+    """Recount the four splits straight from the plans in the table, not from `joint_stats`."""
+    def plan(n, lam, theta):
+        return tuple(dict(report.joint[n])[lam][sv.JOINT_THETAS.index(theta)].plan.values())
+
+    thetas, lambdas = sv.JOINT_THETAS, sv.JOINT_LAMBDAS
+    lam_presets = sum(len({plan(n, lam, t) for lam in (0.4, 1.0)}) > 1 for n in sv.MAIN for t in thetas)
+    lam_all = sum(len({plan(n, lam, t) for lam in lambdas}) > 1 for n in sv.MAIN for t in thetas)
+    th_range = sum(len({plan(n, lam, t) for t in (0.2, 0.3)}) > 1 for n in sv.MAIN for lam in lambdas)
+    th_all = sum(len({plan(n, lam, t) for t in thetas}) > 1 for n in sv.MAIN for lam in lambdas)
+    corner = sum(plan(n, lam, t) != tuple(report.joint_baseline[n].plan.values())
+                 for n in sv.MAIN for lam in (0.4, 1.0) for t in (0.2, 0.3))
+    j = sv.joint_stats(report)
+    assert (len(j.lambda_presets), len(j.lambda_all), len(j.theta_in_range), len(j.theta_all), len(j.corner)) == (
+        lam_presets, lam_all, th_range, th_all, corner)
+    assert (j.rows, j.cols, j.corner_total) == (12, 12, 12)
+    assert lam_presets <= lam_all and th_range <= th_all  # widening a range can only add changes
+    # The first lines state them, with the out-of-range values named as such.
+    joint_line = next(f for f in sv.findings(report) if f.startswith("Joint lambda x theta"))
+    assert (f"Lambda within the presets (0.4 and 1.0) changes the plan in {lam_presets} of 12 (persona, theta) cells"
+            in joint_line)
+    assert f"including lambda 5 and 20, {sv.OUT_OF_RANGE}, in {lam_all} of 12" in joint_line
+    assert f"Theta within 0.2 to 0.3 changes the plan in {th_range} of 12 (persona, lambda) rows" in joint_line
+    assert f"including theta 0.5 and 1.0, {sv.OUT_OF_RANGE}, in {th_all} of 12" in joint_line
+    assert f"{corner} of 12 cells differ from the persona's committed plan" in joint_line
+    summary = next(line for line in text.splitlines() if line.startswith("| joint lambda x theta |"))
+    assert f"{lam_presets} of 12 cells within the presets, {lam_all} of 12 including 5 and 20" in summary
+    assert sv.OUT_OF_RANGE in summary
+
+
+def test_lambda_values_above_the_presets_are_labelled_outside_the_design_range_in_the_summary_and_findings(report, text):
+    wide_row = next(line for line in text.splitlines() if line.startswith("| LAMBDA_PRESETS, wider sweep |"))
+    assert f"2, 5, 10, 20, 50 ({sv.OUT_OF_RANGE})" in wide_row
+    lam = next(f for f in sv.findings(report) if f.startswith("The three lambda presets"))
+    assert f"Lambda 2, 5, 10, 20, 50 are {sv.OUT_OF_RANGE}" in lam and "every threshold above 1.0 is outside it too" in lam
 
 
 # ---- The command writes all the tables; the committed file is its regeneration; the findings come first
@@ -264,6 +307,7 @@ def test_the_command_writes_all_tables_and_the_committed_file_is_its_regeneratio
 def test_the_first_lines_state_the_findings_computed_from_the_tables(report, text):
     lines = text.splitlines()
     assert lines[0].startswith("# Sensitivity sweeps") and lines[1] == ""
+    assert "{" not in text and "}" not in text  # no unformatted placeholder in any sentence
     bullets = [line for line in lines[2:7]]
     assert [b.startswith("- ") for b in bullets] == [True] * 5  # four findings, then the statement that nothing was tuned
     assert bullets[:4] == [f"- {f}" for f in sv.findings(report)]

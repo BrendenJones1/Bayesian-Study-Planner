@@ -89,8 +89,16 @@ LINKING_MINS = (100, 1000)
 # deadlines carry no weight. An exam worth w of the final grade counts as round(w / reference)
 # deadlines (at least 1); every other deadline counts 1. Two references are shown.
 WEIGHT_REFERENCES = (0.10, 0.25)
-JOINT_LAMBDAS = (0.4, 1.0, 5.0, 20.0)
+JOINT_LAMBDAS = (0.4, 1.0, 5.0, 20.0)  # 0.4 and 1.0 are presets; 5 and 20 are beyond the design's three presets
 JOINT_THETAS = (0.2, 0.3, 0.5, 1.0)  # 0.5 and 1.0 are beyond the design's 0.3
+OUT_OF_RANGE = "outside the design's range"
+LAMBDAS_IN = tuple(x for x in JOINT_LAMBDAS if x in LAMBDA_PRESETS.values())  # (0.4, 1.0)
+THETAS_IN = tuple(x for x in JOINT_THETAS if x <= max(THETAS))  # (0.2, 0.3)
+
+
+def lambda_label(x: float) -> str:
+    """A lambda as a table label: a number outside the three presets says so."""
+    return f"{x:g}" if x in LAMBDA_PRESETS.values() else f"{x:g} ({OUT_OF_RANGE})"
 
 
 class Cell(NamedTuple):
@@ -355,19 +363,21 @@ def _lambda_presets(base: dict) -> Sweep:
 
 
 def _lambda_wide(base: dict) -> Sweep:
+    inside = ", ".join(f"{x:g}" for x in SWEEP_LAMBDAS if x in LAMBDA_PRESETS.values())
+    beyond = ", ".join(f"{x:g}" for x in SWEEP_LAMBDAS if x not in LAMBDA_PRESETS.values())
     sw = _sweep("LAMBDA_PRESETS", "LAMBDA_PRESETS, wider sweep",
-                "lambda in " + ", ".join(f"{x:g}" for x in SWEEP_LAMBDAS),
+                f"lambda {inside} (the three presets) and {beyond} ({OUT_OF_RANGE})",
                 "lambda as a number, the day's own P and S queries reused and the DP run again (the sweep of "
                 "`bsp_eval.scenarios.lambda_sweep`, which `eval/results/personas_v3.md` also reports, on the five "
-                "students). Values beyond the three presets are outside the design's range.",
-                [(f"{x:g}", _run(base, lam=float(x))) for x in SWEEP_LAMBDAS], _run(base), design_range=False)
+                f"students). Lambda {beyond} are {OUT_OF_RANGE} (the design's range is the three presets).",
+                [(lambda_label(x), _run(base, lam=float(x))) for x in SWEEP_LAMBDAS], _run(base), design_range=False)
     for name in STUDENTS:
         series = [(float(x), {c: h for c, h in cell[name].plan.items()}) for x, (_, cell) in zip(SWEEP_LAMBDAS, sw.rows,
                                                                                                strict=True)]
         changes, rests = sweep_thresholds(series)
         sw.notes.append(f"{name}: plan first differs from the plan at lambda 0.1 at "
-                        f"{'never in this range' if changes is None else f'lambda {changes:g}'}; every course at 0 h from "
-                        f"{'never in this range' if rests is None else f'lambda {rests:g}'}.")
+                        f"{'never in this range' if changes is None else f'lambda {lambda_label(changes)}'}; every course "
+                        f"at 0 h from {'never in this range' if rests is None else f'lambda {lambda_label(rests)}'}.")
     return sw
 
 
@@ -510,6 +520,7 @@ def _joint_text(report: Report) -> list[str]:
         "The single-constant sweeps cannot show how the two interact, so this varies both at once for the three "
         "personas: the plan (hours per course, in exam order) and total hours, with every other number committed. "
         f"theta 0.2 is committed and 0.3 is the top of the design's range; theta 0.5 and 1.0 are {OUTSIDE}. "
+        f"Lambda 0.4 and 1 are presets; lambda 5 and 20 are {OUT_OF_RANGE} (the design's range is the three presets). "
         "A plan that differs from the persona's committed plan (lambda 0.4, theta 0.2) is marked. "
         "This reports; it does not recommend a setting."
     )
@@ -522,34 +533,49 @@ def _joint_text(report: Report) -> list[str]:
         for lam, cells in report.joint[n]:
             texts = ["/".join(str(h) for h in c.plan.values()) + f" = {c.total} h"
                      + (" **[differs]**" if c.plan != report.joint_baseline[n].plan else "") for c in cells]
-            out.append(f"| {lam:g}" + (" (committed Balanced)" if lam == LAMBDA_PRESETS["balanced"] else "")
+            out.append(f"| {lambda_label(lam)}" + (" (committed Balanced)" if lam == LAMBDA_PRESETS["balanced"] else "")
                        + " | " + " | ".join(texts) + " |")
         out.append("")
     return out
 
 
 class JointStats(NamedTuple):
+    """Where theta, and where lambda, changes a plan, split by the design's ranges."""
+
     theta_in_range: list[tuple[str, float]]  # (persona, lambda) rows where theta 0.2 vs 0.3 changes the plan
     theta_all: list[tuple[str, float]]  # the same over all four thetas, two of them outside the design's range
-    lambda_cols: list[tuple[str, float]]  # (persona, theta) columns where lambda changes the plan
-    rows: int
-    cols: int
+    lambda_presets: list[tuple[str, float]]  # (persona, theta) cells where lambda 0.4 vs 1.0 changes the plan
+    lambda_all: list[tuple[str, float]]  # the same over all four lambdas, two of them outside the design's range
+    corner: list[tuple[str, float, float]]  # (persona, lambda, theta) differing from the committed plan, both in range
+    rows: int  # (persona, lambda) rows
+    cols: int  # (persona, theta) cells
+    corner_total: int
+
+
+def _distinct(report: Report, persona: str, lambdas: Sequence[float], thetas: Sequence[float]) -> int:
+    cells = dict(report.joint[persona])
+    return len({tuple(cells[lam][JOINT_THETAS.index(t)].plan.values()) for lam in lambdas for t in thetas})
 
 
 def joint_stats(report: Report) -> JointStats:
-    """Where theta, and where lambda, changes a plan in the joint table."""
-    in_range, every, cols = [], [], []
+    """Where theta, and where lambda, changes a plan in the joint table, within the ranges and over all values."""
+    th_in, th_all, la_in, la_all, corner = [], [], [], [], []
     for n in MAIN:
-        for lam, cells in report.joint[n]:
-            plans = [tuple(c.plan.values()) for c in cells]
-            if len(set(plans)) > 1:
-                every.append((n, lam))
-            if len(set(plans[:2])) > 1:  # JOINT_THETAS starts 0.2 (committed), 0.3 (top of the design's range)
-                in_range.append((n, lam))
-        for j, theta in enumerate(JOINT_THETAS):
-            if len({tuple(report.joint[n][i][1][j].plan.values()) for i in range(len(JOINT_LAMBDAS))}) > 1:
-                cols.append((n, theta))
-    return JointStats(in_range, every, cols, len(MAIN) * len(JOINT_LAMBDAS), len(MAIN) * len(JOINT_THETAS))
+        for lam in JOINT_LAMBDAS:
+            if _distinct(report, n, [lam], THETAS_IN) > 1:
+                th_in.append((n, lam))
+            if _distinct(report, n, [lam], JOINT_THETAS) > 1:
+                th_all.append((n, lam))
+        for t in JOINT_THETAS:
+            if _distinct(report, n, LAMBDAS_IN, [t]) > 1:
+                la_in.append((n, t))
+            if _distinct(report, n, JOINT_LAMBDAS, [t]) > 1:
+                la_all.append((n, t))
+        cells = dict(report.joint[n])
+        corner += [(n, lam, t) for lam in LAMBDAS_IN for t in THETAS_IN
+                   if cells[lam][JOINT_THETAS.index(t)].plan != report.joint_baseline[n].plan]
+    return JointStats(th_in, th_all, la_in, la_all, corner, len(MAIN) * len(JOINT_LAMBDAS),
+                      len(MAIN) * len(JOINT_THETAS), len(MAIN) * len(LAMBDAS_IN) * len(THETAS_IN))
 
 
 def summary_rows(report: Report) -> list[tuple[str, str, str]]:
@@ -592,6 +618,7 @@ def findings(report: Report) -> list[str]:
     first = {n: sweep_thresholds([(float(x), cells[n].plan) for x, (_, cells) in zip(SWEEP_LAMBDAS, wide.rows, strict=True)])
              for n in MAIN}
     never = "never in 0.1 to 50"
+    beyond = ", ".join(f"{x:g}" for x in SWEEP_LAMBDAS if x not in LAMBDA_PRESETS.values())
     dS = [x.s5 - x.s0 for x in report.context]
     gains = [x.p5 - x.p0 for x in report.context if x.p0 not in (0.0, 1.0) or x.p5 != x.p0]
     falls = [x for x in report.context if x.falls]
@@ -599,7 +626,8 @@ def findings(report: Report) -> list[str]:
         f"The three lambda presets (0.1, 0.4, 1.0) give the same plan for {len(same)} of the {len(MAIN)} main personas. "
         "Smallest lambda in the wider sweep at which the plan differs from the plan at 0.1 / at which every course gets 0 h: "
         + "; ".join(f"{n} {never if a is None else f'{a:g}'} / {never if b is None else f'{b:g}'}" for n, (a, b) in first.items())
-        + f". Behind it: from 0 h to 5 h E[stress next] rises by {min(dS):.4f} to {max(dS):.4f} across the five students "
+        + f". Lambda {beyond} are {OUT_OF_RANGE} (the design's range is the three presets 0.1, 0.4, 1.0), so every "
+        f"threshold above 1.0 is outside it too. Behind it: from 0 h to 5 h E[stress next] rises by {min(dS):.4f} to {max(dS):.4f} across the five students "
         f"(about {max(dS) / 5:.4f} per hour at most; flat when tomorrow's load is already high), while P(final >= t) changes by "
         f"{min(gains):+.4f} to {max(gains):+.4f} for the courses the bounds do not settle, and is lower at some hour than at the "
         f"hour before for {len(falls)} of the {len(report.context)} planned courses of these five students. At lambda 0.4 the stress cost of 5 h is at most "
@@ -613,10 +641,13 @@ def findings(report: Report) -> list[str]:
 
     j = joint_stats(report)
     out.append(
-        f"Joint lambda x theta (three personas, lambda 0.4, 1, 5, 20 by theta 0.2, 0.3, 0.5, 1.0): theta 0.2 vs 0.3 changes the "
-        f"plan in {len(j.theta_in_range)} of {j.rows} (persona, lambda) rows ({_rows_text(j.theta_in_range)}); adding the two "
-        f"thetas {OUTSIDE}, in {len(j.theta_all)} of {j.rows} ({_rows_text(j.theta_all)}). Lambda changes the plan in "
-        f"{len(j.lambda_cols)} of {j.cols} (persona, theta) columns.")
+        "Joint lambda x theta (three personas; lambda 0.4, 1, 5, 20 by theta 0.2, 0.3, 0.5, 1.0). "
+        f"Lambda within the presets (0.4 and 1.0) changes the plan in {len(j.lambda_presets)} of {j.cols} (persona, theta) "
+        f"cells ({_rows_text(j.lambda_presets)}); including lambda 5 and 20, {OUT_OF_RANGE}, in {len(j.lambda_all)} of "
+        f"{j.cols}. Theta within 0.2 to 0.3 changes the plan in {len(j.theta_in_range)} of {j.rows} (persona, lambda) rows "
+        f"({_rows_text(j.theta_in_range)}); including theta 0.5 and 1.0, {OUT_OF_RANGE}, in {len(j.theta_all)} of {j.rows} "
+        f"({_rows_text(j.theta_all)}). Within both ranges (lambda 0.4 and 1.0, theta 0.2 and 0.3) {len(j.corner)} of "
+        f"{j.corner_total} cells differ from the persona's committed plan.")
     return out
 
 
@@ -643,9 +674,11 @@ def render(report: Report) -> str:
           "| Constant | Range tried | Changes a plan? (yes/no, which student, at which value) |", "| --- | --- | --- |"]
     L += [f"| {a} | {b} | {c} |" for a, b, c in summary_rows(report)]
     j = joint_stats(report)
-    joint = (f"| joint lambda x theta | lambda 0.4, 1, 5, 20 by theta 0.2, 0.3, 0.5, 1.0 ({OUTSIDE} for theta > 0.3) | "
-             f"yes: theta changes {len(j.theta_all)} of {j.rows} rows ({len(j.theta_in_range)} within the design's range); "
-             f"lambda changes {len(j.lambda_cols)} of {j.cols} columns |")
+    joint = (f"| joint lambda x theta | lambda 0.4, 1 (presets) and 5, 20 ({OUT_OF_RANGE}) by theta 0.2, 0.3 and "
+             f"0.5, 1.0 ({OUT_OF_RANGE}) | "
+             f"lambda: {len(j.lambda_presets)} of {j.cols} cells within the presets, {len(j.lambda_all)} of {j.cols} "
+             f"including 5 and 20; theta: {len(j.theta_in_range)} of {j.rows} rows within 0.2 to 0.3, {len(j.theta_all)} of "
+             f"{j.rows} including 0.5 and 1.0 |")
     L += [joint, ""]
     covered = sorted(covered_constants(report.sweeps))
     context = (
