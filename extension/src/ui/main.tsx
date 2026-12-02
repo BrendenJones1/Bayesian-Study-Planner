@@ -7,6 +7,7 @@ import bundledCpts from "../../../priors/tables/cpts.json";
 import { connectCalendar } from "../calendar/freebusy";
 import { loadOnOpen } from "./open";
 import { downloadJson, exportData } from "../storage/export";
+import { replanDay } from "../planner/replan";
 
 const root = createRoot(document.getElementById("root")!);
 // A failed read shows a message instead of a blank popup.
@@ -40,6 +41,8 @@ void openDb().then(async (db) => {
       removeSession={sessions.delete}
       ownBlocks={await stores(db).own_block.getAll()}
       connect={() => connectCalendar()}
+      planToday={(token) => replanDay({ day: "today", now: new Date(), token, deps: { db } })}
+      lastRun={await stores(db).plan_run.get("last")}
       onExport={async () => downloadJson(await exportData(db))}
     />,
   );

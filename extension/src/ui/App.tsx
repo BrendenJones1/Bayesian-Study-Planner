@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import type { LambdaPreset } from "../model/constants";
 import type { Cpts } from "../priors/cpts";
-import type { Availability, OwnBlock, Settings } from "../storage/db";
+import type { Availability, OwnBlock, PlanRun, Settings } from "../storage/db";
 import type { Loaded } from "./open";
 import { Tonight } from "./Tonight";
+import { LastRun } from "./LastRun";
 import { dayBudget, type Hours as CalendarHours } from "../calendar/freebusy";
 import type { CourseCache, Submission } from "../canvas/load";
 import { Courses } from "./Courses";
@@ -34,7 +35,13 @@ export function App({
   connect,
   calendarFetch,
   ownBlocks = [],
+  planToday,
+  lastRun,
 }: {
+  /** Re-plans today (planner/replan.ts) with the token from Connect, or null to plan without writing. Omit to hide the button. */
+  planToday?: (token: string | null) => Promise<PlanRun>;
+  /** The last stored plan run (nightly or Plan today). */
+  lastRun?: PlanRun;
   /** Study blocks the planner wrote to Google Calendar; free/busy removes them from busy time. */
   ownBlocks?: OwnBlock[];
   /** Starts Google sign-in and returns a token. Omit to hide the Connect button. */
@@ -81,13 +88,27 @@ export function App({
   const ok = () => setFailed(false);
   const fail = () => setFailed(true);
   const [cal, setCal] = useState<CalendarHours | undefined>();
+  const [token, setToken] = useState<string | null>(null);
+  const [run, setRun] = useState(lastRun);
+  const [planning, setPlanning] = useState(false);
+  const [planError, setPlanError] = useState<string | null>(null);
   const connectCal = async () => {
     const now = new Date();
     try {
-      setCal(await dayBudget(await connect!(), availability, "today", now, ownBlocks, calendarFetch));
+      const t = await connect!();
+      setToken(t);
+      if (!prefs.calendar_connected) savePrefs({ ...prefs, calendar_connected: true });
+      setCal(await dayBudget(t, availability, "today", now, ownBlocks, calendarFetch));
     } catch {
       setCal({ ...(await dayBudget(null, availability, "today", now)), note: "Could not sign in to Google Calendar; using your manual hours." });
     }
+  };
+  const runPlanToday = () => {
+    setPlanning(true);
+    setPlanError(null);
+    planToday!(token)
+      .then(setRun, (e) => setPlanError(`Could not plan today: ${e instanceof Error ? e.message : String(e)}`))
+      .finally(() => setPlanning(false));
   };
   const courses = visibleCourses(allCourses, prefs, new Date());
   const savePrefs = (next: Settings) => {
@@ -118,7 +139,11 @@ export function App({
         targets={prefs.targets ?? {}}
         onTarget={(id, t) => savePrefs({ ...prefs, targets: { ...prefs.targets, [id]: t } })}
         onPreset={(p: LambdaPreset) => savePrefs({ ...prefs, lambda_preset: p })}
+        onPlanToday={planToday && runPlanToday}
+        planning={planning}
       />
+      {planError && <p role="alert">{planError}</p>}
+      {run && <LastRun run={run} />}
       <Hours availability={availability} onSave={(a) => saveAvailability(putAvailability, a).then(() => setAvailability(a))} />
       <Timer courses={courses} save={putSession} />
       <Undated
