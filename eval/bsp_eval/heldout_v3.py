@@ -23,6 +23,11 @@ the network's Exam standing node given the student's evidence (Overall mastery f
 Preparation from the OULAD proxy, Exam difficulty). The baseline "coursework only" predicts the same
 outcome from Overall mastery alone, learned on train; "marginal" predicts the train base rate.
 
+Which tables. The published variant of `publish_v3` (`course_relative` since issue #270): #6 on `mastery_course`,
+#10 counted on the exam-proxy CSV with all three parents. #10 and the end-to-end outcome are also scored on the real
+final exams, with the evidence that variant sees (`overall_mastery_course`), and the previous default
+(`within_assessment`) is scored the same way for the before/after table (`previous_default` in metrics.json).
+
 Per-student data. The committed CSVs carry no student id (by design). The CSV-based parts need no id: the
 split column is the split. `assert_no_student_in_both` needs ids and runs on the in-memory frames of
 `bsp_priors.oulad_v3.build_tables` (`--raw`), once, against the real files; only aggregates are written.
@@ -43,7 +48,12 @@ import pandas as pd
 from bsp_priors.constants_v3 import DECILES
 from bsp_priors.fit import ALPHA, smooth
 from bsp_priors.oulad_v3 import COLUMNS, STATES, build_tables, read_raw
-from bsp_priors.publish_v3 import count_rows, learned_inputs, values_and_counts
+from bsp_priors.publish_v3 import (
+    DEFAULT_VARIANT,
+    count_rows,
+    learned_inputs,
+    values_and_counts,
+)
 
 TABLES_DIR = Path("priors/tables/v3")
 OUT_DIR = Path("eval/results/heldout_v3")
@@ -54,10 +64,16 @@ BINARY = [0, 1]
 PREDICTORS = {
     "mastery": {"model": ["study_so_far", "module_difficulty"],
                 "baselines": {"marginal": [], "study_so_far_only": ["study_so_far"]}},
-    # #10 is counted on (overall_mastery, preparation), tied across exam_difficulty (design-v3, #10).
+    # The model parents of #10 depend on the variant (EXAM_PARENTS); these are the within_assessment ones.
     "exam_standing": {"model": ["overall_mastery", "preparation"],
                       "baselines": {"marginal": [], "coursework_only": ["overall_mastery"]}},
 }
+# #10's parents as each publish_v3 variant counts it (design-v3, #10). course_relative, the published default since
+# issue #270, counts all three on the exam-proxy CSV; within_assessment, the previous default, counts the real exams on
+# (overall_mastery, preparation), tied across exam_difficulty.
+EXAM_PARENTS = {"course_relative": ["overall_mastery", "preparation", "exam_difficulty"],
+                "within_assessment": ["overall_mastery", "preparation"]}
+PREVIOUS = "within_assessment"
 E2E_BASELINES = {"coursework_only": ["overall_mastery"], "marginal": []}
 RAW_INFO = "raw_run.json"
 
@@ -65,10 +81,34 @@ RAW_INFO = "raw_run.json"
 # --- data ----------------------------------------------------------------------------------------
 
 
+STUDENT_CSVS = ("oulad_mastery", "oulad_exam_standing", "oulad_exam_standing_proxy")
+
+
 def read_tables(tables: Path = TABLES_DIR) -> dict[str, pd.DataFrame]:
-    """The two student-level OULAD CSVs this evaluation scores, as written (no student id)."""
-    return {name: pd.read_csv(tables / f"{name}.csv", keep_default_na=False)
-            for name in ("oulad_mastery", "oulad_exam_standing")}
+    """The three student-level OULAD CSVs this evaluation scores, as written (no student id)."""
+    return {name: pd.read_csv(tables / f"{name}.csv", keep_default_na=False) for name in STUDENT_CSVS}
+
+
+def _decile(df: pd.DataFrame) -> pd.DataFrame:
+    return df.assign(exam_standing=df["exam_standing"].astype(float).astype(int))
+
+
+def variant_frames(tables: Mapping[str, pd.DataFrame], variant: str = DEFAULT_VARIANT) -> dict[str, pd.DataFrame]:
+    """The frames one publish_v3 variant is learned from and scored on, with the columns that variant reads.
+
+    - `mastery`: the #6 rows, with `mastery` the child that variant counts (`mastery_course` for course_relative).
+    - `exam_table`: the rows #10 is counted on: the exam-proxy CSV for course_relative, the real exams otherwise.
+    - `exams`: the real final exams, with `overall_mastery` the evidence that variant sees (from `mastery_course`
+      levels, `overall_mastery_course`, for course_relative). The end-to-end outcome is always a real exam.
+    """
+    relative = variant == "course_relative"
+    mastery = tables["oulad_mastery"]
+    exams = _decile(tables["oulad_exam_standing"])
+    if relative:
+        mastery = mastery.assign(mastery=mastery["mastery_course"])
+        exams = exams.assign(overall_mastery=exams["overall_mastery_course"])
+    table = _decile(tables["oulad_exam_standing_proxy"]) if relative else exams
+    return {"mastery": mastery, "exam_table": table, "exams": exams}
 
 
 def split_rows(df: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
@@ -168,13 +208,20 @@ def ece(table: list[dict]) -> float:
 # --- evaluation ------------------------------------------------------------------------------------
 
 
-def _multiclass_losses(df: pd.DataFrame, child: str, model: list[str], baselines: Mapping[str, list[str]]):
-    """(train rows, test rows, per-row (Brier, log-loss) of the model and each baseline on the test rows)."""
+def _multiclass_losses(df: pd.DataFrame, child: str, model: list[str], baselines: Mapping[str, list[str]],
+                       model_train: pd.DataFrame | None = None):
+    """(train rows, test rows, per-row (Brier, log-loss) of the model and each baseline on the test rows).
+
+    With `model_train`, the model is counted on that frame's train rows (the published #10 on the exam proxies) and
+    scored on `df`'s test rows; the baselines are always counted on `df`'s own train rows.
+    """
     train, test = split_rows(df)
+    mtrain = train if model_train is None else split_rows(model_train)[0]
     states = STATES[child]
     y = test[child].map(states.index).to_numpy()
-    return train, test, {name: row_losses(predict(train, test, child, states, parents), y)
-                         for name, parents in {"model": model, **baselines}.items()}
+    losses = {"model": row_losses(predict(mtrain, test, child, states, model), y)}
+    return train, test, losses | {name: row_losses(predict(train, test, child, states, parents), y)
+                                  for name, parents in baselines.items()}
 
 
 def cluster_se(d: np.ndarray, groups: np.ndarray) -> float:
@@ -205,25 +252,30 @@ def mastery_cluster_check(df: pd.DataFrame) -> dict:
     return out
 
 
-def evaluate_multiclass(df: pd.DataFrame, child: str, model: list[str], baselines: Mapping[str, list[str]]) -> dict:
-    """Brier and log-loss of the model and each baseline on the test rows, all learned on the train rows."""
-    train, test, losses = _multiclass_losses(df, child, model, baselines)
-    return {"n_train": len(train), "n_test": len(test), "model_parents": model,
+def evaluate_multiclass(df: pd.DataFrame, child: str, model: list[str], baselines: Mapping[str, list[str]],
+                        model_train: pd.DataFrame | None = None) -> dict:
+    """Brier and log-loss of the model and each baseline on the test rows, all learned on train rows (the model's on
+    `model_train`'s when given, see `_multiclass_losses`)."""
+    train, test, losses = _multiclass_losses(df, child, model, baselines, model_train)
+    extra = {} if model_train is None else {"n_train_model": len(split_rows(model_train)[0])}
+    return {"n_train": len(train), "n_test": len(test), **extra, "model_parents": model,
             "scores": {name: summarise(*ls) for name, ls in losses.items()},
             "model_minus": {name: compare(losses["model"], losses[name]) for name in baselines}}
 
 
-def evaluate_end_to_end(exams: pd.DataFrame, k: int) -> dict:
-    """P(exam standing in the top k deciles): the model against coursework-only and the marginal.
+def evaluate_end_to_end(exams: pd.DataFrame, k: int, model_train: pd.DataFrame | None = None,
+                        model_parents: list[str] | None = None) -> dict:
+    """P(exam standing in the top k deciles) on the exams' test rows: the model against coursework-only and the marginal.
 
-    The model is the Exam standing table (counted on Overall mastery and Preparation, train only) summed
-    over the top k deciles, which is what the network returns for these parents. The baselines are counted
-    on the binary outcome itself.
+    The model is the Exam standing table counted on the train rows of `model_train` (default: `exams`) with
+    `model_parents` (default: Overall mastery and Preparation), summed over the top k deciles, which is what the
+    network returns for these parents. The baselines are counted on the binary outcome itself, on `exams`' train rows.
     """
     train, test = split_rows(exams)
+    mtrain = train if model_train is None else split_rows(model_train)[0]
     deciles = np.array(DECILES)
-    parents = PREDICTORS["exam_standing"]["model"]
-    p = {"model": predict(train, test, "exam_standing", DECILES, parents)[:, deciles > DECILES[-1] - k].sum(axis=1)}
+    parents = model_parents or PREDICTORS["exam_standing"]["model"]
+    p = {"model": predict(mtrain, test, "exam_standing", DECILES, parents)[:, deciles > DECILES[-1] - k].sum(axis=1)}
     tr = train.assign(top=top_k(train, k))
     y = top_k(test, k).to_numpy()
     for name, ps in E2E_BASELINES.items():
@@ -231,7 +283,8 @@ def evaluate_end_to_end(exams: pd.DataFrame, k: int) -> dict:
     losses = {name: row_losses_binary(v, y) for name, v in p.items()}
     cal = {name: calibration_table(v, y) for name, v in p.items()}
     return {"k": k, "outcome": f"exam standing in deciles {DECILES[-1] + 1 - k} to {DECILES[-1]}",
-            "n_train": len(train), "n_test": len(test), "base_rate_train": float(tr["top"].mean()),
+            "n_train": len(train), "n_test": len(test), "n_train_model": len(mtrain), "model_parents": parents,
+            "base_rate_train": float(tr["top"].mean()),
             "base_rate_test": float(y.mean()),
             "scores": {name: {**summarise(*ls), "ece": ece(cal[name])} for name, ls in losses.items()},
             "model_minus": {name: compare(losses["model"], losses[name]) for name in E2E_BASELINES},
@@ -241,28 +294,35 @@ def evaluate_end_to_end(exams: pd.DataFrame, k: int) -> dict:
 def published_tables_are_train_counts(tables: dict[str, pd.DataFrame], cpts: dict, tables_dir: Path) -> bool:
     """True if the raw counts in cpts-v3.json equal the train-row counts of the CSVs (and so exclude test rows).
 
-    Recounts #6 and #10 through `publish_v3.learned_inputs` (train rows, same code as the published file)
-    and compares with the file's `counts`; also checks that the train rows are all that were counted.
+    Recounts #6 and #10 through `publish_v3.learned_inputs` with the file's variant (train rows, same code as the
+    published file) and compares with the file's `counts`; also checks that the train rows are all that were counted.
     """
-    learned = learned_inputs(tables_dir)
+    learned = learned_inputs(tables_dir, cpts["variant"])
     ok = True
     for name in ("mastery", "exam_standing"):
         _, counts = values_and_counts(learned[name])
         got = cpts["tables"][name]["counts"]
-        if name == "exam_standing":  # tied across Exam difficulty: every level repeats the same counts
+        if name == "exam_standing" and "exam_difficulty" not in learned[name].parents:  # tied: every level repeats
             got = [[levels[0] for levels in row] for row in got]
         ok = ok and got == counts
+    exam_csv = "oulad_exam_standing_proxy" if cpts["variant"] == "course_relative" else "oulad_exam_standing"
     train_rows = {"mastery": int((tables["oulad_mastery"]["split"] == "train").sum()),
-                  "exam_standing": int((tables["oulad_exam_standing"]["split"] == "train").sum())}
+                  "exam_standing": int((tables[exam_csv]["split"] == "train").sum())}
     return bool(ok and all(learned[n].rows == train_rows[n] for n in train_rows))
 
 
-def evaluate(tables: dict[str, pd.DataFrame]) -> dict:
-    """The whole held-out evaluation over frames shaped like the v3 CSVs (committed, or in-memory with ids)."""
-    exams = tables["oulad_exam_standing"].assign(
-        exam_standing=lambda d: d["exam_standing"].astype(float).astype(int))
-    frames = {"mastery": tables["oulad_mastery"], "exam_standing": exams}
-    return {
+def evaluate(tables: Mapping[str, pd.DataFrame], variant: str = DEFAULT_VARIANT) -> dict:
+    """The whole held-out evaluation of one publish_v3 variant over frames shaped like the v3 CSVs (committed, or
+    in-memory with ids).
+
+    #6 and #10 are scored on test rows of the CSVs they are counted from. The end-to-end outcome is a real final
+    exam. For course_relative, #10 (counted on the exam proxies) is also scored on the real exams
+    (`exam_standing_real_exams`), the like-for-like comparison with the previous default.
+    """
+    f = variant_frames(tables, variant)
+    parents = EXAM_PARENTS[variant]
+    base = PREDICTORS["exam_standing"]["baselines"]
+    out = {
         "definitions": {
             "learned_on": "split == train", "scored_on": "split == test (students the tables never saw)",
             "brier_multiclass": "mean over rows of sum_c (p_c - 1[y = c])^2, 0 perfect, 2 worst",
@@ -271,10 +331,22 @@ def evaluate(tables: dict[str, pd.DataFrame]) -> dict:
             "diff": "model minus baseline, mean per row, negative = model better; se = standard error of that mean",
             "end_to_end": "P(exam standing in the top k deciles); a percent target cannot be scored on OULAD",
         },
-        "mastery": evaluate_multiclass(frames["mastery"], "mastery", **_spec("mastery")),
-        "exam_standing": evaluate_multiclass(frames["exam_standing"], "exam_standing", **_spec("exam_standing")),
-        "end_to_end": {name: evaluate_end_to_end(exams, k) for name, k in TARGETS.items()},
+        "variant": variant,
+        "mastery": evaluate_multiclass(f["mastery"], "mastery", **_spec("mastery")),
+        "exam_standing": evaluate_multiclass(f["exam_table"], "exam_standing", parents, base),
+        "end_to_end": {name: evaluate_end_to_end(f["exams"], k, f["exam_table"], parents) for name, k in TARGETS.items()},
     }
+    if variant == "course_relative":
+        out["exam_standing_real_exams"] = evaluate_multiclass(f["exams"], "exam_standing", parents, base, f["exam_table"])
+    return out
+
+
+def model_scores(m: dict) -> dict:
+    """The model's Brier and log-loss per table and end-to-end outcome of one evaluation, for the before/after table."""
+    out = {n: m[n]["scores"]["model"] for n in ("mastery", "exam_standing", "exam_standing_real_exams") if n in m}
+    return {"variant": m["variant"], **out,
+            "end_to_end": {t: {x: r["scores"]["model"][x] for x in ("brier", "log_loss")}
+                           for t, r in m["end_to_end"].items()}}
 
 
 def _spec(name: str) -> dict:
@@ -298,21 +370,22 @@ def raw_run(raw: Path, tables_dir: Path) -> tuple[dict[str, pd.DataFrame], dict]
     the frames (still carrying ids) and aggregate facts only: no id, score or per-student row leaves.
     """
     frames = build_tables(*read_raw(raw))
-    train, test = assert_no_student_in_both(frames["oulad_mastery"], frames["oulad_exam_standing"])
-    for name in ("oulad_mastery", "oulad_exam_standing"):
+    train, test = assert_no_student_in_both(*(frames[n] for n in STUDENT_CSVS))
+    for name in STUDENT_CSVS:
         cols = COLUMNS[name]
         committed = pd.read_csv(tables_dir / f"{name}.csv", keep_default_na=False)
         if not _normal(frames[name], cols).equals(_normal(committed, cols)):
             raise ValueError(f"{name}: the rebuilt frame differs from the committed CSV")
     return frames, {"students_in_train": train, "students_in_test": test, "students_in_both": 0,
                     "rebuilt_frames_equal_committed_csvs": True,
-                    "mastery_cluster_check": mastery_cluster_check(frames["oulad_mastery"]),
+                    "mastery_cluster_check": mastery_cluster_check(variant_frames(frames)["mastery"]),
                     "note": "ids exist only in memory during the run; nothing per student is written"}
 
 
 # --- writing ----------------------------------------------------------------------------------------
 
 
+MULTICLASS = ("mastery", "exam_standing", "exam_standing_real_exams")
 BASELINE_NAMES = {"marginal": "the marginal baseline", "coursework_only": "the coursework-only baseline",
                   "study_so_far_only": "the study-so-far-only baseline"}
 METRIC_NAMES = {"brier": "Brier", "log_loss": "log-loss"}
@@ -337,7 +410,7 @@ def verdict(m: dict, raw: dict | None = None) -> list[str]:
     difference", never a win. The #6 lines carry the cluster-robust check of `raw` when there is one.
     """
     lines = []
-    parts = [(f"{n} (#{'6' if n == 'mastery' else '10'})", m[n]) for n in ("mastery", "exam_standing")]
+    parts = [(f"{n} (#{'6' if n == 'mastery' else '10'})", m[n]) for n in MULTICLASS if n in m]
     parts += [(f"P({t['outcome']})", t) for t in m["end_to_end"].values()]
     for label, r in parts:
         for base, d in r["model_minus"].items():
@@ -381,9 +454,21 @@ def preparation_sentence(m: dict) -> str:
     "No measurable gain" is written only when every Brier and log-loss comparison with coursework_only (#10 and
     both end-to-end outcomes) is within 2 se; otherwise the sentence says a difference was measured.
     """
-    runs = [m["exam_standing"], *m["end_to_end"].values()]
+    exams = m.get("exam_standing_real_exams", m["exam_standing"])
+    runs = [exams, *m["end_to_end"].values()]
     st = {status(r["model_minus"]["coursework_only"][x]) for r in runs for x in METRIC_NAMES}
-    n = m["exam_standing"]["n_test"]
+    n = exams["n_test"]
+    if "exam_standing_real_exams" in m:  # the published table is learned on exam proxies, the baseline on real exams
+        head = (f"**Summary.** On {n:,} held-out real exam rows, the published Exam standing table (learned on every "
+                "assessment as an exam proxy, with Preparation, a click-activity proxy, and Exam difficulty) ")
+        verdicts = {"worse": "is clearly worse than", "better": "is clearly better than",
+                    "none": "shows no clear difference from"}
+        tail = ("a coursework-only predictor learned on the real exams, in every Brier and log-loss comparison (#10 and "
+                "both end-to-end outcomes; beyond 2 se unless it says no clear difference).")
+        if len(st) == 1:
+            return head + f"{verdicts[st.pop()]} " + tail
+        return head + "differs from a coursework-only predictor learned on the real exams in some comparisons and not " \
+                      "in others: see the table below."
     head = f"**Summary.** On {n:,} held-out exam rows, adding Preparation (a click-activity proxy) to earlier coursework "
     if st == {"none"}:
         return head + "gives no measurable gain in Brier score or log-loss."
@@ -415,7 +500,7 @@ def calibration_text(r: dict) -> list[str]:
 
 def render_readme(m: dict, raw: dict | None, command: str, plot: bool) -> str:
     """The README of the results folder, every number from `m` (metrics.json)."""
-    L = ["# Held-out calibration on OULAD (issue #209)", "", preparation_sentence(m), "",
+    L = ["# Held-out calibration on OULAD (issues #209 and #270)", "", preparation_sentence(m), "",
          "**Verdict, in plain words.** Tables learned on train students, scored on test students:", "", *verdict(m, raw), ""]
     L += [("**Reading the numbers.** Brier score = the mean over rows of the sum over classes of (p_c - 1[y = c])^2, so for the "
           "3-class and 10-class tables it runs from 0 (perfect) to 2; for the binary end-to-end outcomes it is the mean of "
@@ -426,8 +511,13 @@ def render_readme(m: dict, raw: dict | None, command: str, plot: bool) -> str:
     L += ["## What was run", "", f"```\n{command}\n```", "",
           ("Without `--raw` the same numbers come from the committed CSVs alone (this is what the test regenerates, and what CI "
           "can run): `python -m bsp_eval.heldout_v3 --tables priors/tables/v3 --out eval/results/heldout_v3`."), "",
-          ("Tables: `priors/tables/v3/oulad_mastery.csv` and `oulad_exam_standing.csv`, counted on `split == train` with "
-          "the published counting (Laplace alpha = 1) and scored on `split == test`. `metrics.json` holds every number below."), ""]
+          (f"Tables: the published variant, `{m['variant']}` (`publish_v3`'s default since issue #270, Brenden's decision on "
+          "#218, Dec 2). #6 is counted on the `mastery_course` column of `priors/tables/v3/oulad_mastery.csv` (the third of "
+          "the score's rank among all the presentation's non-exam scores) and #10 on `oulad_exam_standing_proxy.csv` (every "
+          "non-exam assessment as an exam, all three parents), both on `split == train` with the published counting "
+          "(Laplace alpha = 1). #6 and #10 are scored on the `split == test` rows of their own CSVs; #10 is also scored on "
+          "the test rows of the real final exams (`oulad_exam_standing.csv`, Overall mastery from `overall_mastery_course`), "
+          "and so is the end-to-end outcome. `metrics.json` holds every number below."), ""]
     L += [(f"`priors/tables/cpts-v3.json` counts equal the train-row counts of these CSVs: "
           f"**{m['published_tables_are_train_counts']}** (its #6 and #10 were counted on train rows only)."), ""]
     if raw:
@@ -436,17 +526,24 @@ def render_readme(m: dict, raw: dict | None, command: str, plot: bool) -> str:
               f"files: {raw['students_in_train']:,} train students, {raw['students_in_test']:,} test students, "
               f"**{raw['students_in_both']} in both**, and the rebuilt frames equal the committed CSVs, so the numbers here are "
               f"the same whether computed from the CSVs or from the frames. Nothing per student is written."), ""]
+    if "previous_default" in m:
+        L += before_after(m)
     L += ["## Mastery (#6) and Exam standing (#10), multi-class", "",
+          ("`exam_standing` is scored on the exam-proxy test rows it is counted from; `exam_standing_real_exams` is the "
+          "same published table scored on the real final exams' test rows, with the baselines counted on the real exams' "
+          "train rows."), "",
           "| table | predictor | parents | Brier | log-loss |", "| --- | --- | --- | --- | --- |"]
-    for n in ("mastery", "exam_standing"):
+    for n in (x for x in MULTICLASS if x in m):
         r = m[n]
         for name, s in r["scores"].items():
-            parents = r["model_parents"] if name == "model" else PREDICTORS[n]["baselines"][name]
-            L.append(f"| {n} (n test = {r['n_test']:,}, n train = {r['n_train']:,}) | {name} | "
+            parents = r["model_parents"] if name == "model" else PREDICTORS[n.removesuffix("_real_exams")]["baselines"][name]
+            ntrain = (f"n train = {r['n_train_model']:,} exam-proxy rows for the model, {r['n_train']:,} for the baselines"
+                      if name == "model" and "n_train_model" in r else f"n train = {r['n_train']:,}")
+            L.append(f"| {n} (n test = {r['n_test']:,}, {ntrain}) | {name} | "
                      f"{', '.join(parents) or 'none'} | {_f(s['brier'])} | {_f(s['log_loss'])} |")
     L += ["", "Model minus baseline (negative = model better):", "",
           "| table | baseline | Brier diff (se) | log-loss diff (se) |", "| --- | --- | --- | --- |"]
-    for n in ("mastery", "exam_standing"):
+    for n in (x for x in MULTICLASS if x in m):
         for base, d in m[n]["model_minus"].items():
             L.append(f"| {n} | {base} | {d['brier']['diff']:+.4f} ({d['brier']['se']:.4f}) | "
                      f"{d['log_loss']['diff']:+.4f} ({d['log_loss']['se']:.4f}) |")
@@ -455,11 +552,11 @@ def render_readme(m: dict, raw: dict | None, command: str, plot: bool) -> str:
           "the network maps Exam standing to a UBC percent through the linking table #11, OULAD has no UBC percent, and the two "
           "datasets connect only through class standing (CLAUDE.md invariant 5c). No mapping from OULAD scores to UBC percents "
           "is invented. The outcome is in standing terms instead, at two cut points: top half (deciles 6 to 10) and top three "
-          "deciles (8 to 10). The model is the Exam standing node given Overall mastery (from earlier coursework) and "
-          "Preparation (the OULAD proxy: VLE clicks in the 14 days before the exam), so the hand-built #7 plays no part. "
-          "Every real exam has difficulty `med`, so Exam difficulty is inert. **coursework_only** predicts from Overall mastery "
-          "alone (learned on train); **marginal** is the train base rate. The model also uses Preparation, which coursework_only "
-          "does not."), ""]
+          "deciles (8 to 10), on the real final exams' test rows. The model is the published Exam standing node, counted on "
+          "the exam-proxy train rows, given Overall mastery (from earlier coursework), Preparation (the OULAD proxy: VLE clicks "
+          "in the 14 days before the exam) and Exam difficulty, so the hand-built #7 plays no part. Every real exam has "
+          "difficulty `med`. **coursework_only** predicts from Overall mastery alone and **marginal** is the base rate, both "
+          "learned on the real exams' train rows. The model also uses Preparation, which coursework_only does not."), ""]
     for name, r in m["end_to_end"].items():
         L += [(f"### {name}: {r['outcome']} (n test = {r['n_test']:,}; base rate train {_f(r['base_rate_train'], 3)}, "
               f"test {_f(r['base_rate_test'], 3)})"), "",
@@ -480,14 +577,33 @@ def render_readme(m: dict, raw: dict | None, command: str, plot: bool) -> str:
     L += ["## Limits", "",
           ("- The labels of train rows depend on class ranks that include test scores (see the top): this cannot favour the "
           "model over a baseline, but it can move the absolute numbers."),
-          ("- #10 is learned from 6 presentations of 2 modules (the only ones with exam scores); n test is about a thousand. "
+          ("- #10 is learned from every non-exam assessment treated as an exam, because only 6 presentations of 2 modules have "
+          "exam scores; the real-exam test is about a thousand rows. Exam behaviour is approximated by assessment behaviour. "
           "Preparation is a click proxy, not study hours. Exam difficulty is `med` for every real exam."),
           "- Held-out here means other OULAD students of the same presentations, not other presentations, and not UBC students.",
-          ("- The model's inputs are three-level (Overall mastery, Preparation), so it predicts at most 9 distinct probabilities "
-          "and coursework_only at most 3: most of the 10 calibration bins are empty, and the table checks calibration at those "
-          "few points only."),
+          ("- On the real exams the model's inputs are three-level (Overall mastery, Preparation; Exam difficulty is always "
+          "`med`), so it predicts at most 9 distinct probabilities and coursework_only at most 3: most of the 10 calibration "
+          "bins are empty, and the table checks calibration at those few points only."),
           "- Nothing was tuned: no table, CSV or constant was changed to produce these numbers.", ""]
     return "\n".join(L)
+
+
+def before_after(m: dict) -> list[str]:
+    """The model's scores under the published tables and under the previous default (`previous_default`), on the same
+    test rows where the outcome is the same; #6's outcome itself changed (a different rank), so its rows differ."""
+    b, a = m["previous_default"], model_scores(m)
+    rows = [("#6 Mastery, test rows of `oulad_mastery.csv` (outcome: `mastery` before, `mastery_course` after)",
+             b["mastery"], a["mastery"]),
+            ("#10 Exam standing, test rows of the real final exams", b["exam_standing"], a["exam_standing_real_exams"])]
+    rows += [(f"End to end: P({m['end_to_end'][t]['outcome']}), real final exams", b["end_to_end"][t], a["end_to_end"][t])
+             for t in m["end_to_end"]]
+    L = [f"## Before and after issue #270 (`{b['variant']}` against `{a['variant']}`)", "",
+         ("The model's scores under the previous default tables and under the published ones, each learned on its own train "
+         "rows and scored on the test rows named. Lower is better. Nothing was tuned."), "",
+         "| scored on | Brier before | Brier after | log-loss before | log-loss after |", "| --- | --- | --- | --- | --- |"]
+    L += [f"| {label} | {_f(x['brier'])} | {_f(y['brier'])} | {_f(x['log_loss'])} | {_f(y['log_loss'])} |"
+          for label, x, y in rows]
+    return [*L, ""]
 
 
 def plot_calibration(m: dict, path: Path) -> None:
@@ -549,6 +665,7 @@ def run(tables_dir: Path, out: Path, raw_dir: Path | None = None, cpts: Path | N
     else:
         frames, raw = committed, (json.loads((out / RAW_INFO).read_text()) if (out / RAW_INFO).exists() else None)
     m = evaluate(frames)
+    m["previous_default"] = model_scores(evaluate(frames, PREVIOUS))
     m["published_tables_are_train_counts"] = published_tables_are_train_counts(committed, json.loads(cpts.read_text()),
                                                                               tables_dir)
     write_results(m, raw, out, command, plot)
