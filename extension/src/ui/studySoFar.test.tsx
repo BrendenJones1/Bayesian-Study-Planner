@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NIGHTLY_ALARM, onNightlyAlarm } from "../planner/nightly";
 import { replanDay } from "../planner/replan";
 import { course, World } from "../planner/replan.fixture";
-import { planTodayFromStorage, studySoFarFromStorage } from "../planner/studySoFar";
+import { periodStart, planTodayFromStorage, studySoFarFromStorage } from "../planner/studySoFar";
+import type { CourseCache } from "../canvas/load";
 import { openDb, stores, type PlanRun, type StudySession } from "../storage/db";
 import { App } from "./App";
 import { loadCanvasToDb } from "./open";
@@ -155,7 +156,7 @@ describe("issue 198: the popup control", () => {
   it("shows the timer as the source when a course has timer sessions and no override", async () => {
     await popup([session("s1", 1, 2, 18), session("s2", 1, 3, 9)]);
     expect(control("MATH_O 100 001 2026W1").textContent).toMatch(/Level in use: low\. Source: from the timer\./);
-    expect(control("MATH_O 100 001 2026W1").textContent).toMatch(/From the timer: 2 study days since 2026-10-20 over 6\.3 weeks is 0\.3 a week/);
+    expect(control("MATH_O 100 001 2026W1").textContent).toMatch(/From the timer: 2 study days since the last exam on 2026-10-20, over 6\.4 weeks, is 0\.3 a week/);
   });
 
   it("a session saved with the popup's timer ends the override and changes the level the live plan uses", async () => {
@@ -179,7 +180,34 @@ describe("issue 198: the popup control", () => {
     await popup([session("s1", 1, 2, 18)]);
     fireEvent.click(within(control("MATH_O 100 001 2026W1")).getByRole("button", { name: "Set Study so far for MATH_O 100 001 2026W1 to low" }));
     await waitFor(() => expect(control("MATH_O 100 001 2026W1").textContent).toContain("Source: set by you."));
-    expect(document.body.textContent).toMatch(/students like you/i);
+    // The control's own text, in each of its three sources.
+    for (const code of ["MATH_O 100 001 2026W1", "STAT_O 230 001 2026W1"]) {
+      expect(control(code).textContent).toMatch(/students like you/i);
+      expect(control(code).textContent).not.toMatch(/you will/i);
+    }
     expect(document.body.textContent).not.toMatch(/you will/i);
+  });
+});
+
+describe("issue 198: where the counting period starts", () => {
+  const exam = (due_at: string) => ({ item_id: "x", name: "x", type: "exam" as const, due_at } as CourseCache["items"][number]);
+  const c = (o: Partial<CourseCache>): CourseCache => ({
+    canvas_course_id: 1, course_code: "X 100", term: null, instructor: null, events: null, syllabus: null, announcements: null, modules: [], items: [], ...o,
+  });
+  const ses = [session("a", 1, 2, 18), session("b", 1, 1, 9)];
+
+  it("is the last exam dated before now, ignoring later exams", () => {
+    expect(periodStart(c({ start_at: "2026-09-01T00:00:00Z", items: [exam(new Date(2026, 9, 20, 12).toISOString()), exam(new Date(2026, 10, 10, 12).toISOString()), exam(new Date(2026, 11, 10, 12).toISOString())] }), ses, "2026-11-20", NOON))
+      .toEqual({ day: "2026-11-10", from: "last exam" });
+  });
+  it("is the course start when there is no earlier exam", () => {
+    expect(periodStart(c({ start_at: new Date(2026, 8, 1, 12).toISOString(), items: [exam(new Date(2026, 11, 10, 12).toISOString())] }), ses, "2026-11-20", NOON))
+      .toEqual({ day: "2026-09-01", from: "course start" });
+  });
+  it("is the day the timer was first used when Canvas gives no exam or start", () => {
+    expect(periodStart(c({}), ses, "2026-11-20", NOON)).toEqual({ day: "2026-11-20", from: "first use" });
+  });
+  it("is the day of the course's earliest session when nothing else is known", () => {
+    expect(periodStart(c({}), ses, null, NOON)).toEqual({ day: "2026-12-01", from: "first session" });
   });
 });

@@ -10,10 +10,10 @@ const NOW = new Date(2026, 11, 3, 12);
 const cuts = STUDY_SPACING_CUTS;
 const ses = (day: number, minutes: number, h = 12) => ({ started_at: at(day, h), active_minutes: minutes });
 const input = (o: Partial<StudySoFarInput>): StudySoFarInput => ({
-  override: null, sessions: [], periodStart: "2026-11-05", now: NOW, cuts, ...o,
+  override: null, sessions: [], periodStart: "2026-11-06", periodFrom: "last exam", now: NOW, cuts, ...o,
 });
-/** n sessions of `minutes` on n different local days, the first on Nov 5 (the 28-day period: exactly 4 weeks to Dec 3). */
-const days = (n: number, minutes = 30) => Array.from({ length: n }, (_, i) => ({ started_at: new Date(2026, 10, 5 + i, 12).toISOString(), active_minutes: minutes }));
+/** n sessions of `minutes` on n different local days, the first on Nov 6 (Nov 6 to Dec 3 is 28 days counted, exactly 4 weeks). */
+const days = (n: number, minutes = 30) => Array.from({ length: n }, (_, i) => ({ started_at: new Date(2026, 10, 6 + i, 12).toISOString(), active_minutes: minutes }));
 
 describe("issue 198: Study so far evidence order", () => {
   it("the cut points in the code are the ones in cpts-v3.json (low <= 2, med <= 4 study days a week)", () => {
@@ -44,7 +44,7 @@ describe("issue 198: Study so far evidence order", () => {
   });
 
   it("with no active override and at least one timer session the level is the spacing count per week: at most 2 is low, at most 4 is med, more is high", () => {
-    // 28 days from Nov 5 to Dec 3 is exactly 4 weeks. 8 days / 4 weeks = 2 per week: "at most 2" is low.
+    // Nov 6 to Dec 3, both days included, is 28 days counted = 4 weeks. 8 days / 4 weeks = 2 per week: "at most 2" is low.
     expect(studySoFarEvidence(input({ sessions: days(8) })).level).toBe("low");
     expect(studySoFarEvidence(input({ sessions: days(9) })).level).toBe("med"); // 2.25
     expect(studySoFarEvidence(input({ sessions: days(16) })).level).toBe("med"); // 4: "at most 4" is med
@@ -61,12 +61,16 @@ describe("issue 198: Study so far evidence order", () => {
     expect(spacingPerWeek([ses(1, 20), ses(2, 90)], "2026-11-26", NOW).count).toBeCloseTo(5 / 3, 10);
   });
 
-  it("weeks elapsed is the days since the period start over 7 and is at least one", () => {
-    // Dec 3 minus Nov 26 = 7 days = 1 week; minus Nov 5 = 28 days = 4 weeks; minus Dec 1 = 2 days, still 1 week.
-    expect(spacingPerWeek([], "2026-11-26", NOW).weeks).toBe(1);
-    expect(spacingPerWeek([], "2026-11-05", NOW).weeks).toBe(4);
+  it("weeks elapsed is the days counted (period start and today both included) over 7 and is at least one", () => {
+    // Nov 27 to Dec 3 is 7 days counted = 1 week; Nov 6 to Dec 3 is 28 = 4 weeks; Nov 20 to Dec 3 is 14 = 2 weeks;
+    // Nov 26 to Dec 3 is 8 = 8/7; Dec 1 to Dec 3 is 3 days, still 1 week (the floor); Dec 3 alone is 1 day, 1 week.
+    expect(spacingPerWeek([], "2026-11-27", NOW).weeks).toBe(1);
+    expect(spacingPerWeek([], "2026-11-06", NOW).weeks).toBe(4);
+    expect(spacingPerWeek([], "2026-11-20", NOW).weeks).toBe(2);
+    expect(spacingPerWeek([], "2026-11-26", NOW).weeks).toBeCloseTo(8 / 7, 10);
     expect(spacingPerWeek([], "2026-12-01", NOW).weeks).toBe(1);
-    // Three whole days in two days of period: 3 per week with one week (it would be 10.5 per week without the floor): med.
+    expect(spacingPerWeek([], "2026-12-03", NOW).weeks).toBe(1);
+    // Three whole days in the 3 days counted: 3 per week with one week (it would be 7 per week without the floor): med.
     const three = [ses(1, 30), ses(2, 30), ses(3, 30)];
     expect(spacingPerWeek(three, "2026-12-01", NOW)).toMatchObject({ count: 3, weeks: 1, perWeek: 3 });
     expect(studySoFarEvidence(input({ sessions: three, periodStart: "2026-12-01" })).level).toBe("med");
@@ -84,6 +88,14 @@ describe("issue 198: Study so far evidence order", () => {
     expect(e.level).toBeNull();
     expect(e.source).toBe("inferred");
     expect(e.detail).toContain("the network infers it from graded modules");
+  });
+
+  it("the detail names the start of the counting period, and says so when it is a fallback", () => {
+    const d = (periodFrom: StudySoFarInput["periodFrom"]) => studySoFarEvidence(input({ sessions: days(3), periodFrom })).detail;
+    expect(d("last exam")).toContain("since the last exam on 2026-11-06");
+    expect(d("course start")).toContain("since the course start on 2026-11-06");
+    expect(d("first use")).toContain("since you first used the timer on 2026-11-06, because this course has no earlier exam or start date");
+    expect(d("first session")).toContain("since your first session for this course on 2026-11-06, because this course has no earlier exam or start date");
   });
 
   it("copy never says 'you will' (rule 6)", () => {

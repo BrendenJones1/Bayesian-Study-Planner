@@ -25,6 +25,15 @@ export interface StudySoFarCuts {
   med_max: number;
 }
 
+export type PeriodFrom = "last exam" | "course start" | "first use" | "first session";
+
+const SINCE: Record<PeriodFrom, (d: string) => string> = {
+  "last exam": (d) => `since the last exam on ${d}`,
+  "course start": (d) => `since the course start on ${d}`,
+  "first use": (d) => `since you first used the timer on ${d}, because this course has no earlier exam or start date`,
+  "first session": (d) => `since your first session for this course on ${d}, because this course has no earlier exam or start date`,
+};
+
 export interface StudySoFarInput {
   /** The student's manual level and the ISO instant they set it, or null when none is set (cleared or never set). */
   override: { level: Level3; set_at: string } | null;
@@ -32,10 +41,12 @@ export interface StudySoFarInput {
   sessions: readonly { started_at: string; active_minutes: number }[];
   /**
    * Local day (YYYY-MM-DD) the counting period starts: the course's last exam before now, else the course start, else
-   * the first-use day of the timer (the caller picks the first one known; planner/studySoFar.ts). Sessions on this
-   * day count.
+   * the first-use day of the timer, else the day of the course's first session (the caller picks the first one known;
+   * planner/studySoFar.ts). Sessions on this day count.
    */
   periodStart: string;
+  /** Which of those periodStart is; the detail text names it so the student can see when a fallback was used. */
+  periodFrom: PeriodFrom;
   now: Date;
   cuts: StudySoFarCuts;
   /** Time zone for "local day"; default the browser's. */
@@ -52,8 +63,8 @@ export interface StudySoFarEvidence {
 
 /**
  * The spacing count: the sum over local days in [periodStart, today] of min(1, minutes that day / 30), where the
- * minutes of all sessions starting on a day add up before the cap. `perWeek` divides it by weeks elapsed, the whole
- * days from periodStart to today over 7, but at least one week.
+ * minutes of all sessions starting on a day add up before the cap. `perWeek` divides it by weeks elapsed: the days
+ * counted (periodStart and today both included, the same days the count covers) over 7, but at least one week.
  */
 export function spacingPerWeek(
   sessions: StudySoFarInput["sessions"],
@@ -69,14 +80,14 @@ export function spacingPerWeek(
   }
   let count = 0;
   for (const m of minutesByDay.values()) count += Math.min(1, m / FULL_DAY_MINUTES);
-  const weeks = Math.max(1, (Date.parse(today) - Date.parse(periodStart)) / DAY / WEEK_DAYS);
+  const weeks = Math.max(1, ((Date.parse(today) - Date.parse(periodStart)) / DAY + 1) / WEEK_DAYS);
   return { count, weeks, perWeek: count / weeks };
 }
 
 const round1 = (x: number) => String(Math.round(x * 10) / 10);
 
 export function studySoFarEvidence(input: StudySoFarInput): StudySoFarEvidence {
-  const { override, sessions, periodStart, now, cuts, tz } = input;
+  const { override, sessions, periodStart, periodFrom, now, cuts, tz } = input;
   const setAt = override ? Date.parse(override.set_at) : NaN;
   if (override && !sessions.some((s) => Date.parse(s.started_at) > setAt))
     return {
@@ -91,7 +102,7 @@ export function studySoFarEvidence(input: StudySoFarInput): StudySoFarEvidence {
       level,
       source: "timer",
       detail:
-        `From the timer: ${round1(count)} study days since ${periodStart} over ${round1(weeks)} weeks is ${round1(perWeek)} a week. ` +
+        `From the timer: ${round1(count)} study days ${SINCE[periodFrom](periodStart)}, over ${round1(weeks)} weeks, is ${round1(perWeek)} a week. ` +
         `Up to ${cuts.low_max} a week is low, up to ${cuts.med_max} is med, more is high.`,
     };
   }

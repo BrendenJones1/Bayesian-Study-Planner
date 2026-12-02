@@ -6,7 +6,7 @@
 import type { CourseCache } from "../canvas/load";
 import { localDay } from "../model/shared";
 import { bundledCptsV3, type CptsV3File } from "../model/v3/loadCpts";
-import { studySoFarEvidence, type StudySoFarEvidence } from "../model/v3/studySoFar";
+import { studySoFarEvidence, type PeriodFrom, type StudySoFarEvidence } from "../model/v3/studySoFar";
 import { stores, type PlanRun, type StudyOverride, type StudySession } from "../storage/db";
 import type { DayInput } from "./planDay";
 import { replanDay, type ReplanDeps } from "./replan";
@@ -26,16 +26,21 @@ export interface StudyData {
  * (Canvas start_at); else the day the timer was first used; else the day of the course's earliest session. The last two
  * are fallbacks for courses where Canvas gives no start date; nothing is invented.
  */
-export function periodStart(course: CourseCache, sessions: readonly StudySession[], firstUse: string | null, now: Date): string {
+export function periodStart(
+  course: CourseCache,
+  sessions: readonly StudySession[],
+  firstUse: string | null,
+  now: Date,
+): { day: string; from: PeriodFrom } {
   const exams = course.items
     .filter((i) => (i.type === "exam" || i.type === "midterm") && i.due_at && Date.parse(i.due_at) < now.getTime())
     .map((i) => i.due_at!)
     .sort();
-  if (exams.length) return localDay(exams[exams.length - 1]);
-  if (course.start_at) return localDay(course.start_at);
-  if (firstUse) return firstUse;
+  if (exams.length) return { day: localDay(exams[exams.length - 1]), from: "last exam" };
+  if (course.start_at) return { day: localDay(course.start_at), from: "course start" };
+  if (firstUse) return { day: firstUse, from: "first use" };
   const earliest = sessions.map((s) => s.started_at).sort()[0];
-  return localDay(earliest ?? now.toISOString());
+  return { day: localDay(earliest ?? now.toISOString()), from: "first session" };
 }
 
 /** The evidence for every course, by canvas_course_id. */
@@ -43,12 +48,14 @@ export function studySoFarByCourse(d: StudyData): Record<number, StudySoFarEvide
   return Object.fromEntries(
     d.courses.map((c) => {
       const mine = d.sessions.filter((s) => s.course_id === c.canvas_course_id);
+      const start = periodStart(c, mine, d.firstUse, d.now);
       return [
         c.canvas_course_id,
         studySoFarEvidence({
           override: d.overrides.find((o) => o.canvas_course_id === c.canvas_course_id) ?? null,
           sessions: mine,
-          periodStart: periodStart(c, mine, d.firstUse, d.now),
+          periodStart: start.day,
+          periodFrom: start.from,
           now: d.now,
           cuts: d.cuts,
         }),
