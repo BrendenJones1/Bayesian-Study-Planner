@@ -29,14 +29,17 @@ const local = (h: number) => new Date(2026, 11, 3, h).toISOString();
 const MORNING: OwnBlock = { eventId: "bsp-morning", course: "MATH 100", date: "2026-12-03", start: local(9), end: local(12), hoursAction: 3 };
 
 let n = 0;
-async function setup() {
+async function setup(o: { blocks?: OwnBlock[]; busy?: { start: string; end: string }[]; maxHours?: number } = {}) {
   const db = await openDb(`hours-done-ui-${n++}`);
   const world = new World([course(1, "MATH_O 100 001 2026W1", "2026-12-10"), course(2, "STAT_O 230 001 2026W1", "2026-12-08")]);
-  world.events.set("bsp-morning", {});
+  world.busy = o.busy ?? [];
   await loadCanvasToDb(db, world.fetch);
-  await stores(db).own_block.put(MORNING);
+  for (const b of o.blocks ?? [MORNING]) {
+    world.events.set(b.eventId, {});
+    await stores(db).own_block.put(b);
+  }
   await stores(db).settings.put({ id: "default", lambda_preset: "wellbeing" });
-  const availability = { id: "default" as const, weekly_defaults: [{ day: 4, minutes: 180 }], busy_blocks: [] };
+  const availability = { id: "default" as const, weekly_defaults: [{ day: 4, minutes: 180 }], busy_blocks: [], ...(o.maxHours && { max_hours: o.maxHours }) };
   await stores(db).availability.put(availability);
   render(
     <App
@@ -81,6 +84,31 @@ describe("issue 271 fix round 1: Tonight and Plan today give the same totals", (
       expect(h(line.textContent!)).toBe(h(plan.textContent!));
     });
   }
+});
+
+describe("issue 271 fix round 2: the live budget subtracts only the planner's blocks that have not started", () => {
+  it("with a block in progress and a block not started, both busy in free/busy, the live H equals Last plan's H, and the started block is in no request", async () => {
+    const at = (h: number) => new Date(2026, 11, 3, h).toISOString();
+    const running: OwnBlock = { eventId: "bsp-running", course: "MATH 100", date: "2026-12-03", start: at(11), end: at(14), hoursAction: 3 };
+    const later: OwnBlock = { eventId: "bsp-later", course: "STAT 230", date: "2026-12-03", start: at(16), end: at(18), hoursAction: 2 };
+    // Now is 12:00 and the window runs to 22:00. Both blocks are busy: free is 14-16 and 18-22 (6 h), and the later block's
+    // own slot is freed for the re-plan (8 h). Treating the block in progress as free as well would make it 10 h.
+    const { world } = await setup({ blocks: [running, later], busy: [{ start: at(11), end: at(14) }, { start: at(16), end: at(18) }], maxHours: 12 });
+    fireEvent.click(screen.getByRole("button", { name: "Connect Google Calendar" }));
+    const line = await screen.findByText(/^Plan for today: /);
+    expect((await screen.findByText(/^Hours available today: /)).textContent).toBe("Hours available today: 8.0");
+    const h = (t: string) => Number(/Budget H = (\d+) h/.exec(t)![1]);
+    expect(h(line.textContent!)).toBe(8);
+
+    fireEvent.click(screen.getByRole("button", { name: "Plan today" }));
+    const last = await screen.findByRole("region", { name: "Last plan" });
+    const plan = await within(last).findByText(/^Plan: /);
+    expect(h(plan.textContent!)).toBe(8); // the same H, so the same plan
+    expect(totals(plan.textContent!.replace(/^Plan: /, ""))).toEqual(totals(line.textContent!.replace(/^Plan for today: /, "")));
+    // The block in progress is never patched, deleted or sent; only the planner's own not-started block may be.
+    expect(world.calls.some((c) => c.url.includes("bsp-running"))).toBe(false);
+    expect(world.events.has("bsp-running")).toBe(true);
+  });
 });
 
 const rows = () => [0, 1, 2, 3, 4, 5].map((h) => ({ hours: h, p: 0.5, eStress: 0.3, stressTerm: 0.1, eu: 0.4 }));
