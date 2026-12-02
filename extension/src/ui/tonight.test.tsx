@@ -312,8 +312,9 @@ describe("popup: tonight's plan", () => {
 
   it("a course the model cannot be asked about (fewer than 3 modules on the exam) shows the reason and no numbers", async () => {
     await setup(exam5, down);
-    await screen.findByText("Not planned: there is not enough Canvas data to ask the model.");
-    expect(screen.getByText("An exam needs at least 3 modules; 0 chosen. Choose at least 3.")).toBeTruthy();
+    await screen.findByText("Not planned, so no table is shown:");
+    expect(screen.getByText("Fewer than 3 modules are linked to this exam, and the planner needs at least 3.")).toBeTruthy();
+    expect(screen.queryByText(/Choose at least/)).toBeNull(); // a Canvas exam: the popup offers no way to choose
     expect(screen.queryByRole("table")).toBeNull();
     expect(screen.queryByText(/^Plan for today/)).toBeNull();
     expect(planLine().textContent).toBe("Budget H = 6 h, from your manual hours.");

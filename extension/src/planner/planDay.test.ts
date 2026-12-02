@@ -9,6 +9,7 @@ import { at, course, NOW, PY_P_MATH100_T72 } from "./planDay.fixture";
 import { planDay, type DayInput } from "./planDay";
 
 const cpts = bundledCptsV3();
+const FEW_MODULES = "Fewer than 3 modules are linked to this exam, and the planner needs at least 3.";
 const now = new Date(NOW);
 const math = course(1, "MATH_O 100 001 2026W1", "2026-12-10"); // 7 days
 const stat = course(2, "STAT_O 230 001 2026W1", "2026-12-08"); // 5 days
@@ -103,13 +104,26 @@ describe("planDay (issue 206)", () => {
     expect(tomorrow.courses.map((c) => c.daysToExam)).toEqual([4, 4, 6, 8]);
   });
 
+  it("an exam with fewer than 3 modules says so plainly, and says how to fix it only for an exam the student added (the popup has no module picker for Canvas exams)", () => {
+    const canvas = course(8, "ANTH_O 100 001 2026W1", "2026-12-06");
+    canvas.course.modules = canvas.course.modules.slice(0, 2); // Canvas lists two modules
+    expect(planDay(input({}, [canvas])).courses[0].notes).toEqual([FEW_MODULES]);
+    const added = course(9, "ANTH_O 200 001 2026W1", "2026-12-06");
+    added.course.items[8] = { ...added.course.items[8], added_by_you: true, covered_modules: [103, 104] };
+    expect(planDay(input({}, [added])).courses[0].notes).toEqual([
+      FEW_MODULES,
+      "You added this exam: under Courses, choose Edit next to it and tick at least 3 covered modules.",
+    ]);
+    for (const c of [canvas, added]) expect(planDay(input({}, [c])).courses[0].notes.join(" ")).not.toMatch(/Choose at least|you will/i);
+  });
+
   it("a course the model cannot be asked about has no rows, no hours and the evidence builder's reason; the rest are still planned", () => {
     const bare = course(8, "ANTH_O 100 001 2026W1", "2026-12-06");
     bare.course.modules = [];
     const day = planDay(input({}, [math, bare]));
     const b = day.courses.find((c) => c.course.canvas_course_id === 8)!;
     expect([b.rows, b.hours, b.bound]).toEqual([null, 0, null]);
-    expect(b.notes).toEqual(["An exam needs at least 3 modules; 0 chosen. Choose at least 3."]);
+    expect(b.notes).toEqual([FEW_MODULES]);
     expect(day.plan!.hours).toHaveLength(1);
     expect(day.courses.find((c) => c.course.canvas_course_id === 1)!.rows).toHaveLength(6);
     // Nothing to ask about at all: no plan, but the budget is still reported.

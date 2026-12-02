@@ -156,7 +156,7 @@ export function Tonight({
           ) : c.rows ? (
             <EuTable c={{ ...c, rows: c.rows }} H={day.H} />
           ) : (
-            <p>Not planned: there is not enough Canvas data to ask the model.</p>
+            <p>Not planned, so no table is shown:</p>
           )}
           {c.notes.map((n) => <p key={n}>{n}</p>)}
         </div>

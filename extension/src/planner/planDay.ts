@@ -15,7 +15,9 @@
  * - The plan is solveDp's (5k); the EU table is euTable's: six rows per course (5i).
  */
 import type { CourseCache, Item, Submission } from "../canvas/load";
+import { coverage } from "../canvas/coverage";
 import type { Bound } from "../model/bounds";
+import { checkExamModules, MIN_MODULES } from "../model/v3/examModules";
 import { LAMBDA_PRESETS } from "../model/v3/constants";
 import { wholeDaysBetween } from "../model/v3/daysLeft";
 import { buildGradeQuery, buildStressEvidence, type Level3 } from "../model/v3/evidence";
@@ -104,11 +106,19 @@ export function planDay(input: DayInput): DayPlan {
   for (const { course, exam, days } of picked) {
     const id = course.canvas_course_id;
     const target = input.targets[id] ?? DEFAULT_TARGET;
-    const { query, bound, notes } = buildGradeQuery(course, input.submissions, exam, now, cpts, {
+    const built = buildGradeQuery(course, input.submissions, exam, now, cpts, {
       target,
       studySoFar: input.studySoFar?.[id] ?? null,
       planned,
     });
+    const { query, bound } = built;
+    let notes = built.notes;
+    // The builder's "Choose at least 3" is only true where the popup lets the student choose: an exam they added.
+    if (!query && !bound && !checkExamModules(coverage(course, exam.item_id), course.modules).ok)
+      notes = [
+        `Fewer than ${MIN_MODULES} modules are linked to this exam, and the planner needs at least ${MIN_MODULES}.`,
+        ...(exam.added_by_you ? [`You added this exam: under Courses, choose Edit next to it and tick at least ${MIN_MODULES} covered modules.`] : []),
+      ];
     const cp: CoursePlan = { course, exam, daysToExam: days, target, rows: null, hours: 0, bound, notes };
     courses.push(cp);
     // Bounds first (5g): a settled course is never queried.
