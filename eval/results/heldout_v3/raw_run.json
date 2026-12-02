@@ -1,0 +1,7 @@
+{
+  "students_in_train": 15941,
+  "students_in_test": 3986,
+  "students_in_both": 0,
+  "rebuilt_frames_equal_committed_csvs": true,
+  "note": "ids exist only in memory during the run; nothing per student is written"
+}
