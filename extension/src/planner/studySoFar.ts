@@ -10,6 +10,7 @@ import { studySoFarEvidence, type PeriodFrom, type StudySoFarEvidence } from "..
 import { stores, type PlanRun, type StudyOverride, type StudySession } from "../storage/db";
 import type { DayInput } from "./planDay";
 import { replanDay, type ReplanDeps } from "./replan";
+import { stressTapFromStorage } from "./stressTap";
 
 export interface StudyData {
   courses: readonly CourseCache[];
@@ -89,8 +90,8 @@ export const studySoFarFromStorage =
   (db: IDBDatabase, now: Date, cpts?: CptsV3File): (() => Promise<DayInput["studySoFar"]>) =>
   async () => levelsOf(studySoFarByCourse(await readStudyData(db, now, cpts)));
 
-/** "Plan today" in the popup: replanDay for today, with Study so far read from storage at the moment of the click. */
+/** "Plan today" in the popup: replanDay for today, with Study so far and the stress tap read from storage at the moment of the click. */
 export function planTodayFromStorage(db: IDBDatabase, token: string | null, deps: Partial<ReplanDeps> = {}): Promise<PlanRun> {
   const now = new Date();
-  return replanDay({ day: "today", now, token, deps: { db, ...deps, studySoFar: studySoFarFromStorage(db, now) } });
+  return replanDay({ day: "today", now, token, deps: { db, tap: stressTapFromStorage(db), ...deps, studySoFar: studySoFarFromStorage(db, now) } });
 }

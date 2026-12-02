@@ -47,7 +47,7 @@ export interface DayInput {
   budget: { hours: number; source: BudgetSource };
   /** Study so far per canvas_course_id; null or absent leaves it unobserved (inferred from graded work). The evidence order is #198. */
   studySoFar: Readonly<Record<number, Level3 | null>> | null;
-  /** The student's stress tap; only one dated today is evidence on Stress now (buildStressEvidence). Absent: none. Storing taps is #199. */
+  /** The student's stress tap; only one dated today is evidence on Stress now (buildStressEvidence). Absent: none. Stored by planner/stressTap.ts. */
   tap?: StressTap | null;
 }
 

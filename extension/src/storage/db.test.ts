@@ -10,7 +10,7 @@ describe("storage layer", () => {
     const db = await openDb(fresh());
     const s = stores(db);
     expect(Array.from(db.objectStoreNames).sort()).toEqual(Object.keys(s).sort());
-    expect(Object.keys(s)).toHaveLength(15);
+    expect(Object.keys(s)).toHaveLength(16);
 
     await s.course_cache.put({
       canvas_course_id: 1, course_code: "COSC 111", term: null, instructor: null, events: null, syllabus: null, announcements: null, modules: [], items: [],
@@ -61,10 +61,10 @@ describe("storage layer", () => {
 
   it("issue 205: the plan_run store is an appended migration that keeps existing data", async () => {
     const name = fresh();
-    // A database made before plan_run existed (two migrations ago, since study_override follows it): it holds one planner block.
+    // A database made before plan_run existed (three migrations ago, since study_override and stress_tap follow it): it holds one planner block.
     const before = MIGRATIONS.slice(1).map(() => () => {});
-    const old = await openDb(name, [(db) => void db.createObjectStore("own_block", { keyPath: "eventId" }), ...before.slice(0, -2)]);
-    expect(old.version).toBe(SCHEMA_VERSION - 2);
+    const old = await openDb(name, [(db) => void db.createObjectStore("own_block", { keyPath: "eventId" }), ...before.slice(0, -3)]);
+    expect(old.version).toBe(SCHEMA_VERSION - 3);
     expect(old.objectStoreNames.contains("plan_run")).toBe(false);
     old.transaction("own_block", "readwrite").objectStore("own_block").put({ eventId: "e1", course: "MATH 100", date: "2026-12-04", start: "s", end: "e", hoursAction: 1 });
     await new Promise((r) => (old.transaction("own_block").oncomplete = r));
@@ -78,8 +78,8 @@ describe("storage layer", () => {
   it("issue 198: the study_override store is an appended migration that keeps existing data", async () => {
     const name = fresh();
     const before = MIGRATIONS.slice(1).map(() => () => {});
-    const old = await openDb(name, [(db) => void db.createObjectStore("own_block", { keyPath: "eventId" }), ...before.slice(0, -1)]);
-    expect(old.version).toBe(SCHEMA_VERSION - 1);
+    const old = await openDb(name, [(db) => void db.createObjectStore("own_block", { keyPath: "eventId" }), ...before.slice(0, -2)]);
+    expect(old.version).toBe(SCHEMA_VERSION - 2);
     expect(old.objectStoreNames.contains("study_override")).toBe(false);
     old.transaction("own_block", "readwrite").objectStore("own_block").put({ eventId: "e1", course: "MATH 100", date: "2026-12-04", start: "s", end: "e", hoursAction: 1 });
     await new Promise((r) => (old.transaction("own_block").oncomplete = r));
@@ -87,6 +87,22 @@ describe("storage layer", () => {
     const db = await openDb(name);
     await stores(db).study_override.put({ canvas_course_id: 1, level: "high", set_at: "2026-12-01T10:00:00.000Z" });
     expect((await stores(db).study_override.get(1))?.level).toBe("high");
+    expect((await stores(db).own_block.get("e1"))?.course).toBe("MATH 100");
+    db.close();
+  });
+
+  it("issue 199: the stress_tap store is an appended migration that keeps existing data", async () => {
+    const name = fresh();
+    const before = MIGRATIONS.slice(1).map(() => () => {});
+    const old = await openDb(name, [(db) => void db.createObjectStore("own_block", { keyPath: "eventId" }), ...before.slice(0, -1)]);
+    expect(old.version).toBe(SCHEMA_VERSION - 1);
+    expect(old.objectStoreNames.contains("stress_tap")).toBe(false);
+    old.transaction("own_block", "readwrite").objectStore("own_block").put({ eventId: "e1", course: "MATH 100", date: "2026-12-04", start: "s", end: "e", hoursAction: 1 });
+    await new Promise((r) => (old.transaction("own_block").oncomplete = r));
+    old.close();
+    const db = await openDb(name);
+    await stores(db).stress_tap.put({ day: "2026-12-03", level: "high", at: "2026-12-03T10:00:00.000Z" });
+    expect((await stores(db).stress_tap.get("2026-12-03"))?.level).toBe("high");
     expect((await stores(db).own_block.get("e1"))?.course).toBe("MATH 100");
     db.close();
   });

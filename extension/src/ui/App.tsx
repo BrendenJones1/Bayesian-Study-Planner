@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { LambdaPreset } from "../planner/planDay";
-import type { Availability, OwnBlock, PlanRun, Settings, StudyOverride } from "../storage/db";
+import type { Availability, OwnBlock, PlanRun, Settings, StressTapRecord, StudyOverride } from "../storage/db";
+import { tapRecord } from "../planner/stressTap";
 import type { Level3 } from "../model/v3/evidence";
 import { bundledCptsV3 } from "../model/v3/loadCpts";
 import { studySoFarByCourse } from "../planner/studySoFar";
@@ -49,7 +50,13 @@ export function App({
   putOverride = async () => {},
   removeOverride = async () => {},
   firstUse = null,
+  stressTaps: initialTaps = [],
+  putStressTap,
 }: {
+  /** Stress taps stored so far (stress_tap store). */
+  stressTaps?: StressTapRecord[];
+  /** Stores a tap. Omit to hide the stress control. */
+  putStressTap?: (t: StressTapRecord) => Promise<unknown>;
   /** Study so far levels the student set by hand, one per course (study_override store). */
   overrides?: StudyOverride[];
   putOverride?: (o: StudyOverride) => Promise<void>;
@@ -159,6 +166,13 @@ export function App({
       .then(() => setOverrides((os) => (next ? [...rest(os), next] : rest(os))))
       .then(ok, fail);
   };
+  const [taps, setTaps] = useState(initialTaps);
+  const tapStress = (level: Level3) => {
+    const next = tapRecord(level, new Date());
+    putStressTap!(next)
+      .then(() => setTaps((ts) => [...ts.filter((t) => t.day !== next.day), next]))
+      .then(ok, fail);
+  };
   /** A finished timer session is saved, then counted in the next plan. */
   const addSession = (s: StudySession) =>
     putSession(s).then(() => setSessions((ss) => [...ss.filter((x) => x.session_id !== s.session_id), s]));
@@ -193,6 +207,8 @@ export function App({
         planning={planning}
         studyEvidence={studyEvidence}
         onStudyLevel={setStudyLevel}
+        taps={taps}
+        onStressTap={putStressTap && tapStress}
       />
       {planError && <p role="alert">{planError}</p>}
       {run && <LastRun run={run} />}

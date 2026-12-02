@@ -39,6 +39,8 @@ void openDb().then(async (db) => {
       overrides={await stores(db).study_override.getAll()}
       putOverride={stores(db).study_override.put}
       removeOverride={stores(db).study_override.delete}
+      stressTaps={await stores(db).stress_tap.getAll()}
+      putStressTap={stores(db).stress_tap.put}
       firstUse={(await meta.get("default"))?.first_use ?? null}
       planToday={(token) => planTodayFromStorage(db, token)}
       lastRun={await stores(db).plan_run.get("last")}

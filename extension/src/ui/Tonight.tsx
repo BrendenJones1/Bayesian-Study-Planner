@@ -7,8 +7,10 @@ import type { EuRow } from "../planner/dp";
 import type { Level3 } from "../model/v3/evidence";
 import type { StudySoFarEvidence } from "../model/v3/studySoFar";
 import { planDay, type LambdaPreset } from "../planner/planDay";
+import { latestTap } from "../planner/stressTap";
 import { levelsOf } from "../planner/studySoFar";
-import type { Availability } from "../storage/db";
+import type { Availability, StressTapRecord } from "../storage/db";
+import { StressToday } from "./StressToday";
 import { StudySoFar } from "./StudySoFar";
 
 const PRESETS: Record<LambdaPreset, string> = { grades: "Grades first", balanced: "Balanced", wellbeing: "Wellbeing first" };
@@ -73,7 +75,13 @@ export function Tonight({
   planning = false,
   studyEvidence,
   onStudyLevel,
+  taps = [],
+  onStressTap,
 }: {
+  /** Stored stress taps (stress_tap store). The latest goes to the plan as evidence; planDay uses it only if dated today. */
+  taps?: StressTapRecord[];
+  /** The student tapped low, med or high for today's stress. Omit to hide the control. */
+  onStressTap?: (level: Level3) => void;
   /** Study so far per canvas_course_id (planner/studySoFar.ts); omitted, every course's level is left for the model to infer. */
   studyEvidence?: Record<number, StudySoFarEvidence>;
   /** The student set a level by hand for a course, or null to clear it. */
@@ -106,6 +114,7 @@ export function Tonight({
       lambda: preset,
       budget: { hours, source: hoursSource },
       studySoFar: studyEvidence ? levelsOf(studyEvidence) : null, // the evidence order (override, timer, inferred) is planner/studySoFar.ts
+      tap: latestTap(taps),
     });
   } catch (e) {
     // A bad table or input must not blank the rest of the popup (timer, grades, courses).
@@ -125,6 +134,10 @@ export function Tonight({
           ))}
         </select>
       </label>
+      {onStressTap && (() => {
+        const today = localDay(now.toISOString());
+        return <StressToday day={today} today={taps.find((t) => t.day === today)} onTap={onStressTap} />;
+      })()}
       {calendarHours !== undefined || availability.weekly_defaults.length ? (
         <>
           <p>Hours available today: {hours.toFixed(1)}</p>

@@ -334,7 +334,7 @@ describe("criterion 5: a new grade or a changed deadline changes the evidence us
 
 });
 
-// Plumbing only: #198 (Study so far from the timer) and #199 (stored taps) wire real values into these inputs.
+// Plumbing only: these use stand-in callers; ui/studySoFar.test.tsx (#198) and ui/stressTap.test.tsx (#199) use real storage.
 describe("replanDay inputs for #198 and #199", () => {
   it("replanDay passes a Study so far level through to the evidence when a caller supplies one", async () => {
     const db = await fresh();
