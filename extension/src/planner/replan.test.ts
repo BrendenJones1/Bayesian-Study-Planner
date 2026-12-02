@@ -272,9 +272,11 @@ describe("short course codes in the calendar", () => {
   });
 });
 
-describe("criterion 5:a new grade, a timer session, a stress tap or a changed deadline changes the evidence used by the next plan", () => {
-  const ps = (run: Awaited<ReturnType<typeof tomorrow>>, code = "MATH") => run.courses.find((c) => c.code.startsWith(code))!.rows!.map((r) => r.p);
-  const stress = (run: Awaited<ReturnType<typeof tomorrow>>) => run.courses[0].rows!.map((r) => r.eStress);
+const ps = (run: Awaited<ReturnType<typeof tomorrow>>, code = "MATH") => run.courses.find((c) => c.code.startsWith(code))!.rows!.map((r) => r.p);
+const stress = (run: Awaited<ReturnType<typeof tomorrow>>) => run.courses[0].rows!.map((r) => r.eStress);
+
+// The timer-session and stress-tap halves of criterion 5 belong to #198 and #199 (PM ruling); #205 keeps these two.
+describe("criterion 5: a new grade or a changed deadline changes the evidence used by the next plan", () => {
 
   it("a new grade (read from Canvas into storage) changes the next plan's evidence", async () => {
     const db = await fresh();
@@ -296,10 +298,14 @@ describe("criterion 5:a new grade, a timer session, a stress tap or a changed de
     expect(ps(after)).not.toEqual(ps(before));
   });
 
-  it("a timer session changes the next plan's evidence (Study so far passed through replanDay; the timer-to-level rule is #198)", async () => {
+});
+
+// Plumbing only: #198 (Study so far from the timer) and #199 (stored taps) wire real values into these inputs.
+describe("replanDay inputs for #198 and #199", () => {
+  it("replanDay passes a Study so far level through to the evidence when a caller supplies one", async () => {
     const db = await fresh();
     const w = new World([MATH()]);
-    // Stand-in for #198: any stored session for the course reads as high Study so far.
+    // A stand-in caller: any stored session for the course reads as high Study so far.
     const studySoFar = async () =>
       (await stores(db).study_session.getAll()).some((s) => s.course_id === 1) ? { 1: "high" as const } : null;
     const before = await tomorrow(db, w, null, { studySoFar });
@@ -311,7 +317,7 @@ describe("criterion 5:a new grade, a timer session, a stress tap or a changed de
     expect(ps(after)).not.toEqual(ps(before));
   });
 
-  it("a stress tap changes the next plan's evidence (passed through replanDay; storing taps is #199)", async () => {
+  it("replanDay passes a stress tap through to the evidence when a caller supplies one", async () => {
     const db = await fresh();
     const w = new World([MATH()]);
     const before = await tomorrow(db, w, null);
