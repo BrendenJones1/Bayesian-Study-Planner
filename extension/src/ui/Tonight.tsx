@@ -114,7 +114,10 @@ export function Tonight({
           <p>Source: {source}</p>
         </>
       ) : (
-        <p>Hours not set yet. <a href="#study-hours">Set your study hours</a></p>
+        <p>
+          Hours not set yet, so today&apos;s budget is 0 h and every course is planned at 0 h. That is not rest advice; it
+          is because no study hours are set. <a href="#study-hours">Set your study hours</a>
+        </p>
       )}
       <p aria-label="Plan">
         {day.plan && (

@@ -211,6 +211,18 @@ describe("issue 206 criteria: the v3 EU table and today's plan", () => {
     expect(rowsOf("MATH_O 100 001 2026W1").map((r) => r[1])).toEqual(ACTIONS.map((h) => pFinalAtLeast(cptsV3, q, h, 72).toFixed(4)));
   });
 
+  it("with no study hours set, one line says the budget is 0 h because no hours are set, and links to the hours form", async () => {
+    await setupFx([math], { availability: { id: "default", weekly_defaults: [], busy_blocks: [] } });
+    await screen.findByText(/^Plan for today/);
+    const line = screen.getByText(/^Hours not set yet/);
+    expect(line.textContent).toBe(
+      "Hours not set yet, so today's budget is 0 h and every course is planned at 0 h. That is not rest advice; it is because no study hours are set. Set your study hours",
+    );
+    expect(within(line).getByRole("link", { name: "Set your study hours" }).getAttribute("href")).toBe("#study-hours");
+    expect(planned(math.course.course_code)).toEqual([0]);
+    expect(planLine().textContent).toMatch(/Budget H = 0 h, from your manual hours\.$/);
+  });
+
   it("Copy says 'students like you' and never 'you will' (rule 6); a test scans the rendered text", async () => {
     // Every kind of card: tables, a bounded course, a course without enough data, an undated exam.
     await setupFx([cosc, math, phys, { course: course(9, "ANTH 100", [item("final", "exam", 4)]), submissions: [] }, { course: course(10, "HIST 104", [item("f", "exam", null)]), submissions: [] }]);
