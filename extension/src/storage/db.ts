@@ -1,4 +1,5 @@
 import type { CourseCache, Submission } from "../canvas/load";
+import type { EuRow } from "../planner/dp";
 import type { Cpts } from "../priors/cpts";
 
 /** Design doc, Data model. Field names match the table there. */
@@ -82,6 +83,44 @@ export interface Settings {
   targets?: Record<number, number>;
   /** My courses checkbox per course (canvas_course_id); absent means the end-date default. */
   ticked?: Record<number, boolean>;
+  /** Set when the student clicks Connect and Google returns a token; the nightly job asks Chrome for a token only then. */
+  calendar_connected?: boolean;
+}
+
+/** One course in a stored plan run: the hours planned and its six-row EU table (null when no query could be built). */
+export interface PlanRunCourse {
+  code: string;
+  exam_date: string;
+  days_to_exam: number;
+  target: number;
+  hours: number;
+  rows: EuRow[] | null;
+  /** "locked in" or "out of reach" when bounds settled the course before inference. */
+  bound: string | null;
+  notes: string[];
+}
+
+/** Singleton: the last re-plan (planner/replan.ts), shown in the popup. */
+export interface PlanRun {
+  id: "last";
+  /** ISO instant the run finished. */
+  ran_at: string;
+  day: "today" | "tomorrow";
+  /** The planned day, local YYYY-MM-DD. */
+  date: string;
+  H: number;
+  source: "free/busy" | "manual";
+  lambda: number;
+  /** The DP plan's EU and total hours; null when no course could be planned. */
+  eu: number | null;
+  total: number | null;
+  courses: PlanRunCourse[];
+  /** Google Calendar changes that went through (a failed sync counts only those); null when nothing was sent. */
+  written: { created: number; updated: number; removed: number } | null;
+  /** What was written, or why nothing was, in plain words. */
+  message: string;
+  /** Canvas courses or steps that did not load (the cached copy was used). */
+  errors: string[];
 }
 
 export interface CptsCache {
@@ -106,6 +145,7 @@ export interface Schema {
   timer_meta: TimerMeta;
   settings: Settings;
   own_block: OwnBlock;
+  plan_run: PlanRun;
 }
 export type StoreName = keyof Schema;
 
@@ -123,6 +163,7 @@ const KEY_PATHS: { [K in StoreName]: string } = {
   timer_meta: "id",
   settings: "id",
   own_block: "eventId",
+  plan_run: "id",
 };
 
 /**
@@ -158,6 +199,9 @@ export const MIGRATIONS: ((db: IDBDatabase, tx: IDBTransaction) => void)[] = [
   },
   (db) => {
     if (!db.objectStoreNames.contains("own_block")) db.createObjectStore("own_block", { keyPath: "eventId" });
+  },
+  (db) => {
+    if (!db.objectStoreNames.contains("plan_run")) db.createObjectStore("plan_run", { keyPath: "id" });
   },
 ];
 export const SCHEMA_VERSION = MIGRATIONS.length;
@@ -209,4 +253,5 @@ export const stores = (db: IDBDatabase) => ({
   timer_meta: store(db, "timer_meta"),
   settings: store(db, "settings"),
   own_block: store(db, "own_block"),
+  plan_run: store(db, "plan_run"),
 });

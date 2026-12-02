@@ -6,8 +6,25 @@ export const FREEBUSY_SCOPE = "https://www.googleapis.com/auth/calendar.freebusy
 export const FREEBUSY_URL ="https://www.googleapis.com/calendar/v3/freeBusy";
 const HOUR = 3_600_000;
 
-interface Identity {
+export interface Identity {
   getAuthToken(o: { interactive: boolean; scopes: string[] }): Promise<{ token?: string } | string>;
+  removeCachedAuthToken?(o: { token: string }): Promise<void>;
+}
+
+/** Google answered 401: the token is no longer valid (expired or revoked). */
+export class TokenRejected extends Error {}
+export const SIGNED_OUT = "Your Google sign-in has expired. Choose Connect Google Calendar to sign in again.";
+
+/** Drops a token Google rejected from Chrome's cache, so the next Connect gets a fresh one. Never prompts; never throws. */
+export async function dropToken(
+  token: string,
+  identity: Identity | undefined = (globalThis as unknown as { chrome?: { identity?: Identity } }).chrome?.identity,
+): Promise<void> {
+  try {
+    await identity?.removeCachedAuthToken?.({ token });
+  } catch {
+    // Nothing more to do: the token is unusable either way.
+  }
 }
 
 /** Starts Google sign-in for free/busy and for the planner's own study blocks. Only called from the Connect button, so nothing reaches Google before a click. */
@@ -20,6 +37,21 @@ export async function connectCalendar(
   return token;
 }
 
+/**
+ * A token for the nightly job, without any prompt (`interactive: false`): Chrome returns it only while the grant the
+ * student gave by clicking Connect still stands, refreshing it silently when it expires. null when there is none.
+ */
+export async function silentToken(
+  identity: Identity = (globalThis as unknown as { chrome: { identity: Identity } }).chrome.identity,
+): Promise<string | null> {
+  try {
+    const r = await identity.getAuthToken({ interactive: false, scopes: [FREEBUSY_SCOPE, EVENTS_SCOPE] });
+    return (typeof r === "string" ? r : r.token) || null;
+  } catch {
+    return null;
+  }
+}
+
 /** Busy intervals [start, end) in ms inside [lo, hi]. The query asks for free/busy only, so no titles or details come back. */
 export async function busyIntervals(token: string, lo: number, hi: number, fetchFn: typeof fetch = fetch) {
   const res = await fetchFn(FREEBUSY_URL, {
@@ -27,6 +59,7 @@ export async function busyIntervals(token: string, lo: number, hi: number, fetch
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
     body: JSON.stringify({ timeMin: new Date(lo).toISOString(), timeMax: new Date(hi).toISOString(), items: [{ id: "primary" }] }),
   });
+  if (res.status === 401) throw new TokenRejected("Google Calendar error 401");
   if (!res.ok) throw new Error(`Google Calendar error ${res.status}`);
   const body = (await res.json()) as { calendars?: { primary?: { busy?: { start: string; end: string }[] } } };
   return (body.calendars?.primary?.busy ?? []).map((b) => [Date.parse(b.start), Date.parse(b.end)] as const);
@@ -62,7 +95,15 @@ export function budgetHours(free: readonly Interval[], cap: number = DEFAULTS.ma
   return Math.min(free.reduce((n, [s, e]) => n + Math.floor((e - s) / HOUR), 0), cap);
 }
 
-export type Hours = { hours: number; source: "free/busy" | "manual"; note?: string };
+export type Hours = {
+  hours: number;
+  source: "free/busy" | "manual";
+  note?: string;
+  /** The free blocks (ms) behind a free/busy H, from the same single query; absent for manual hours or a closed window (none). */
+  free?: Interval[];
+  /** Google rejected the token (401): the caller drops it (dropToken) and asks the student to Connect again. */
+  expired?: true;
+};
 
 /**
  * The hours budget H for `day`. Today counts from `now` to the end of the study window, tomorrow the whole window.
@@ -85,8 +126,9 @@ export async function dayBudget(
   if (lo >= hi) return { hours: 0, source: "free/busy" };
   try {
     const free = freeBlocks(await busyIntervals(token, lo, hi, fetchFn), [lo, hi], ownBlocks);
-    return { hours: budgetHours(free, a.max_hours ?? DEFAULTS.max_hours), source: "free/busy" };
-  } catch {
+    return { hours: budgetHours(free, a.max_hours ?? DEFAULTS.max_hours), source: "free/busy", free };
+  } catch (e) {
+    if (e instanceof TokenRejected) return { ...manual, note: `${SIGNED_OUT} Using your manual hours.`, expired: true };
     return { ...manual, note: "Could not reach Google Calendar; using your manual hours." };
   }
 }

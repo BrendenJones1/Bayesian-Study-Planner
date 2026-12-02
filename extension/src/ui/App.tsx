@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import type { LambdaPreset } from "../model/constants";
 import type { Cpts } from "../priors/cpts";
-import type { Availability, OwnBlock, Settings } from "../storage/db";
+import type { Availability, OwnBlock, PlanRun, Settings } from "../storage/db";
 import type { Loaded } from "./open";
 import { Tonight } from "./Tonight";
-import { dayBudget, type Hours as CalendarHours } from "../calendar/freebusy";
+import { LastRun } from "./LastRun";
+import { dayBudget, dropToken, SIGNED_OUT, type Hours as CalendarHours } from "../calendar/freebusy";
 import type { CourseCache, Submission } from "../canvas/load";
 import { Courses } from "./Courses";
 import { confirmDueAt } from "../canvas/undated";
@@ -34,7 +35,19 @@ export function App({
   connect,
   calendarFetch,
   ownBlocks = [],
+  planToday,
+  lastRun,
+  silentConnect,
+  forgetToken = dropToken,
 }: {
+  /** Removes a token Google rejected from Chrome's cache (calendar/freebusy dropToken). */
+  forgetToken?: (token: string) => Promise<void>;
+  /** A token without any prompt (calendar/freebusy silentToken), asked for on open only if the student connected before. */
+  silentConnect?: () => Promise<string | null>;
+  /** Re-plans today (planner/replan.ts) with the token from Connect, or null to plan without writing. Omit to hide the button. */
+  planToday?: (token: string | null) => Promise<PlanRun>;
+  /** The last stored plan run (nightly or Plan today). */
+  lastRun?: PlanRun;
   /** Study blocks the planner wrote to Google Calendar; free/busy removes them from busy time. */
   ownBlocks?: OwnBlock[];
   /** Starts Google sign-in and returns a token. Omit to hide the Connect button. */
@@ -81,13 +94,47 @@ export function App({
   const ok = () => setFailed(false);
   const fail = () => setFailed(true);
   const [cal, setCal] = useState<CalendarHours | undefined>();
+  const [token, setToken] = useState<string | null>(null);
+  const [run, setRun] = useState(lastRun);
+  const [planning, setPlanning] = useState(false);
+  const [planError, setPlanError] = useState<string | null>(null);
+  // A student who clicked Connect in an earlier popup: Chrome is asked for the token without a prompt (silentToken).
+  // Never asked at all for a student who never connected.
+  const [signedOut, setSignedOut] = useState(false);
+  /** Today's budget with token `t`; a token Google rejects is dropped from Chrome and Connect is offered again. */
+  const applyToken = async (t: string, a: Availability) => {
+    const h = await dayBudget(t, a, "today", new Date(), ownBlocks, calendarFetch);
+    if (h.expired) await forgetToken(t);
+    setToken(h.expired ? null : t);
+    setSignedOut(!!h.expired);
+    setCal(h);
+  };
+  useEffect(() => {
+    if (!silentConnect || !settings.calendar_connected) return;
+    void silentConnect().then((t) => (t ? applyToken(t, initialAvailability) : undefined));
+  }, []); // once, on open: the props are the popup's opening state
   const connectCal = async () => {
-    const now = new Date();
     try {
-      setCal(await dayBudget(await connect!(), availability, "today", now, ownBlocks, calendarFetch));
+      const t = await connect!();
+      if (!prefs.calendar_connected) savePrefs({ ...prefs, calendar_connected: true });
+      await applyToken(t, availability);
     } catch {
-      setCal({ ...(await dayBudget(null, availability, "today", now)), note: "Could not sign in to Google Calendar; using your manual hours." });
+      setCal({ ...(await dayBudget(null, availability, "today", new Date())), note: "Could not sign in to Google Calendar; using your manual hours." });
     }
+  };
+  const runPlanToday = () => {
+    setPlanning(true);
+    setPlanError(null);
+    planToday!(token)
+      .then((r) => {
+        setRun(r);
+        // replanDay already dropped a token Google rejected; offer Connect again.
+        if (r.message.includes(SIGNED_OUT)) {
+          setToken(null);
+          setSignedOut(true);
+        }
+      }, (e) => setPlanError(`Could not plan today: ${e instanceof Error ? e.message : String(e)}`))
+      .finally(() => setPlanning(false));
   };
   const courses = visibleCourses(allCourses, prefs, new Date());
   const savePrefs = (next: Settings) => {
@@ -101,7 +148,7 @@ export function App({
       {step && <p role="status">{step}</p>}
       {errors.map((m) => <p role="alert" key={m}>{m}</p>)}
       {notes.map((m) => <p role="note" key={m}>{m}</p>)}
-      {connect && !cal && <button onClick={connectCal}>Connect Google Calendar</button>}
+      {connect && (!cal || signedOut) && <button onClick={connectCal}>Connect Google Calendar</button>}
       {cal?.note && <p role="note">{cal.note}</p>}
       <MyCourses
         courses={allCourses}
@@ -118,7 +165,11 @@ export function App({
         targets={prefs.targets ?? {}}
         onTarget={(id, t) => savePrefs({ ...prefs, targets: { ...prefs.targets, [id]: t } })}
         onPreset={(p: LambdaPreset) => savePrefs({ ...prefs, lambda_preset: p })}
+        onPlanToday={planToday && runPlanToday}
+        planning={planning}
       />
+      {planError && <p role="alert">{planError}</p>}
+      {run && <LastRun run={run} />}
       <Hours availability={availability} onSave={(a) => saveAvailability(putAvailability, a).then(() => setAvailability(a))} />
       <Timer courses={courses} save={putSession} />
       <Undated

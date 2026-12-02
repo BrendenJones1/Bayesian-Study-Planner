@@ -17,9 +17,19 @@ describe("criterion 1: extension is Vite + TS + React, MV3, host permission only
     expect(manifest).not.toHaveProperty("content_scripts");
   });
 
-  it("requests only the idle and identity API permissions", () => {
-    expect(manifest.permissions).toEqual(["idle", "identity"]);
+  it("requests only the idle and identity API permissions, plus alarms for the nightly re-plan (issue 205)", () => {
+    expect(manifest.permissions).toEqual(["idle", "identity", "alarms"]);
   });
+
+  it("issue 205: the only background entry is the module service worker background.js, and the build emits it at the dist root", () => {
+    expect(manifest.background).toEqual({ service_worker: "background.js", type: "module" });
+    execSync("npx vite build", { stdio: "pipe" });
+    expect(existsSync("dist/background.js")).toBe(true);
+    const worker = readFileSync("dist/background.js", "utf8");
+    expect(worker).toContain("onAlarm");
+    // A service worker has no DOM.
+    expect(worker).not.toMatch(/\bdocument\.|\bwindow\./);
+  }, 120_000);
 
   it("issues 61 and 195: oauth2 block asks only for the calendar.freebusy and calendar.events scopes", () => {
     expect(manifest.oauth2.scopes).toEqual([FREEBUSY_SCOPE, EVENTS_SCOPE]);
@@ -51,8 +61,8 @@ describe("issue 60: MVP package", () => {
     expect(js).toContain(bundledCpts.built_at);
   }, 120_000);
 
-  it("permissions are exactly [idle, identity] and hosts exactly canvas.ubc.ca, Google freeBusy and the Google events endpoint", () => {
-    expect(manifest.permissions).toEqual(["idle", "identity"]);
+  it("permissions are exactly [idle, identity, alarms] and hosts exactly canvas.ubc.ca, Google freeBusy and the Google events endpoint", () => {
+    expect(manifest.permissions).toEqual(["idle", "identity", "alarms"]);
     expect(manifest.host_permissions).toEqual(["https://canvas.ubc.ca/*", FREEBUSY_URL, EVENTS_HOST]);
   });
 });
