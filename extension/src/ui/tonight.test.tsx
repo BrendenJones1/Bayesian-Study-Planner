@@ -191,6 +191,26 @@ describe("issue 206 criteria: the v3 EU table and today's plan", () => {
     expect(planLine().textContent).toContain("PHYS_O 111 001 2026W1 0 h");
   });
 
+  it("uses the student's saved module choice: an exam added by hand with 3 modules is planned on exactly those modules", async () => {
+    const base = fixture(1, "MATH_O 100 001 2026W1", "2026-12-10");
+    const noFinal = { ...base.course, items: base.course.items.slice(0, 8) }; // Canvas has no final yet
+    const saved: CourseCache[] = [];
+    render(<App save={async (c) => void saved.push(c)} initial={[noFinal]} submissions={base.submissions} availability={free} />);
+    expect(screen.queryByRole("heading", { name: "Tonight" })).toBeNull();
+    fireEvent.change(screen.getByLabelText("Exam title"), { target: { value: "Final exam" } });
+    fireEvent.change(screen.getByLabelText("Exam date"), { target: { value: "2026-12-10" } });
+    // The form proposes the five modules since the midterm (Weeks 3 to 7); the student keeps Weeks 3 to 5.
+    for (const week of ["Week 6", "Week 7"]) fireEvent.click(screen.getByLabelText(week));
+    fireEvent.click(screen.getByRole("button", { name: "Add exam" }));
+    await screen.findByText(/^Plan for today/);
+    const stored = saved.at(-1)!;
+    const exam = stored.items.at(-1)!;
+    expect([exam.added_by_you, exam.covered_modules]).toEqual([true, [103, 104, 105]]);
+    const q = buildGradeQuery(stored, base.submissions, exam, NOON, cptsV3, { target: 72, studySoFar: null, planned: NOON }).query!;
+    expect(q.K).toBe(3); // the saved choice, not the five modules coverage.ts would give
+    expect(rowsOf("MATH_O 100 001 2026W1").map((r) => r[1])).toEqual(ACTIONS.map((h) => pFinalAtLeast(cptsV3, q, h, 72).toFixed(4)));
+  });
+
   it("Copy says 'students like you' and never 'you will' (rule 6); a test scans the rendered text", async () => {
     // Every kind of card: tables, a bounded course, a course without enough data, an undated exam.
     await setupFx([cosc, math, phys, { course: course(9, "ANTH 100", [item("final", "exam", 4)]), submissions: [] }, { course: course(10, "HIST 104", [item("f", "exam", null)]), submissions: [] }]);
