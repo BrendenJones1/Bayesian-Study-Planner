@@ -29,6 +29,18 @@ Every learned table is a count of rows in one CSV, smoothed with add-one (Laplac
 | #1 Course difficulty (root prior, one data point per presentation) | `oulad_module_difficulty.csv` | 22 | 1 | 2 | 11.0 | 22 | 0 | pass |
 | #2 Study so far (root prior) | `oulad_mastery.csv` | 124,729 | 1 | 2 | 62,364.5 | 124,729 | 0 | pass |
 
+## Does expected stress rise with load? (#18, #16)
+
+Computed from the committed `priors/tables/cpts-v3.json`, not altered, with the stress weights 0 / 0.5 / 1 on low / med / high (`STRESS_WEIGHTS` in `bsp_priors/constants_v3.py`). E[stress next] is the weighted mean of a learned row of #18; "yes" means it never falls as the load goes low, med, high. The result depends on the weights as well as on the data, and the data are small (`docs/design-v3.md`, Stress network).
+
+| Stress now | E[stress next], Load tomorrow = low | E[stress next], Load tomorrow = med | E[stress next], Load tomorrow = high | Non-decreasing in load |
+| --- | --- | --- | --- | --- |
+| low | 0.3091 | 0.3561 | 0.4048 | yes |
+| med | 0.4639 | 0.5287 | 0.5108 | no (falls by up to 0.0179) |
+| high | 0.6682 | 0.7000 | 0.7134 | yes |
+
+The same check on #16, P(Stress now | Load now): E[stress now] at Load now = low 0.4373, med 0.5035, high 0.5030; non-decreasing in load: no (falls by up to 0.0005).
+
 ## Flagged
 
 - #10 Exam standing, full 27-row view: Overall mastery x Preparation x Exam difficulty: 18 of 27 parent combinations have no data.
