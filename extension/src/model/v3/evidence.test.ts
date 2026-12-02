@@ -530,11 +530,45 @@ describe("Q30: an undated graded item is dated at its grading time", () => {
     }
   });
 
-  it("Q30: no leakage (5b): a grading time at or after now does not count, and neither does a grade submitted after now", () => {
-    for (const g of [NOW, at("2026-12-04"), "2026-12-03T20:00:01Z"]) {
+  // The grading times around now (NOW is 2026-12-03T20:00:00Z): these must not count, and the second before must.
+  const NOT_YET = [NOW, "2026-12-03T20:00:01Z", at("2026-12-04")];
+  const JUST_BEFORE = "2026-12-03T19:59:59Z";
+
+  it("Q30: no leakage (5b): a grading time at now, just after now or the day after does not reach coursework %, mastery or difficulty; just before now does", () => {
+    const without4 = build({}, course, submissions.filter((s) => s.item_id !== "assignment:4")).query!.evidence;
+    const dated = build().query!.evidence;
+    expect(without4.coursework_pct).not.toBe(dated.coursework_pct); // so the coursework bin can tell the two apart
+    for (const g of NOT_YET) {
       const { c, subs } = undated(g);
-      expect(build({}, c, subs).query!.evidence).not.toHaveProperty("mastery_1");
+      const ev = build({}, c, subs).query!.evidence;
+      expect(ev, g).toEqual(without4); // the whole evidence, coursework % included, is as if the item were not graded
+      expect(ev.coursework_pct).toBe(without4.coursework_pct);
+      expect(ev).not.toHaveProperty("mastery_1");
     }
+    const { c, subs } = undated(JUST_BEFORE);
+    expect(build({}, c, subs).query!.evidence).toEqual(dated);
+  });
+
+  it("Q30: no leakage (5b), the course pool alone: an undated item with statistics graded at or after now is not in the pool that mastery is ranked against, one graded just before now is", () => {
+    // Assignment 8 (module 107), undated, with statistics that put every score at the bottom of the pool's mixture.
+    const low = stats(0, 0.1, 0.2, 0.3, 0.4, 0.2);
+    const pool = (g: string) => ({
+      c: { ...course, items: course.items.map((i) => (i.item_id === "assignment:8" ? { ...i, due_at: null, class_stats: low } : i)) },
+      subs: [...submissions, { ...sub("assignment:8", 0.5, "2026-12-01"), due_at: null, graded_at: g }],
+    });
+    for (const g of NOT_YET) {
+      const { c, subs } = pool(g);
+      const ev = build({}, c, subs).query!.evidence;
+      expect(ev.mastery_3, g).toBe("low"); // ranked against assignments 1, 2, 4 and 6 only: 0.5 is at 0.222 of the mixture
+      expect(ev).not.toHaveProperty("mastery_5"); // and the item's own score is not evidence for module 107
+    }
+    const { c, subs } = pool(JUST_BEFORE);
+    const ev = build({}, c, subs).query!.evidence;
+    expect(ev.mastery_3).toBe("med"); // with it in the pool 0.5 is at 0.3775 of the mixture
+    expect(ev).toHaveProperty("mastery_5");
+  });
+
+  it("Q30: no leakage (5b): a grade submitted after now does not count even when its grading time is before now", () => {
     const { c, subs } = undated(GRADED);
     const late = subs.map((s) => (s.item_id === "assignment:4" ? { ...s, submitted_at: at("2026-12-05") } : s));
     expect(build({}, c, late).query!.evidence).not.toHaveProperty("mastery_1");
@@ -543,14 +577,16 @@ describe("Q30: an undated graded item is dated at its grading time", () => {
     expect(build({}, course, future).query!.evidence.mastery_1).toBe("high");
   });
 
-  it("Q30: bounds use it: undated, poorly graded coursework puts the target out of reach once its grading time is known, and gives no bound or current grade without one", () => {
-    const poor = (gradedAt: string | null) => {
-      const ids = ["assignment:1", "assignment:2", "assignment:3", "assignment:4", "assignment:5", "assignment:6"];
-      return {
-        c: { ...course, items: course.items.map((i) => (ids.includes(i.item_id) ? { ...i, due_at: null } : i)) },
-        subs: ids.map((id) => ({ ...sub(id, 0.05, "2026-09-20"), due_at: null, graded_at: gradedAt })),
-      };
+  /** Every graded item undated and scored 5%, each graded at `gradedAt`: out of reach at the 76% target once they count. */
+  const poor = (gradedAt: string | null) => {
+    const ids = ["assignment:1", "assignment:2", "assignment:3", "assignment:4", "assignment:5", "assignment:6"];
+    return {
+      c: { ...course, items: course.items.map((i) => (ids.includes(i.item_id) ? { ...i, due_at: null } : i)) },
+      subs: ids.map((id) => ({ ...sub(id, 0.05, "2026-09-20"), due_at: null, graded_at: gradedAt })),
     };
+  };
+
+  it("Q30: bounds use it: undated, poorly graded coursework puts the target out of reach once its grading time is known, and gives no bound or current grade without one", () => {
     const known = poor(GRADED);
     expect(build({}, known.c, known.subs).bound).toMatchObject({ p: 0, reason: "out of reach" });
     const unknown = poor(null);
@@ -558,5 +594,16 @@ describe("Q30: an undated graded item is dated at its grading time", () => {
     expect(r.bound).toBeNull();
     expect(r.query).toBeNull();
     expect(r.notes.join(" ")).toMatch(/No graded coursework/);
+  });
+
+  it("Q30: no leakage (5b) in bounds: grading times at or after now settle nothing, and one just before now does", () => {
+    for (const g of NOT_YET) {
+      const { c, subs } = poor(g);
+      const r = build({}, c, subs);
+      expect(r.bound, g).toBeNull();
+      expect(r.query).toBeNull();
+    }
+    const { c, subs } = poor(JUST_BEFORE);
+    expect(build({}, c, subs).bound).toMatchObject({ p: 0, reason: "out of reach" });
   });
 });

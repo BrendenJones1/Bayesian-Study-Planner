@@ -79,7 +79,10 @@ export interface CourseCache {
 export interface Submission {
   item_id: string;
   submitted_at: string | null; // null for instructor-entered grades (e.g. paper exams)
-  /** When Canvas says the grade was entered (the submission's `graded_at`, already in the GET response). Dates an item that has no due date (docs/design-v3.md, Inputs and evidence). Absent in records stored before it was kept. */
+  /**
+   * When Canvas says the grade was entered (the submission's `graded_at`, already in the GET response). Dates an item
+   * that has no due date (docs/design-v3.md, Inputs and evidence). Absent in records stored before it was kept.
+   */
   graded_at?: string | null;
   due_at: string | null;
   score: number | null; // fraction of points possible in [0, 1]; null when late/missing and not scored

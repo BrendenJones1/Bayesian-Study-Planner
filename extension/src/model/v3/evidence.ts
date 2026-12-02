@@ -196,7 +196,7 @@ export function buildGradeQuery(
   const nowMs = new Date(now).getTime();
   const mine = new Map(submissions.map((s) => [s.item_id, s]));
   const pool = course.items.filter((i) => {
-    const dated = i.due_at ?? mine.get(i.item_id)?.graded_at; // an undated item counts at its grading time (Q30)
+    const dated = datedAt(i, mine.get(i.item_id)); // the one dating rule of gradedBefore: an undated item counts at its grading time (Q30)
     return i.item_id !== exam.item_id && i.type !== "exam" && i.type !== "midterm" && hasStats(i) && dated != null && Date.parse(dated) < nowMs;
   });
   const inPool = new Set(pool.map((i) => i.item_id));
