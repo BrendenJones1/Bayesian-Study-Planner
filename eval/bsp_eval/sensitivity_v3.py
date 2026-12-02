@@ -50,6 +50,7 @@ from bsp_priors.constants_v3 import (
     LEVELS3,
     LOAD_WINDOW_DAYS,
     PREP_SPACING,
+    STRESS_WEIGHTS,
     THETA,
 )
 from bsp_priors.hand_built_v3 import load_tomorrow_table, preparation_table
@@ -107,10 +108,17 @@ class Cell(NamedTuple):
     plan: dict[str, int]  # hours per course, in exam order
     H: int  # hours budget the plan was chosen within
     load: str  # "load now / base load tomorrow" levels the stress network was given
+    s0: float  # E[stress next] at 0 h total, under the weights the plan was chosen with
+    s5: float  # E[stress next] at 5 h total
 
     @property
     def total(self) -> int:
         return sum(self.plan.values())
+
+    @property
+    def dstress(self) -> float:
+        """Change in E[stress next] from 0 h to 5 h, with its sign."""
+        return self.s5 - self.s0
 
 
 Variant = Callable[[Persona], Cell]
@@ -128,6 +136,8 @@ class Sweep:
     baseline: dict[str, Cell] = field(default_factory=dict)  # each student's plan at the committed value
     show_h: bool = False  # print the hours budget H in each cell
     show_load: bool = False  # print the load levels in each cell
+    show_stress: bool = False  # print the change in E[stress next] from 0 h to 5 h in each cell
+    extra: list[str] = field(default_factory=list)  # lines (a small table) printed after the notes
     design_range: bool = True  # False for a table beyond the design's stated range
     not_swept: str | None = None  # why this number is not swept here, with the command that would
     caveat: str = ""  # said next to the constant wherever its result is summarised
@@ -175,12 +185,12 @@ def plan_cell(persona: Persona, cpts: dict, *, cap: int = DAILY_CAP_HOURS, lam: 
     H, _, source = budget(DEFAULT_DATE, busy, persona.hours, stored_records(persona, DEFAULT_DATE), cap=cap)
     day = decide(persona, cpts, DEFAULT_DATE, H, persona.lam, source)
     load = f"{day.stress_evidence['load_now']} / {day.stress_evidence['base_load_tomorrow']}"
-    if lam is None and weights is None:
-        return Cell(day.plan, H, load)
     s = day.s if weights is None else _weighted_curve(cpts, day.stress_evidence, len(day.s) - 1, weights)
+    if lam is None and weights is None:
+        return Cell(day.plan, H, load, s[0], s[5])
     fixed = [b is not None for b in day.bounds]
     plan = compare(day.p, s, day.lam if lam is None else lam, H, fixed=fixed).dp.hours
-    return Cell(dict(zip(day.codes, plan, strict=True)), H, load)
+    return Cell(dict(zip(day.codes, plan, strict=True)), H, load, s[0], s[5])
 
 
 def _run(cpts: dict, *, persona_fn: Callable[[Persona], Persona] | None = None, **kw) -> Variant:
@@ -332,9 +342,12 @@ def build_sweeps(base: dict) -> list[Sweep]:
     sweeps.append(_load_cuts(base))
     sweeps.append(_sweep("STRESS_WEIGHTS", "STRESS_WEIGHTS", "0 / 0.25 / 1 and 0 / 0.75 / 1",
                          "The weights on Stress next = low / med / high in E[stress next]; the stress network and "
-                         "every probability are the committed ones, and the DP is run again.",
+                         "every probability are the committed ones, and the DP is run again. Each cell also gives the "
+                         "change in E[stress next] from 0 h to 5 h with its sign: a plus sign means more study raises "
+                         "E[stress next], a minus sign means it lowers it.",
                          [("0 / 0.5 / 1 (committed)", run)]
-                         + [(" / ".join(f"{w:g}" for w in ws), _run(base, weights=ws)) for ws in WEIGHT_SETS], run))
+                         + [(" / ".join(f"{w:g}" for w in ws), _run(base, weights=ws)) for ws in WEIGHT_SETS], run,
+                         show_stress=True, extra=why_table(base)))
     sweeps.append(not_swept("MODULE_DIFFICULTY_POINTS", "3 and 8 points",
                             "It cuts class means into easy / med / hard when the OULAD module-difficulty table #5 is "
                             "counted and for the extension's evidence; the personas carry difficulty levels directly.",
@@ -437,6 +450,44 @@ def _linking(base: dict) -> Sweep:
     return sw
 
 
+def stress_direction(d: float) -> str:
+    """The sign of a change in E[stress next], at the four decimals the file prints."""
+    return "rises" if d >= 5e-5 else "falls" if d <= -5e-5 else "is flat"
+
+
+def why_table(base: dict, stress_now: str = "high") -> list[str]:
+    """Why the sign of the hours effect depends on the weights: the learned P(Stress next | Stress now, Load tomorrow).
+
+    One row per Load tomorrow level for one Stress now level, with E[stress next] under each weights setting.
+    More study moves Load tomorrow up (#17), so reading down the rows is what more study does to E[stress next].
+    """
+    t = base["tables"]["stress_next"]
+    assert t["parents"] == ["stress_now", "load_tomorrow"]
+    i = t["parent_states"]["stress_now"].index(stress_now)
+    sets = [tuple(STRESS_WEIGHTS), *WEIGHT_SETS]
+    names = [" / ".join(f"{w:g}" for w in ws) for ws in sets]
+    intro = (
+        f"Why the sign depends on the weights: the learned table #18, P(Stress next | Stress now = {stress_now}, Load "
+        "tomorrow), as Load tomorrow goes low, med, high (more study moves load tomorrow up, #17), and E[stress next] "
+        f"under each weights setting ({stress_now} is the tap of the far-below and struggling students)."
+    )
+    out = [intro, "",
+           "| Load tomorrow | " + " | ".join(f"P({x})" for x in t["states"]) + " | "
+           + " | ".join(f"E at {n}" for n in names) + " |",
+           "| --- | " + " | ".join("---" for _ in [*t["states"], *names]) + " |"]
+    es = []
+    for j, load in enumerate(t["parent_states"]["load_tomorrow"]):
+        probs = t["values"][i][j]
+        es.append([sum(w * p for w, p in zip(ws, probs, strict=True)) for ws in sets])
+        out.append(f"| {load} | " + " | ".join(f"{p:.4f}" for p in probs) + " | " + " | ".join(f"{e:.4f}" for e in es[-1])
+                   + " |")
+    mono = ["non-decreasing" if all(es[k + 1][c] >= es[k][c] - 1e-12 for k in range(len(es) - 1)) else "not monotone"
+            for c in range(len(sets))]
+    out += ["", "E[stress next] as Load tomorrow goes low to med to high is "
+            + "; ".join(f"{m} at {n}" for m, n in zip(mono, names, strict=True)) + ".", ""]
+    return out
+
+
 def build_joint(base: dict) -> tuple[dict, dict]:
     """The lambda x theta table for the three personas: plan at each pair, and the plan at lambda 0.4, theta 0.2."""
     per_theta = {t: with_load_tomorrow(base, theta=t) for t in JOINT_THETAS}
@@ -493,6 +544,8 @@ def _cell(c: Cell, base: Cell, sw: Sweep) -> str:
         text += f" (H {c.H})"
     if sw.show_load:
         text += f" (load {c.load})"
+    if sw.show_stress:
+        text += f" (E[stress] 0 to 5 h {c.dstress:+.4f})"
     return text + (" **[differs]**" if c.plan != base.plan else "")
 
 
@@ -512,7 +565,7 @@ def _sweep_text(sw: Sweep) -> list[str]:
     out += ["", ("Result: " + (f"the plan differs from the committed one for {_who(changes)}." if changes else NO_CHANGE + "."))
             + ("" if sw.design_range else " (A table beyond the three presets: outside the design's range.)")]
     out += [""] + [f"- {n}" for n in sw.notes] + ([""] if sw.notes else [])
-    return out
+    return out + sw.extra
 
 
 def _joint_text(report: Report) -> list[str]:
@@ -598,6 +651,29 @@ def _rows_text(pairs: list[tuple[str, float]]) -> str:
 STRESS_SIDE = ("THETA", "CRAM", "STRESS_WEIGHTS", "LOAD_WINDOW_DAYS", "LOAD_CUTS")
 
 
+def _stress_sign_text(sw: Sweep) -> str:
+    """For each weights setting, the direction of E[stress next] from 0 h to 5 h, and whether a plan change is a flip."""
+    parts = []
+    for label, cells in sw.rows:
+        groups = {k: [n for n, c in cells.items() if stress_direction(c.dstress) == k] for k in ("rises", "falls", "is flat")}
+        parts.append(f"at {label} from 0 h to 5 h E[stress next] "
+                     + ", ".join(f"{k} for {', '.join(v)}" for k, v in groups.items() if v))
+    text = "STRESS_WEIGHTS, direction of the hours effect: " + "; ".join(parts) + ". "
+    for label, cells in sw.rows:
+        changed = [n for n, c in cells.items() if c.plan != sw.baseline[n].plan]
+        if not changed:
+            continue
+        flipped = [n for n in changed if stress_direction(cells[n].dstress) != stress_direction(sw.baseline[n].dstress)]
+        moves = "; ".join(f"{n} {sw.baseline[n].s0:.4f} to {sw.baseline[n].s5:.4f} at the committed weights, "
+                          f"{cells[n].s0:.4f} to {cells[n].s5:.4f} here" for n in flipped)
+        text += (f"At {label} the plan changes for {', '.join(changed)}; the direction of the hours effect differs from the "
+                 f"committed weights for {', '.join(flipped) or 'none of them'}" + (f" ({moves})" if flipped else "")
+                 + (". So the plan changes because the direction of the stress effect flips, not because the stress cost "
+                    "is larger." if flipped == changed else
+                    f". The plan changes without a flip for {', '.join(n for n in changed if n not in flipped)}."))
+    return text
+
+
 def findings(report: Report) -> list[str]:
     """The headline findings, computed from the tables so they cannot disagree with them."""
     swept = {s.constant: s for s in report.sweeps if not s.not_swept and s.design_range}
@@ -627,7 +703,7 @@ def findings(report: Report) -> list[str]:
         "Smallest lambda in the wider sweep at which the plan differs from the plan at 0.1 / at which every course gets 0 h: "
         + "; ".join(f"{n} {never if a is None else f'{a:g}'} / {never if b is None else f'{b:g}'}" for n, (a, b) in first.items())
         + f". Lambda {beyond} are {OUT_OF_RANGE} (the design's range is the three presets 0.1, 0.4, 1.0), so every "
-        f"threshold above 1.0 is outside it too. Behind it: from 0 h to 5 h E[stress next] rises by {min(dS):.4f} to {max(dS):.4f} across the five students "
+        f"threshold above 1.0 is outside it too. Behind it: from 0 h to 5 h E[stress next] (committed weights 0 / 0.5 / 1) rises by {min(dS):.4f} to {max(dS):.4f} across the five students "
         f"(about {max(dS) / 5:.4f} per hour at most; flat when tomorrow's load is already high), while P(final >= t) changes by "
         f"{min(gains):+.4f} to {max(gains):+.4f} for the courses the bounds do not settle, and is lower at some hour than at the "
         f"hour before for {len(falls)} of the {len(report.context)} planned courses of these five students. At lambda 0.4 the stress cost of 5 h is at most "
@@ -637,7 +713,8 @@ def findings(report: Report) -> list[str]:
     hit = [n for n in MAIN if any(n in w for w in side.values())]
     out.append("Stress-side assumptions, each over its own range, change the plan of: "
                + "; ".join(f"{c} ({', '.join(w) or 'no student'})" for c, w in side.items())
-               + f". Main personas whose plan any of them changes: {', '.join(hit) or 'none'}.")
+               + f". Main personas whose plan any of them changes: {', '.join(hit) or 'none'}. "
+               + _stress_sign_text(swept["STRESS_WEIGHTS"]))
 
     j = joint_stats(report)
     out.append(

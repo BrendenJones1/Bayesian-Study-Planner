@@ -1,8 +1,8 @@
 # Sensitivity sweeps of the assumed numbers (v3): findings first, then the tables
 
 - Of the 14 assumed numbers swept here over the design's stated ranges, 11 change at least one student's plan. Ordered by how many (student, value) cells differ from the committed plan: STUDY_SPACING_CUTS 7 (typical, advanced, mixed, struggling, far-below) [a whole level for every observed course at once, an upper bound for a +/- 1 shift of a cut]; PREP_BASE 6 (typical, advanced, mixed, struggling); PREP_DIMINISH 5 (struggling, mixed, typical, advanced); PREP_GAIN 4 (advanced, mixed, struggling); DAILY_CAP_HOURS 3 (struggling, typical, mixed); MASTERY_RANK_SCOPE 3 (struggling, far-below, mixed); THETA 2 (far-below); LAMBDA_PRESETS 2 (far-below); LOAD_WINDOW_DAYS 2 (far-below); STRESS_WEIGHTS 2 (advanced, far-below); CRAM 1 (far-below). No plan changes for any of the five students under: PREP_SPACING, LOAD_CUTS, LINKING_MIN_STUDENTS. PREP_WINDOW_DAYS and MODULE_DIFFICULTY_POINTS are not swept here: they need the raw OULAD rebuild.
-- The three lambda presets (0.1, 0.4, 1.0) give the same plan for 3 of the 3 main personas. Smallest lambda in the wider sweep at which the plan differs from the plan at 0.1 / at which every course gets 0 h: struggling 5 / 10; typical never in 0.1 to 50 / never in 0.1 to 50; advanced 10 / 20. Lambda 2, 5, 10, 20, 50 are outside the design's range (the design's range is the three presets 0.1, 0.4, 1.0), so every threshold above 1.0 is outside it too. Behind it: from 0 h to 5 h E[stress next] rises by 0.0000 to 0.0134 across the five students (about 0.0027 per hour at most; flat when tomorrow's load is already high), while P(final >= t) changes by +0.0046 to +0.0445 for the courses the bounds do not settle, and is lower at some hour than at the hour before for 0 of the 12 planned courses of these five students. At lambda 0.4 the stress cost of 5 h is at most 0.0054.
-- Stress-side assumptions, each over its own range, change the plan of: THETA (far-below); CRAM (far-below); STRESS_WEIGHTS (advanced, far-below); LOAD_WINDOW_DAYS (far-below); LOAD_CUTS (no student). Main personas whose plan any of them changes: advanced.
+- The three lambda presets (0.1, 0.4, 1.0) give the same plan for 3 of the 3 main personas. Smallest lambda in the wider sweep at which the plan differs from the plan at 0.1 / at which every course gets 0 h: struggling 5 / 10; typical never in 0.1 to 50 / never in 0.1 to 50; advanced 10 / 20. Lambda 2, 5, 10, 20, 50 are outside the design's range (the design's range is the three presets 0.1, 0.4, 1.0), so every threshold above 1.0 is outside it too. Behind it: from 0 h to 5 h E[stress next] (committed weights 0 / 0.5 / 1) rises by 0.0000 to 0.0134 across the five students (about 0.0027 per hour at most; flat when tomorrow's load is already high), while P(final >= t) changes by +0.0046 to +0.0445 for the courses the bounds do not settle, and is lower at some hour than at the hour before for 0 of the 12 planned courses of these five students. At lambda 0.4 the stress cost of 5 h is at most 0.0054.
+- Stress-side assumptions, each over its own range, change the plan of: THETA (far-below); CRAM (far-below); STRESS_WEIGHTS (advanced, far-below); LOAD_WINDOW_DAYS (far-below); LOAD_CUTS (no student). Main personas whose plan any of them changes: advanced. STRESS_WEIGHTS, direction of the hours effect: at 0 / 0.5 / 1 (committed) from 0 h to 5 h E[stress next] rises for struggling, advanced, far-below, is flat for typical, mixed; at 0 / 0.25 / 1 from 0 h to 5 h E[stress next] rises for struggling, advanced, far-below, is flat for typical, mixed; at 0 / 0.75 / 1 from 0 h to 5 h E[stress next] falls for struggling, advanced, far-below, is flat for typical, mixed. At 0 / 0.75 / 1 the plan changes for advanced, far-below; the direction of the hours effect differs from the committed weights for advanced, far-below (advanced 0.5068 to 0.5163 at the committed weights, 0.6254 to 0.6053 here; far-below 0.7000 to 0.7134 at the committed weights, 0.7767 to 0.7591 here). So the plan changes because the direction of the stress effect flips, not because the stress cost is larger.
 - Joint lambda x theta (three personas; lambda 0.4, 1, 5, 20 by theta 0.2, 0.3, 0.5, 1.0). Lambda within the presets (0.4 and 1.0) changes the plan in 0 of 12 (persona, theta) cells (none); including lambda 5 and 20, outside the design's range, in 8 of 12. Theta within 0.2 to 0.3 changes the plan in 2 of 12 (persona, lambda) rows (struggling at 5; advanced at 5); including theta 0.5 and 1.0, outside the design's range, in 2 of 12 (struggling at 5; advanced at 5). Within both ranges (lambda 0.4 and 1.0, theta 0.2 and 0.3) 0 of 12 cells differ from the persona's committed plan.
 - These are reports for the project owner's decisions on the lambda presets and the stress model's assumed strength. Nothing in this file was tuned: no constant, table, persona or scenario was changed, and no range was widened to make a sweep show a change. A sweep that shows none is the result.
 
@@ -213,15 +213,25 @@ Result: no plan changes anywhere in the range.
 
 ### STRESS_WEIGHTS
 
-What was varied: The weights on Stress next = low / med / high in E[stress next]; the stress network and every probability are the committed ones, and the DP is run again.
+What was varied: The weights on Stress next = low / med / high in E[stress next]; the stress network and every probability are the committed ones, and the DP is run again. Each cell also gives the change in E[stress next] from 0 h to 5 h with its sign: a plus sign means more study raises E[stress next], a minus sign means it lowers it.
 
 | Value tried | struggling (MATH 100 / CHEM 121 / ECON 101) | typical (MATH 200 / COSC 111 / MATH 221) | advanced (MATH 101 / ECON 101) | far-below (MATH 100) | mixed (MATH 101 / MATH 200 / CHEM 121) |
 | --- | --- | --- | --- | --- | --- |
-| 0 / 0.5 / 1 (committed) | 0/3/3 = 6 h | 2/2/1 = 5 h | 1/1 = 2 h | 0 = 0 h | 1/3/2 = 6 h |
-| 0 / 0.25 / 1 | 0/3/3 = 6 h | 2/2/1 = 5 h | 1/1 = 2 h | 0 = 0 h | 1/3/2 = 6 h |
-| 0 / 0.75 / 1 | 0/3/3 = 6 h | 2/2/1 = 5 h | 4/1 = 5 h **[differs]** | 5 = 5 h **[differs]** | 1/3/2 = 6 h |
+| 0 / 0.5 / 1 (committed) | 0/3/3 = 6 h (E[stress] 0 to 5 h +0.0134) | 2/2/1 = 5 h (E[stress] 0 to 5 h +0.0000) | 1/1 = 2 h (E[stress] 0 to 5 h +0.0095) | 0 = 0 h (E[stress] 0 to 5 h +0.0134) | 1/3/2 = 6 h (E[stress] 0 to 5 h +0.0000) |
+| 0 / 0.25 / 1 | 0/3/3 = 6 h (E[stress] 0 to 5 h +0.0443) | 2/2/1 = 5 h (E[stress] 0 to 5 h +0.0000) | 1/1 = 2 h (E[stress] 0 to 5 h +0.0392) | 0 = 0 h (E[stress] 0 to 5 h +0.0443) | 1/3/2 = 6 h (E[stress] 0 to 5 h +0.0000) |
+| 0 / 0.75 / 1 | 0/3/3 = 6 h (E[stress] 0 to 5 h -0.0175) | 2/2/1 = 5 h (E[stress] 0 to 5 h +0.0000) | 4/1 = 5 h (E[stress] 0 to 5 h -0.0201) **[differs]** | 5 = 5 h (E[stress] 0 to 5 h -0.0175) **[differs]** | 1/3/2 = 6 h (E[stress] 0 to 5 h +0.0000) |
 
 Result: the plan differs from the committed one for advanced at 0 / 0.75 / 1; far-below at 0 / 0.75 / 1.
+
+Why the sign depends on the weights: the learned table #18, P(Stress next | Stress now = high, Load tomorrow), as Load tomorrow goes low, med, high (more study moves load tomorrow up, #17), and E[stress next] under each weights setting (high is the tap of the far-below and struggling students).
+
+| Load tomorrow | P(low) | P(med) | P(high) | E at 0 / 0.5 / 1 | E at 0 / 0.25 / 1 | E at 0 / 0.75 / 1 |
+| --- | --- | --- | --- | --- | --- | --- |
+| low | 0.1455 | 0.3727 | 0.4818 | 0.6682 | 0.5750 | 0.7614 |
+| med | 0.1467 | 0.3067 | 0.5467 | 0.7000 | 0.6233 | 0.7767 |
+| high | 0.1951 | 0.1829 | 0.6220 | 0.7134 | 0.6677 | 0.7591 |
+
+E[stress next] as Load tomorrow goes low to med to high is non-decreasing at 0 / 0.5 / 1; non-decreasing at 0 / 0.25 / 1; not monotone at 0 / 0.75 / 1.
 
 ### MODULE_DIFFICULTY_POINTS
 

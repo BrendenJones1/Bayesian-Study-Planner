@@ -334,3 +334,58 @@ def test_every_constant_in_constants_v3_is_covered_by_a_sweep(report, base):
     structural = {"LEVELS3", "DIFFICULTY3", "DAYS_LEFT", "HOURS", "DECILES", "PCT_BINS", "PCT_EDGES", "K_MIN", "K_MAX",
                   "ROUND_EPS", "ASSUMED_CONSTANTS"}
     assert named - structural == set(constants.ASSUMED_CONSTANTS)
+
+
+# ---- STRESS_WEIGHTS: the sign of the hours effect on E[stress next], and why
+
+def independent_stress_change(persona, base, weights):
+    """E[stress next] at 5 h minus at 0 h, straight from the stress network (not through `plan_cell`)."""
+    day = sc.plan_day(persona, base)
+    net = sv.build_stress_network(base)
+    e = [sum(w * p for w, p in zip(weights, sv.query_stress(net, day.stress_evidence, h), strict=True)) for h in (0, 5)]
+    return e[1] - e[0]
+
+
+def test_stress_weights_report_the_sign_of_the_hours_effect_and_say_the_plan_changes_because_it_flips(report, base):
+    sw = sweep(report, "STRESS_WEIGHTS")
+    assert sw.show_stress
+    sets = [tuple(constants.STRESS_WEIGHTS), *sv.WEIGHT_SETS]
+    for (_, cells), weights in zip(sw.rows, sets, strict=True):
+        for name, persona in sv.STUDENTS.items():
+            assert cells[name].dstress == pytest.approx(independent_stress_change(persona, base, weights), abs=1e-12)
+    committed, mid, high = (cells for _, cells in sw.rows)
+    assert all(c.dstress >= -1e-12 for c in committed.values())  # at the committed weights more study never lowers it
+    falling = [n for n, c in high.items() if sv.stress_direction(c.dstress) == "falls"]
+    assert falling and all(sv.stress_direction(committed[n].dstress) == "rises" for n in falling)  # a flip, not a larger rise
+    assert all(sv.stress_direction(c.dstress) != "falls" for c in mid.values())
+    changed = [n for n, c in high.items() if c.plan != sw.baseline[n].plan]
+    assert changed and set(changed) <= set(falling)  # every plan that changes is one where the sign flipped
+    text = sv.findings(report)[2]
+    assert "STRESS_WEIGHTS, direction of the hours effect: at 0 / 0.5 / 1 (committed)" in text
+    assert f"falls for {', '.join(falling)}" in text
+    assert f"At 0 / 0.75 / 1 the plan changes for {', '.join(changed)}; the direction of the hours effect differs" in text
+    for n in changed:
+        assert (f"{n} {sw.baseline[n].s0:.4f} to {sw.baseline[n].s5:.4f} at the committed weights, "
+                f"{high[n].s0:.4f} to {high[n].s5:.4f} here") in text
+    assert "because the direction of the stress effect flips, not because the stress cost is larger" in text
+
+
+def test_the_why_table_shows_the_learned_stress_next_rows_and_where_e_is_not_monotone(report, base):
+    sw = sweep(report, "STRESS_WEIGHTS")
+    t = base["tables"]["stress_next"]
+    i = t["parent_states"]["stress_now"].index("high")
+    rows = [line for line in sw.extra if line.startswith("| ") and "---" not in line][1:]
+    assert [r.split(" | ")[0].removeprefix("| ") for r in rows] == t["parent_states"]["load_tomorrow"] == ["low", "med", "high"]
+    sets = [tuple(constants.STRESS_WEIGHTS), *sv.WEIGHT_SETS]
+    es = []
+    for j, row in enumerate(rows):
+        probs = t["values"][i][j]
+        es.append([sum(w * p for w, p in zip(ws, probs, strict=True)) for ws in sets])
+        assert row == "| " + f"{t['parent_states']['load_tomorrow'][j]} | " + " | ".join(f"{p:.4f}" for p in probs) \
+            + " | " + " | ".join(f"{e:.4f}" for e in es[-1]) + " |"
+    nondecreasing = [all(es[k + 1][c] >= es[k][c] for k in range(2)) for c in range(3)]
+    assert nondecreasing == [True, True, False]  # only 0 / 0.75 / 1 is not monotone in load
+    last = sw.extra[-2]
+    assert last.startswith("E[stress next] as Load tomorrow goes low to med to high is non-decreasing at 0 / 0.5 / 1; "
+                           "non-decreasing at 0 / 0.25 / 1; not monotone at 0 / 0.75 / 1")
+    assert "Why the sign depends on the weights" in "\n".join(sw.extra)
