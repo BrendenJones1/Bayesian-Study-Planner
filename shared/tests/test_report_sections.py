@@ -121,7 +121,9 @@ def test_actions_and_utility_md_defines_A_maps_the_spec_examples_and_gives_utili
     for symbol in ("p_c(a)", "S(h)", "λ", "H", "n"):
         assert f"| {symbol} |" in utility, symbol
     lam = section(text, "λ, the student's setting")
-    assert "0.1" in lam and "0.4" in lam and "1.0" in lam and "never fitted" in lam
+    assert "λ = 1)" in lam and "λ = 5)" in lam and "λ = 20)" in lam and "never fitted" in lam
+    assert "StudentLife shows only a weak link between deadline load and stress" in lam  # #269: why λ is large
+    assert "0.0134 (source: eval/results/sensitivity_v3.md)" in lam
     assert "H = min(free time, daily cap)" in section(text, "Hours budget")
     dp = section(text, "Solver: exact dynamic programming")
     assert "G_k(h) = \\max_{a \\in A" in dp and "solve_dp" in dp
@@ -195,11 +197,11 @@ def test_limitations_md_states_each_evaluation_finding_and_the_live_run_status()
     findings = section(text, "Findings from the evaluation")
     for title in (
         "Module difficulty does not change the plan under the shipped tables",
-        "The three λ presets give the same plan for the three personas",
-        "Expected utility alone rarely chooses a rest day",
+        "The three λ presets change the plan for two of the three personas",
+        "Expected utility now chooses rest days, and the rest-week scenario no longer shows the bounds deleting a block",
         "P(final ≥ t) is not monotone in hours for some evidence",
         "The learned stress table is not monotone in load",
-        "The simulation does not show front-loading or rest days from expected utility",
+        "The simulation shows rest days from expected utility but not front-loading",
         "Preparation adds no measurable gain over coursework on held-out data",
         "W is a default, not validated",
         "Exam standing has data for one exam-difficulty level and is tied across it",
