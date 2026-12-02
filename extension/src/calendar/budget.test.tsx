@@ -78,7 +78,7 @@ describe("issue 194 criteria", () => {
     // After the window closes there is nothing left today and Google is not asked.
     vi.setSystemTime(new Date(2026, 10, 12, 22, 30));
     const h = mockFetch([]);
-    expect(await dayBudget("t", thu3h, "today", new Date(), [], asFetch(h))).toEqual({ hours: 0, source: "free/busy" });
+    expect(await dayBudget("t", thu3h, "today", new Date(), [], asFetch(h))).toEqual({ hours: 0, source: "free/busy", closed: true });
     expect(h).not.toHaveBeenCalled();
   });
 

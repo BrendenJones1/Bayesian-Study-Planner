@@ -57,19 +57,29 @@ function check(p: readonly (readonly number[])[], s: readonly number[], top: num
   if (s.length <= top) throw new Error(`s must give E[stress next] for total hours 0..${top}; got ${s.length} values`);
 }
 
-/** The largest total the plan can use, min(H, 5 * courses not fixed), and fixed with its default filled in. */
+/**
+ * The largest total the plan can use, min(H, what the courses can hold), and fixed and lo with their defaults filled in.
+ * A course can hold 5 h, or only its floor lo when it is fixed.
+ */
 function budget(
   p: readonly (readonly number[])[],
   s: readonly number[],
   H: number,
   fixedIn: readonly boolean[] | undefined,
-): { top: number; fixed: readonly boolean[] } {
+  loIn: readonly number[] | undefined,
+): { top: number; fixed: readonly boolean[]; lo: readonly number[] } {
   if (!Number.isInteger(H) || H < 0) throw new Error(`H must be a whole number of hours >= 0; got ${H}`);
   const fixed = fixedIn ?? p.map(() => false);
   if (fixed.length !== p.length) throw new Error(`fixed needs one flag per course; got ${fixed.length} for ${p.length} courses`);
-  const top = Math.min(H, MAX_HOURS * fixed.filter((f) => !f).length);
+  const lo = loIn ?? p.map(() => 0);
+  if (lo.length !== p.length || lo.some((l) => !(ACTIONS as readonly number[]).includes(l))) {
+    throw new Error(`lo needs one floor from ${ACTIONS.join(", ")} per course; got ${lo.join(", ")} for ${p.length} courses`);
+  }
+  const floor = lo.reduce((a, l) => a + l, 0);
+  if (floor > H) throw new Error(`the floors total ${floor} h, over the budget H = ${H} h`);
+  const top = Math.min(H, p.reduce((a, _, c) => a + (fixed[c] ? lo[c] : MAX_HOURS), 0));
   check(p, s, top);
-  return { top, fixed };
+  return { top, fixed, lo };
 }
 
 /** EU of a plan: the sum of p[c][h_c], added in course order, minus lam * s[total hours]. */
@@ -126,6 +136,10 @@ function lead(cands: Cell[]): Cell | null {
  * allocation that reaches it; then EU*(h) = G(h) - lam * s[h] and the smallest h within TIE_TOL of the best is
  * taken. A fixed course takes 0 h whatever p and s say (invariant 5g). s must cover total hours
  * 0..min(H, 5 * courses not fixed). The EU returned is the plan's own (planEu), within n * TIE_TOL of the maximum.
+ *
+ * lo (default 0 for every course) is a per-course floor: a course's options are lo[c]..5, and a fixed course takes
+ * exactly lo[c]. H then budgets the total, floors included. It is for hours already studied today (design-v3, Decision
+ * layer, "Hours already studied today"); the Python fixtures never set it.
  */
 export function solveDp(
   p: readonly (readonly number[])[],
@@ -133,11 +147,12 @@ export function solveDp(
   lam: number,
   H: number,
   fixedIn?: readonly boolean[],
+  loIn?: readonly number[],
 ): Plan {
-  const { top, fixed } = budget(p, s, H, fixedIn);
+  const { top, fixed, lo } = budget(p, s, H, fixedIn, loIn);
   let best: (Cell | null)[] = [{ grade: 0, alloc: [] }, ...Array<null>(top).fill(null)]; // null: no allocation uses exactly h hours
   p.forEach((row, c) => {
-    const acts = fixed[c] ? ACTIONS.slice(0, 1) : ACTIONS;
+    const acts = fixed[c] ? [lo[c]] : ACTIONS.filter((a) => a >= lo[c]);
     const prev = best;
     best = Array.from({ length: top + 1 }, (_, h) => {
       const cands: Cell[] = [];
@@ -173,7 +188,7 @@ export function solveGreedy(
   H: number,
   fixedIn?: readonly boolean[],
 ): Plan {
-  const { top, fixed } = budget(p, s, H, fixedIn);
+  const { top, fixed } = budget(p, s, H, fixedIn, undefined);
   const hours = p.map(() => 0);
   for (let total = 0; total < top; total++) {
     const cost = lam * (s[total + 1] - s[total]);
