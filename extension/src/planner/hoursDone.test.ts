@@ -111,6 +111,30 @@ describe("issue 271: Plan today counts hours already studied today", () => {
     expect(planDay(input({ done: { 1: 7 } })).courses.find((c) => c.course.canvas_course_id === 1)!.hours).toBe(5);
   });
 
+  it("criterion 1 (floor wiring): with 3 h done and H = 0 or 1, planDay keeps that course at its total of 3 (or 3 to 4) and gives the other hours only within H", () => {
+    const cpts = bundledCptsV3();
+    const math = fixtureCourse(1, "MATH_O 100 001 2026W1", "2026-12-10");
+    const stat = fixtureCourse(2, "STAT_O 230 001 2026W1", "2026-12-08");
+    const input = (o: Partial<DayInput> = {}): DayInput => ({
+      cpts, courses: [math.course, stat.course], submissions: [...math.submissions, ...stat.submissions], now: new Date(NOW), planned: new Date(NOW),
+      targets: {}, lambda: "wellbeing", budget: { hours: 0, source: "manual" }, studySoFar: null, ...o,
+    });
+    const hoursOf = (day: ReturnType<typeof planDay>, id: number) => day.courses.find((c) => c.course.canvas_course_id === id)!.hours;
+    for (const H of [0, 1]) {
+      // Without the floor the same budget leaves MATH below 3: this is what the floor changes.
+      expect(hoursOf(planDay(input({ budget: { hours: H, source: "manual" } })), 1)).toBeLessThan(3);
+      for (const lambda of ["grades", "balanced", "wellbeing"] as const) {
+        const day = planDay(input({ lambda, budget: { hours: H, source: "manual" }, done: { 1: 3 } }));
+        const m = hoursOf(day, 1);
+        expect(m, `H=${H} ${lambda}`).toBeGreaterThanOrEqual(3);
+        expect(day.plan!.total - 3).toBeLessThanOrEqual(H);
+        expect(day.plan!.total).toBe(day.courses.reduce((a, c) => a + c.hours, 0));
+        if (H === 0) expect([m, hoursOf(day, 2), day.plan!.total]).toEqual([3, 0, 3]); // nothing new: the floors are the plan
+        else expect(m).toBeLessThanOrEqual(4);
+      }
+    }
+  });
+
   it("criterion 2: a course with nothing started keeps options 0..5, so the plan is the same as without any record of today's hours", async () => {
     const cpts = bundledCptsV3();
     const math = fixtureCourse(1, "MATH_O 100 001 2026W1", "2026-12-10");
