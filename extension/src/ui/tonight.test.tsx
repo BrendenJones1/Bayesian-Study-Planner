@@ -1,39 +1,58 @@
 // @vitest-environment jsdom
 import "fake-indexeddb/auto";
 import bundledJson from "../../../priors/tables/cpts.json";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { loadOnOpen } from "./open";
 import { CPTS_URL, type Cpts } from "../priors/cpts";
 import { openDb, stores, type Availability } from "../storage/db";
-import type { CourseCache, Item } from "../canvas/load";
-import { ACTION_HOURS, LAMBDA_PRESETS } from "../model/constants";
-import { localDay } from "../model/encode";
-import { gradeQuery, type Action } from "../model/query";
-import { deadlineCount, stressCurve } from "../model/stress";
-import { bestPlan } from "../planner/plan";
+import type { CourseCache, Item, Submission } from "../canvas/load";
+import { LAMBDA_PRESETS } from "../model/v3/constants";
+import { buildGradeQuery, buildStressEvidence } from "../model/v3/evidence";
+import { expectedStressNext, pFinalAtLeast } from "../model/v3/infer";
+import { bundledCptsV3 } from "../model/v3/loadCpts";
+import { ACTIONS, solveDp } from "../planner/dp";
+import { course as fixture, PY_P_MATH100_T72 } from "../planner/planDay.fixture";
 
 const bundled = bundledJson as unknown as Cpts;
-afterEach(cleanup);
+const cptsV3 = bundledCptsV3();
+/** Local noon on Thursday Dec 3 2026: inside the 08:00 to 22:00 study window, and the fixture's dates (20:00Z) fall on the same local days in UTC and North America. */
+const NOON = new Date(2026, 11, 3, 12);
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(NOON);
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 const DAY = 86_400_000;
+/** An item due `due` days after the pinned clock (null: undated). */
 const item = (id: string, type: Item["type"], due: number | null): Item => ({
-  item_id: id, name: id, type, due_at: due === null ? null : new Date(Date.now() + due * DAY).toISOString(), group_id: null, group_name: null,
+  item_id: id, name: id, type, due_at: due === null ? null : new Date(NOON.getTime() + due * DAY).toISOString(), group_id: null, group_name: null,
   weight: 0.3, weight_is_fallback: false, study_candidate: true, points: 100, module_ids: [], class_stats: null,
 });
 const course = (id: number, code: string, items: Item[]): CourseCache => ({
   canvas_course_id: id, course_code: code, term: null, instructor: null, events: null, syllabus: null, announcements: null, modules: [], items,
 });
 const free: Availability = { id: "default", weekly_defaults: [0, 1, 2, 3, 4, 5, 6].map((day) => ({ day, minutes: 600 })), busy_blocks: [] };
+const hoursPerDay = (h: number): Availability => ({ ...free, weekly_defaults: free.weekly_defaults.map((d) => ({ ...d, minutes: h * 60 })) });
+
+// Realistic Canvas courses (planner/planDay.fixture.ts): seven modules, a midterm, a 45% final covering five modules.
+const math = fixture(1, "MATH_O 100 001 2026W1", "2026-12-10"); // exam in 7 days
+const stat = fixture(2, "STAT_O 230 001 2026W1", "2026-12-08"); // 5 days
+const cosc = fixture(3, "COSC_O 121 001 2026W1", "2026-12-08"); // 5 days; before STAT by course code
+const phys = fixture(4, "PHYS_O 111 001 2026W1", "2026-12-12", [0.1, 0.1, 0.1, 0.1, 0.1, 0.1]); // 72% out of reach
+type Fx = { course: CourseCache; submissions: Submission[] };
 
 let n = 0;
-/** A fresh db seeded with courses; a fake Canvas that lists no courses (so the seeded ones stay) and a fake fetch for the tables. */
-async function setup(courses: CourseCache[], cptsFetch: typeof fetch, opts: { availability?: Availability; preset?: "grades" | "wellbeing"; scored?: string[] } = {}) {
+/** A fresh db seeded with courses and submissions; a fake Canvas that lists no courses (so the seeded ones stay) and a fake fetch for the v2 tables. */
+async function setup(courses: CourseCache[], cptsFetch: typeof fetch, opts: { availability?: Availability; preset?: "grades" | "wellbeing"; submissions?: Submission[] } = {}) {
   const db = await openDb(`tonight-${n++}`);
   for (const c of courses) await stores(db).course_cache.put(c);
-  for (const id of opts.scored ?? [])
-    await stores(db).submission_history.put({ item_id: id, submitted_at: null, due_at: null, score: 0.6, bonus: false, lead_days: 1, late: false, missing: false, seconds_late: 0 });
+  for (const s of opts.submissions ?? []) await stores(db).submission_history.put(s);
   const canvasFetch = vi.fn(async () => new Response("[]", { status: 200 })) as unknown as typeof fetch;
   const saved: unknown[] = [];
   render(
@@ -47,12 +66,131 @@ async function setup(courses: CourseCache[], cptsFetch: typeof fetch, opts: { av
   );
   return { db, canvasFetch, saved };
 }
+const setupFx = (fx: Fx[], opts: { availability?: Availability; preset?: "grades" | "wellbeing" } = {}) =>
+  setup(fx.map((f) => f.course), down, { ...opts, submissions: fx.flatMap((f) => f.submissions) });
 const down = vi.fn(async () => { throw new Error("offline"); }) as unknown as typeof fetch;
 const exam5 = [course(1, "ANTH 100", [item("final", "exam", 5)])];
-/** With a deadline tomorrow and 6 h free, Grades first picks Intense and Wellbeing first picks Rest. */
-const w = (i: Item, weight: number): Item => ({ ...i, weight });
-const flip = course(1, "ANTH 100", [w(item("hw1", "assignment", -20), 0.1), w(item("hw2", "assignment", -10), 0.1), w(item("final", "exam", 5), 0.4), item("due-tomorrow", "assignment", 1)]);
-const recommended = () => document.querySelector("strong")?.textContent;
+const table = (code: string) => screen.getByRole("table", { name: `${code}: each action taken alone` });
+/** The six body rows of a course's table as [hours, P, E[stress next], EU, plan] text. */
+const rowsOf = (code: string) =>
+  within(table(code)).getAllByRole("row").slice(1).map((r) => Array.from(r.querySelectorAll("th, td")).map((c) => c.textContent));
+const planned = (code: string) => rowsOf(code).filter((r) => r[4] === "Planned").map((r) => Number.parseInt(r[0]!));
+const tonight = () => screen.getByRole("heading", { name: "Tonight" }).closest("section")!;
+const planLine = () => screen.getByText(/^(Plan for today: .*)?Budget H = /);
+
+/** The expected numbers straight from the pure functions (no planDay, no React): bounds, queries, stress curve, solveDp. */
+function expected(fx: Fx[], H: number, lam: number) {
+  const subs = fx.flatMap((f) => f.submissions);
+  const ev = fx.map((f) => buildGradeQuery(f.course, subs, f.course.items[8], NOON, cptsV3, { target: 72, studySoFar: null, planned: NOON }));
+  const p = ev.map((e) => (e.bound ? ACTIONS.map(() => e.bound!.p) : ACTIONS.map((h) => pFinalAtLeast(cptsV3, e.query!, h, 72))));
+  const fixed = ev.map((e) => e.bound !== null);
+  const top = Math.max(5, Math.min(H, 5 * fixed.filter((f) => !f).length));
+  const sev = buildStressEvidence(fx.map((f) => f.course), fx.map((f) => f.course.items[8].due_at!), NOON, cptsV3, null, NOON)!;
+  const s = Array.from({ length: top + 1 }, (_, h) => expectedStressNext(cptsV3, sev, h));
+  return { p, s, plan: solveDp(p, s, lam, H, fixed) };
+}
+
+describe("issue 206 criteria: the v3 EU table and today's plan", () => {
+  it("For each course the popup lists the six actions 0 to 5 h with P(final >= target), E[stress next] and EU, and marks the planned hours", async () => {
+    const fx = [cosc, stat, math]; // the planner's order: exam date, then course code
+    await setupFx(fx, { preset: "grades" });
+    await screen.findByText(/^Plan for today/);
+    const want = expected(fx, 6, LAMBDA_PRESETS.grades);
+    fx.forEach((f, i) => {
+      const code = f.course.course_code;
+      const header = within(table(code)).getAllByRole("columnheader").map((h) => h.textContent);
+      expect(header).toEqual(["Study today", "Students like you with a final of 72% or more", "E[stress next]", "EU", "Plan"]);
+      expect(rowsOf(code)).toEqual(
+        ACTIONS.map((h) => [
+          `${h} h`,
+          want.p[i][h].toFixed(4),
+          want.s[h].toFixed(4),
+          (want.p[i][h] - LAMBDA_PRESETS.grades * want.s[h]).toFixed(4),
+          h === want.plan.hours[i] ? "Planned" : "",
+        ]),
+      );
+      // The planned hours are marked in text, exactly once, and equal solveDp's plan for the same inputs.
+      expect(planned(code)).toEqual([want.plan.hours[i]]);
+    });
+    // The MATH 100 student's six chances are the Python pipeline's (pgmpy) numbers, as displayed (1e-9 in planDay.test.ts).
+    expect(rowsOf(math.course.course_code).map((r) => r[1])).toEqual(PY_P_MATH100_T72.map((p) => p.toFixed(4)));
+  });
+
+  it("The plan line shows hours per course and the budget H with its source", async () => {
+    const fx = [cosc, stat, math];
+    await setupFx(fx, { preset: "grades" });
+    await screen.findByText(/^Plan for today/);
+    const want = expected(fx, 6, LAMBDA_PRESETS.grades);
+    expect(planLine().textContent).toBe(
+      `Plan for today: COSC_O 121 001 2026W1 ${want.plan.hours[0]} h, STAT_O 230 001 2026W1 ${want.plan.hours[1]} h, ` +
+        `MATH_O 100 001 2026W1 ${want.plan.hours[2]} h. Total ${want.plan.total} h, plan EU ${want.plan.eu.toFixed(4)}. ` +
+        "Budget H = 6 h, from your manual hours.",
+    );
+    expect(screen.getByText("This is today's plan. It is worked out again each time you open this popup.")).toBeTruthy();
+    cleanup();
+
+    // Manual hours are floored to whole hours: 2.5 h free gives H = 2, and the plan stays within it.
+    await setupFx(fx, { availability: hoursPerDay(2.5) });
+    await screen.findByText(/^Plan for today/);
+    expect(planLine().textContent).toMatch(/Total [0-2] h, plan EU [\d.-]+\. Budget H = 2 h, from your manual hours\.$/);
+    cleanup();
+
+    // After Connect, H comes from Google Calendar free/busy: 12:00-13:00 and 20:00-22:00 are free today, so H = 3.
+    const busy = [{ start: new Date(2026, 11, 3, 13).toISOString(), end: new Date(2026, 11, 3, 20).toISOString() }];
+    const calendarFetch = vi.fn(async () => new Response(JSON.stringify({ calendars: { primary: { busy } } }))) as unknown as typeof fetch;
+    render(
+      <App save={async () => {}} initial={fx.map((f) => f.course)} submissions={fx.flatMap((f) => f.submissions)} availability={free} connect={async () => "t"} calendarFetch={calendarFetch} />,
+    );
+    expect(planLine().textContent).toMatch(/Budget H = 6 h, from your manual hours\.$/);
+    fireEvent.click(screen.getByText("Connect Google Calendar"));
+    await waitFor(() => expect(planLine().textContent).toMatch(/Budget H = 3 h, from Google Calendar free\/busy\.$/));
+    const want3 = expected(fx, 3, LAMBDA_PRESETS.balanced);
+    expect(planLine().textContent).toContain(`Total ${want3.plan.total} h, plan EU ${want3.plan.eu.toFixed(4)}.`);
+  });
+
+  it("Courses resolved by bounds show the reason instead of a table", async () => {
+    await setupFx([math, phys]);
+    await screen.findByText(/^Plan for today/);
+    expect(screen.queryByRole("table", { name: /PHYS_O 111/ })).toBeNull();
+    const card = screen.getByRole("heading", { name: "PHYS_O 111 001 2026W1" }).parentElement!;
+    expect(within(card).getByText("Settled before any inference (out of reach), so 0 h is planned and no table is shown.")).toBeTruthy();
+    expect(within(card).getByText(/^Target 72% is out of reach: \d+% on the \d+% graded so far, with full marks on the rest, gives at most \d+%\.$/)).toBeTruthy();
+    // The other course keeps its six-row table, and the plan gives the bounded course 0 h.
+    expect(rowsOf(math.course.course_code)).toHaveLength(6);
+    expect(planLine().textContent).toContain("PHYS_O 111 001 2026W1 0 h");
+  });
+
+  it("Copy says 'students like you' and never 'you will' (rule 6); a test scans the rendered text", async () => {
+    // Every kind of card: tables, a bounded course, a course without enough data, an undated exam.
+    await setupFx([cosc, math, phys, { course: course(9, "ANTH 100", [item("final", "exam", 4)]), submissions: [] }, { course: course(10, "HIST 104", [item("f", "exam", null)]), submissions: [] }]);
+    await screen.findByText(/^Plan for today/);
+    const text = document.body.textContent ?? "";
+    expect(text).toMatch(/students like you/i);
+    expect(text).not.toMatch(/you will/i);
+    expect(text).not.toMatch(/you'll/i);
+  });
+
+  it("No view shows fewer than six actions (invariant 5i)", async () => {
+    await setupFx([cosc, stat, math, phys], { preset: "wellbeing", availability: hoursPerDay(1) });
+    await screen.findByText(/^Plan for today/);
+    const check = () => {
+      const tables = within(tonight()).getAllByRole("table");
+      expect(tables).toHaveLength(3); // PHYS is settled by bounds: a reason, not a shorter table
+      for (const t of tables)
+        expect(within(t).getAllByRole("rowheader").map((h) => h.textContent)).toEqual(["0 h", "1 h", "2 h", "3 h", "4 h", "5 h"]);
+      const text = tonight().textContent ?? "";
+      expect(text).toMatch(/six actions, 0 to 5 hours/);
+      expect(text).not.toMatch(/three actions/i);
+      expect(text).not.toMatch(/\b(Intense|Light|Rest)\b/); // no v2 action labels
+    };
+    check();
+    // Still six after a preset and a target change.
+    fireEvent.change(screen.getByLabelText("Preset"), { target: { value: "grades" } });
+    check();
+    fireEvent.change(screen.getByLabelText("Target for MATH_O 100 001 2026W1"), { target: { value: "80" } });
+    check();
+  });
+});
 
 describe("popup: tonight's plan", () => {
   it("opening the popup calls loadCanvas then loadCpts, shows progress and errors, and shows cached data while loading", async () => {
@@ -99,10 +237,11 @@ describe("popup: tonight's plan", () => {
     expect(r.courses.map((c) => c.course_code)).toEqual(["OK 200"]);
   });
 
-  it("first install with the fetch failing uses the bundled tables", async () => {
-    await setup(exam5, down);
-    await waitFor(() => screen.getByText(/Plan tonight/));
-    expect(screen.getAllByText(/of students like you reached the target/)).toHaveLength(3);
+  it("first install with the fetch failing still shows the plan: the v3 tables are bundled", async () => {
+    await setupFx([math], { availability: free });
+    await screen.findByText(/^Plan for today/);
+    expect(screen.getByRole("note").textContent).toMatch(/Using built-in tables/);
+    expect(rowsOf(math.course.course_code)).toHaveLength(6);
   });
 
   it("the published file wins when it loads and is not older", async () => {
@@ -120,60 +259,65 @@ describe("popup: tonight's plan", () => {
     expect(bundled.model_version).not.toBe("2.0.0");
   });
 
-  it("a course with no history and no pooled_medium (older file) shows 'No grade data for this course yet.'", async () => {
-    const old = JSON.parse(JSON.stringify(bundled));
-    delete old.tables.grade_map.pooled_medium;
-    old.model_version = "9.0.0"; // newer than the bundled copy, so it is the one used
-    const fetchOld = vi.fn(async (u: unknown) => (u === CPTS_URL ? new Response(JSON.stringify(old)) : new Response("", { status: 404 }))) as unknown as typeof fetch;
-    await setup([course(1, "ZZZZ 999", [item("final", "exam", 5)])], fetchOld);
-    await screen.findByText("No grade data for this course yet.");
-    expect(screen.queryByText(/of students like you/)).toBeNull();
+  it("a course the model cannot be asked about (fewer than 3 modules on the exam) shows the reason and no numbers", async () => {
+    await setup(exam5, down);
+    await screen.findByText("Not planned: there is not enough Canvas data to ask the model.");
+    expect(screen.getByText("An exam needs at least 3 modules; 0 chosen. Choose at least 3.")).toBeTruthy();
+    expect(screen.queryByRole("table")).toBeNull();
+    expect(screen.queryByText(/^Plan for today/)).toBeNull();
+    expect(planLine().textContent).toBe("Budget H = 6 h, from your manual hours.");
   });
 
   it("a course with no exam shows no card", async () => {
     await setup([course(1, "ANTH 100", [item("hw", "assignment", 3)])], down);
     await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
-    expect(screen.queryByText(/Plan tonight/)).toBeNull();
+    expect(screen.queryByText(/Plan for today/)).toBeNull();
     expect(screen.queryByText("Tonight")).toBeNull();
   });
 
   it("an exam more than 14 days away gets no card", async () => {
     await setup([course(1, "ANTH 100", [item("final", "exam", 20)])], down);
     await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
-    expect(screen.queryByText(/Plan tonight/)).toBeNull();
+    expect(screen.queryByText("Tonight")).toBeNull();
   });
 
   it("a card shows the exam date, a target picker limited to TARGETS defaulting to 72, and a bound reason when there is one", async () => {
-    await setup(exam5, down);
-    const picker = (await screen.findByLabelText("Target for ANTH 100")) as HTMLSelectElement;
+    await setupFx([math]);
+    const picker = (await screen.findByLabelText("Target for MATH_O 100 001 2026W1")) as HTMLSelectElement;
     expect(picker.value).toBe("72");
     expect(Array.from(picker.options).map((o) => o.value)).toEqual(["50", "55", "60", "64", "68", "72", "76", "80", "85", "90"]);
-    expect(screen.getByText(/^Exam: \d{4}-\d{2}-\d{2}$/)).toBeTruthy();
+    expect(screen.getByText("Exam: 2026-12-10 (7 days away)")).toBeTruthy();
   });
 
   it("a target change re-queries and is stored per course", async () => {
-    const { saved } = await setup(exam5, down);
-    const picker = await screen.findByLabelText("Target for ANTH 100");
-    const before = screen.getAllByText(/of students like you/).map((e) => e.textContent);
-    fireEvent.change(picker, { target: { value: "90" } });
-    expect(screen.getAllByText(/of students like you/).map((e) => e.textContent)).not.toEqual(before);
-    expect(saved).toEqual([expect.objectContaining({ targets: { 1: 90 } })]);
+    const { saved } = await setupFx([math]);
+    const picker = await screen.findByLabelText("Target for MATH_O 100 001 2026W1");
+    const before = rowsOf(math.course.course_code);
+    fireEvent.change(picker, { target: { value: "80" } });
+    expect(rowsOf(math.course.course_code)).not.toEqual(before);
+    expect(screen.getByRole("columnheader", { name: "Students like you with a final of 80% or more" })).toBeTruthy();
+    expect(saved).toEqual([expect.objectContaining({ targets: { 1: 80 } })]);
   });
 
-  it("a preset change changes the recommendation immediately", async () => {
-    await setup([flip], down, { preset: "grades", scored: ["hw1", "hw2"] });
-    await screen.findByText(/Plan tonight/);
-    expect(recommended()).toBe("Intense");
+  it("a preset change changes the plan immediately", async () => {
+    await setupFx([math], { preset: "grades" });
+    await screen.findByText(/^Plan for today/);
+    const code = math.course.course_code;
+    const grades = expected([math], 6, LAMBDA_PRESETS.grades).plan.hours;
+    const wellbeing = expected([math], 6, LAMBDA_PRESETS.wellbeing).plan.hours;
+    expect(grades).not.toEqual(wellbeing); // the fixture is chosen so the presets disagree
+    expect(planned(code)).toEqual(grades);
     fireEvent.change(screen.getByLabelText("Preset"), { target: { value: "wellbeing" } });
-    expect(recommended()).toBe("Rest");
+    expect(planned(code)).toEqual(wellbeing);
   });
 
-  it("shows today's available hours, and Intense is not recommended under 5", async () => {
-    const short: Availability = { ...free, weekly_defaults: free.weekly_defaults.map((d) => ({ ...d, minutes: 120 })) };
-    await setup([flip], down, { availability: short, preset: "grades", scored: ["hw1", "hw2"] });
-    await screen.findByText(/Plan tonight/);
+  it("shows today's available hours, and the plan stays within them", async () => {
+    await setupFx([cosc, stat, math], { availability: hoursPerDay(2), preset: "grades" });
+    await screen.findByText(/^Plan for today/);
     expect(screen.getByText("Hours available today: 2.0")).toBeTruthy();
-    expect(recommended()).not.toBe("Intense");
+    const total = [cosc, stat, math].reduce((a, f) => a + planned(f.course.course_code)[0], 0);
+    expect(total).toBeLessThanOrEqual(2);
+    expect(planLine().textContent).toContain(`Total ${total} h`);
   });
 
   it("an unconfirmed exam shows no number and links to the date-confirmation view", async () => {
@@ -181,48 +325,15 @@ describe("popup: tonight's plan", () => {
     const link = await screen.findByRole("link", { name: /Confirm the exam date/ });
     expect(link.getAttribute("href")).toBe("#undated");
     expect(document.getElementById("undated")).toBeTruthy();
-    expect(screen.queryByText(/reached the target/)).toBeNull();
+    expect(screen.queryByRole("table")).toBeNull();
   });
 
-  it("copy uses population wording and never 'you will'", async () => {
-    await setup(exam5, down);
-    await screen.findByText(/Plan tonight/);
-    const text = document.body.textContent ?? "";
-    expect(text).toMatch(/students like you/);
-    expect(text).not.toMatch(/you will/i);
-  });
-
-  it("a bound reason renders on the card", async () => {
-    const locked = course(1, "ANTH 100", [w(item("hw1", "assignment", -20), 40), w(item("hw2", "assignment", -10), 40), w(item("final", "exam", 5), 20)]);
-    await setup([locked], down, { scored: ["hw1", "hw2"] }); // 60% on 80% of the grade: 90 is out of reach
-    fireEvent.change(await screen.findByLabelText("Target for ANTH 100"), { target: { value: "90" } });
-    expect(screen.getAllByText(/\(out of reach\)/)).toHaveLength(3);
-  });
-
-  it("a course absent from the published history is based on similar courses", async () => {
-    await setup([course(1, "ZZZZ 999", [item("final", "exam", 5)])], down);
-    await screen.findByText(/Plan tonight/);
-    expect(screen.getByText("Based on similar courses.")).toBeTruthy();
-    expect(screen.getAllByText(/of students like you reached the target/)).toHaveLength(3);
-  });
-
-  it("3 courses and 6 h: the plan never exceeds 6 h and matches bestPlan on the same inputs", async () => {
-    const six: Availability = { ...free, weekly_defaults: free.weekly_defaults.map((d) => ({ ...d, minutes: 360 })) };
-    const cs = ["ANTH 100", "ANTH 103", "ANTH 170"].map((code, i) => course(i + 1, code, [item(`final${i}`, "exam", 5), item(`due${i}`, "assignment", 1)]));
-    await setup(cs, down, { availability: six, preset: "grades" });
-    await screen.findByText(/Plan total/);
-    const shown = Array.from(document.querySelectorAll("strong")).map((e) => e.textContent);
-    const total = shown.reduce((s, a) => s + ACTION_HOURS[a as Action], 0);
-    expect(total).toBeLessThanOrEqual(6);
-    expect(screen.getByText(`Plan total: ${total} h`)).toBeTruthy();
-    const today = localDay(new Date().toISOString());
-    const tomorrow = localDay(new Date(Date.now() + DAY).toISOString());
-    const items = cs.flatMap((c) => c.items);
-    const p = cs.map((c) => {
-      const q = gradeQuery(bundled, { ...c, submissions: [] }, c.items[0], [], today, 72);
-      return { Intense: q.Intense.p, Light: q.Light.p, Rest: q.Rest.p };
-    });
-    const S = stressCurve(bundled, { loadToday: deadlineCount(items, today), loadTomorrow: deadlineCount(items, tomorrow), H: 6 });
-    expect(shown).toEqual(bestPlan(p, S, LAMBDA_PRESETS.grades).plan);
+  it("evidence notes are shown plainly: hidden class statistics, and a course not in the UBC Grades file", async () => {
+    const zzz = fixture(5, "ZZZZ 999", "2026-12-09");
+    await setupFx([math, zzz]);
+    await screen.findByText(/^Plan for today/);
+    expect(screen.getAllByText("Class statistics are hidden for 1 graded module on this exam, so mastery there is predicted.")).toHaveLength(2);
+    expect(screen.getByText("ZZZZ 999 is not in the UBC Grades file: course difficulty is predicted and the pooled grade table is used.")).toBeTruthy();
+    expect(rowsOf("ZZZZ 999")).toHaveLength(6);
   });
 });
