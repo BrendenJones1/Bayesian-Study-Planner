@@ -1,7 +1,7 @@
 import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { openDb, stores, type OwnBlock, type Settings } from "../storage/db";
-import { replanDay, type ReplanDeps } from "./replan";
+import { calendarKeys, replanDay, type ReplanDeps } from "./replan";
 import { CANVAS, course, GOOGLE, World, type Call } from "./replan.fixture";
 
 /** Local noon on Thursday Dec 3 2026; the fixture's dates (20:00Z) fall on the same local days in UTC and North America. */
@@ -52,12 +52,12 @@ describe("issue 205: re-plan today on demand and tomorrow nightly", () => {
     expect(run).toMatchObject({ day: "tomorrow", date: "2026-12-04", source: "free/busy", H: 6 });
     for (const c of run.courses) expect(c.rows!.map((r) => r.hours)).toEqual([0, 1, 2, 3, 4, 5]);
     expect(run.total).toBeLessThanOrEqual(run.H);
-    expect(run.courses.map((c) => [c.code, c.hours])).toEqual([["STAT_O 230 001 2026W1", 3], ["MATH_O 100 001 2026W1", 3]]);
+    expect(run.courses.map((c) => [c.code, c.hours])).toEqual([["STAT 230", 3], ["MATH 100", 3]]);
     // Blocks go into tomorrow's free time after the busy 08:00-10:00, course codes and hours only in the titles.
     const posts = w.calls.filter((c) => c.method === "POST" && c.url === `${GOOGLE}/calendars/primary/events`);
     expect(posts.map((c) => c.body)).toMatchObject([
-      { summary: "STAT_O 230 001 2026W1: 3 h study", transparency: "transparent" },
-      { summary: "MATH_O 100 001 2026W1: 3 h study", transparency: "transparent" },
+      { summary: "STAT 230: 3 h study", transparency: "transparent" },
+      { summary: "MATH 100: 3 h study", transparency: "transparent" },
     ]);
     const times = posts.map((c) => {
       const b = c.body as { start: { dateTime: string }; end: { dateTime: string } };
@@ -72,7 +72,7 @@ describe("issue 205: re-plan today on demand and tomorrow nightly", () => {
   it("criterion 2: 'Plan today' does the same for today using today's remaining free time (free/busy from now to the window end)", async () => {
     const db = await fresh();
     // A block from this morning has already been studied: it is left alone and stays busy.
-    const morning: OwnBlock = { eventId: "bsp-morning", course: "MATH_O 100 001 2026W1", date: "2026-12-03", ...range(3, 9, 11), hoursAction: 2 };
+    const morning: OwnBlock = { eventId: "bsp-morning", course: "MATH 100", date: "2026-12-03", ...range(3, 9, 11), hoursAction: 2 };
     await stores(db).own_block.put(morning);
     const w = new World([MATH(), STAT()]);
     w.events.set("bsp-morning", {});
@@ -110,9 +110,9 @@ describe("issue 205: re-plan today on demand and tomorrow nightly", () => {
     w.courses.push(course(3, "COSC_O 121 001 2026W1", "2026-12-08"));
     w.calls = [];
     const run = await tomorrow(db, w);
-    expect(run.courses.map((c) => [c.code, c.hours])).toEqual([["COSC_O 121 001 2026W1", 1], ["MATH_O 100 001 2026W1", 1]]);
+    expect(run.courses.map((c) => [c.code, c.hours])).toEqual([["COSC 121", 1], ["MATH 100", 1]]);
     expect(w.calendarWrites().sort()).toEqual(["DELETE bsp-1", "PATCH bsp-2", "POST new"]);
-    expect(w.events.get("bsp-2")).toMatchObject({ summary: "MATH_O 100 001 2026W1: 1 h review" });
+    expect(w.events.get("bsp-2")).toMatchObject({ summary: "MATH 100: 1 h review" });
     expect(run.written).toEqual({ created: 1, updated: 1, removed: 1 });
     expect(await ids(db)).toEqual(planned(w));
     privacy(w.calls);
@@ -123,7 +123,7 @@ describe("issue 205: re-plan today on demand and tomorrow nightly", () => {
     const w = new World([MATH(), STAT()]);
     w.busy = [range(4, 8, 10)]; // foreign-1 lives here
     // A planner block on another day is not this run's business either.
-    const other: OwnBlock = { eventId: "bsp-other-day", course: "MATH_O 100 001 2026W1", date: "2026-12-05", ...range(5, 8, 9), hoursAction: 1 };
+    const other: OwnBlock = { eventId: "bsp-other-day", course: "MATH 100", date: "2026-12-05", ...range(5, 8, 9), hoursAction: 1 };
     await stores(db).own_block.put(other);
     w.events.set("bsp-other-day", {});
     await tomorrow(db, w);
@@ -217,7 +217,37 @@ describe("issue 205: re-plan today on demand and tomorrow nightly", () => {
   });
 });
 
-describe("criterion 5: a new grade, a timer session, a stress tap or a changed deadline changes the evidence used by the next plan", () => {
+describe("short course codes in the calendar", () => {
+  it("calendarKeys gives the short code, and the full Canvas code when there is none or two courses of the day share one", () => {
+    expect(calendarKeys(["MATH_O 100 001 2026W1", "STAT_O 230 001 2026W1", "CPSC_V 110 101 2026W1"])).toEqual(["MATH 100", "STAT 230", "CPSC_V 110 101 2026W1"]);
+    expect(calendarKeys(["MATH_O 100 001 2026W1", "MATH_O 100 002 2026W1", "STAT_O 230 001 2026W1"])).toEqual([
+      "MATH_O 100 001 2026W1", "MATH_O 100 002 2026W1", "STAT 230",
+    ]);
+  });
+
+  it("titles, own_block.course and the stored run use the short code; a block stored earlier under the long code is replaced, never duplicated", async () => {
+    const db = await fresh();
+    const w = new World([MATH()]);
+    // A block an earlier version wrote under the full Canvas code, in the slot the new plan uses.
+    const old: OwnBlock = { eventId: "bsp-long", course: "MATH_O 100 001 2026W1", date: "2026-12-04", ...range(4, 8, 11), hoursAction: 3 };
+    await stores(db).own_block.put(old);
+    w.events.set("bsp-long", { summary: "MATH_O 100 001 2026W1: 3 h study" });
+    w.busy = [range(4, 8, 11)];
+    const run = await tomorrow(db, w);
+    expect(run.courses.map((c) => c.code)).toEqual(["MATH 100"]);
+    expect(w.calendarWrites().sort()).toEqual(["DELETE bsp-long", "POST new"]);
+    expect([...w.events.values()].filter((e) => (e as { summary: string }).summary.includes("MATH"))).toMatchObject([
+      { summary: `MATH 100: ${run.courses[0].hours} h ${run.courses[0].hours === 1 ? "review" : "study"}` },
+    ]);
+    expect((await stores(db).own_block.getAll()).map((b) => b.course)).toEqual(["MATH 100"]);
+    // The next run matches the stored short-code block: no request.
+    w.calls = [];
+    await tomorrow(db, w);
+    expect(w.calendarWrites()).toEqual([]);
+  });
+});
+
+describe("criterion 5:a new grade, a timer session, a stress tap or a changed deadline changes the evidence used by the next plan", () => {
   const ps = (run: Awaited<ReturnType<typeof tomorrow>>, code = "MATH") => run.courses.find((c) => c.code.startsWith(code))!.rows!.map((r) => r.p);
   const stress = (run: Awaited<ReturnType<typeof tomorrow>>) => run.courses[0].rows!.map((r) => r.eStress);
 

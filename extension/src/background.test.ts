@@ -3,6 +3,7 @@ import { IDBFactory } from "fake-indexeddb";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EVENTS_SCOPE } from "./calendar/events";
 import { FREEBUSY_SCOPE } from "./calendar/freebusy";
+import { courseKey } from "./model/v3/evidence";
 import { bundledCptsV3 } from "./model/v3/loadCpts";
 import { NIGHTLY_ALARM, nextNightly, nightlyDay } from "./planner/nightly";
 import { planDay } from "./planner/planDay";
@@ -83,13 +84,13 @@ describe("issue 205: the nightly job", () => {
       now: new Date(), planned: new Date(2026, 11, 4), targets: {}, lambda: "balanced", budget: { hours: 6, source: "free/busy" }, studySoFar: null,
     });
     expect(run).toMatchObject({ day: "tomorrow", date: "2026-12-04", H: 6, source: "free/busy", total: want.plan!.total, eu: want.plan!.eu });
-    expect(run.courses.map((c) => [c.code, c.hours, c.rows])).toEqual(want.courses.map((c) => [c.course.course_code, c.hours, c.rows]));
+    expect(run.courses.map((c) => [c.code, c.hours, c.rows])).toEqual(want.courses.map((c) => [courseKey(c.course.course_code), c.hours, c.rows]));
     expect(run.courses.every((c) => c.rows!.length === 6)).toBe(true);
     // The expected requests: one insert per planned course, in tomorrow's free time after 10:00.
     const writes = world.calls.filter((c) => c.url.startsWith(`${GOOGLE}/calendars/`));
     expect(writes.map((c) => [c.method, c.url, (c.body as { summary: string }).summary, Date.parse((c.body as { start: { dateTime: string } }).start.dateTime)])).toEqual([
-      ["POST", `${GOOGLE}/calendars/primary/events`, "STAT_O 230 001 2026W1: 3 h study", local(4, 10)],
-      ["POST", `${GOOGLE}/calendars/primary/events`, "MATH_O 100 001 2026W1: 3 h study", local(4, 13)],
+      ["POST", `${GOOGLE}/calendars/primary/events`, "STAT 230: 3 h study", local(4, 10)],
+      ["POST", `${GOOGLE}/calendars/primary/events`, "MATH 100: 3 h study", local(4, 13)],
     ]);
     expect((await stores(db).own_block.getAll()).map((b) => [b.eventId, b.date])).toEqual([["bsp-1", "2026-12-04"], ["bsp-2", "2026-12-04"]]);
     expect(await stores(db).plan_run.get("last")).toEqual(run);

@@ -68,7 +68,7 @@ describe("issue 205: Plan today in the popup", () => {
     expect(within(last).getByRole("status").textContent).toBe(
       "The plan is shown here, but nothing was written to a calendar: Google Calendar is not connected. Choose Connect Google Calendar first.",
     );
-    expect(within(last).getByText(/^Plan: STAT_O 230 001 2026W1 \d h, MATH_O 100 001 2026W1 \d h\. Total [1-3] h, .* Budget H = 3 h, from your manual hours\./)).toBeTruthy();
+    expect(within(last).getByText(/^Plan: STAT 230 \d h, MATH 100 \d h\. Total [1-3] h, .* Budget H = 3 h, from your manual hours\./)).toBeTruthy();
     expect(world.calls.filter((c) => c.url.startsWith(GOOGLE))).toEqual([]);
   });
 
@@ -82,9 +82,9 @@ describe("issue 205: Plan today in the popup", () => {
     render(<App save={async () => {}} lastRun={await stores(db).plan_run.get("last")} />);
     const last = screen.getByRole("region", { name: "Last plan" });
     expect(within(last).getByText(`Worked out ${new Date(2026, 11, 3, 21).toLocaleString()} for tomorrow (2026-12-04).`)).toBeTruthy();
-    expect(within(last).getByText(new RegExp(`^Plan: MATH_O 100 001 2026W1 ${run.courses[0].hours} h\\. Total ${run.total} h, plan EU ${run.eu!.toFixed(4)}\\.`))).toBeTruthy();
+    expect(within(last).getByText(new RegExp(`^Plan: MATH 100 ${run.courses[0].hours} h\\. Total ${run.total} h, plan EU ${run.eu!.toFixed(4)}\\.`))).toBeTruthy();
     expect(within(last).getByText(/^Written to Google Calendar: 1 created, 0 updated, 0 removed\.$/)).toBeTruthy();
-    const table = within(last).getByRole("table", { name: "MATH_O 100 001 2026W1: each action taken alone" });
+    const table = within(last).getByRole("table", { name: "MATH 100: each action taken alone" });
     const rows = within(table).getAllByRole("row").slice(1);
     expect(rows.map((r) => within(r).getByRole("rowheader").textContent)).toEqual(["0 h", "1 h", "2 h", "3 h", "4 h", "5 h"]);
     rows.forEach((r, h) => expect(within(r).getAllByRole("cell")[2].textContent).toBe(run.courses[0].rows![h].eu.toFixed(4)));

@@ -9,7 +9,7 @@
  */
 import { applySync, InsufficientFreeTime, syncRequests, type OwnBlockStore, type Plan } from "../calendar/events";
 import { dayBudget } from "../calendar/freebusy";
-import type { StressTap } from "../model/v3/evidence";
+import { courseKey, type StressTap } from "../model/v3/evidence";
 import { bundledCptsV3, type CptsV3File } from "../model/v3/loadCpts";
 import { stores, type Availability, type PlanRun, type Settings } from "../storage/db";
 import { loadCanvasToDb } from "../ui/open";
@@ -34,6 +34,17 @@ const pad = (n: number) => String(n).padStart(2, "0");
 const ymd = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const NO_AVAILABILITY: Availability = { id: "default", weekly_defaults: [], busy_blocks: [] };
 const NO_SETTINGS: Settings = { id: "default", lambda_preset: "balanced" };
+
+/**
+ * The one key per course used for the plan, the event titles, own_block.course and the stored run: the short code
+ * from courseKey ("MATH_O 100 001 2026W1" -> "MATH 100"), or the full Canvas code when there is none or when two of
+ * the day's courses would share it. A block stored under another key (an older full code) is not matched, so the
+ * re-plan deletes it and inserts the block under the new key: replaced, never duplicated.
+ */
+export function calendarKeys(codes: readonly string[]): string[] {
+  const short = codes.map((c) => courseKey(c) ?? c);
+  return short.map((k, i) => (short.filter((x) => x === k).length > 1 ? codes[i] : k));
+}
 
 /**
  * Plans `day` and, with a token, writes it to Google Calendar. `why` says why there is no token (shown when nothing is
@@ -74,8 +85,9 @@ export async function replanDay({ day, now, token, why, deps }: {
     studySoFar: (await deps.studySoFar?.()) ?? null,
     tap: (await deps.tap?.()) ?? null,
   });
+  const keys = calendarKeys(plan.courses.map((c) => c.course.course_code));
   // Plan order (exam date, then code), as the event writer expects; a day with no plannable course is a rest day.
-  const hours: Plan = Object.fromEntries(plan.courses.filter((c) => c.rows).map((c) => [c.course.course_code, c.hours]));
+  const hours: Plan = Object.fromEntries(plan.courses.flatMap((c, i) => (c.rows ? [[keys[i], c.hours]] : [])));
 
   let written: PlanRun["written"] = null;
   let message: string;
@@ -128,8 +140,8 @@ export async function replanDay({ day, now, token, why, deps }: {
     lambda: plan.lambda,
     eu: plan.plan?.eu ?? null,
     total: plan.plan?.total ?? null,
-    courses: plan.courses.map((c) => ({
-      code: c.course.course_code,
+    courses: plan.courses.map((c, i) => ({
+      code: keys[i],
       exam_date: c.exam.due_at!,
       days_to_exam: c.daysToExam,
       target: c.target,
