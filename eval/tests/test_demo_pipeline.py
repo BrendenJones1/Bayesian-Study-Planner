@@ -747,7 +747,7 @@ def test_issue_272_q34_days_left_for_stress_is_the_nearest_exam_of_any_course_pl
     first = persona.courses[0]
     assert first.exam_in_days >= 3  # so a nearer exam is a different Days left state
     tomorrow = replace(first, code="ANTH 100", exam_in_days=1)
-    state = lambda courses: pipeline.stress_evidence(replace(persona, courses=courses), pipeline.planned_courses(persona), cpts)["days_left"]  # noqa: E731
+    state = lambda courses: pipeline.stress_evidence(replace(persona, courses=courses), pipeline.planned_courses(persona), cpts)["days_left"]
     base = pipeline.days_left_state(min(c.exam_in_days for c in persona.courses))
     assert state(persona.courses) == base
     assert state((*persona.courses, tomorrow)) == "le2"
