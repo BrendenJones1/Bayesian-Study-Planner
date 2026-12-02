@@ -211,8 +211,8 @@ def test_numbers_that_need_the_raw_oulad_files_are_said_to_be_not_swept_with_the
 
 def test_learned_tables_that_the_committed_csvs_can_rebuild_are_rebuilt_in_memory(report, base):
     mastery = sweep(report, "MASTERY_RANK_SCOPE")
-    assert labels(mastery) == ['"assessment" (committed)', '"course_relative"']
-    assert mastery.rows[1][1] == {n: sv.plan_cell(p, sc.build_cpts(variant="course_relative"))
+    assert labels(mastery) == ['"course_relative" (committed)', '"within_assessment"']
+    assert mastery.rows[1][1] == {n: sv.plan_cell(p, sc.build_cpts(variant="within_assessment"))
                                   for n, p in sv.STUDENTS.items()}
     linking = sweep(report, "LINKING_MIN_STUDENTS")
     assert labels(linking) == ["100", "300 (committed)", "1000"]
@@ -443,7 +443,7 @@ def test_the_w_and_mastery_caveats_are_in_the_summary_rows_and_the_lambda_findin
     assert "persona-side load counting only" in w and "stay as learned at W = 3" in w and "issue #185" in w
     assert sv.differing(sweep(report, "LOAD_WINDOW_DAYS (W)"))  # a caveat is printed beside a result that changes
     mastery = summary["MASTERY_RANK_SCOPE"]
-    assert "also swaps the exam-standing table to the proxy CSV" in mastery
+    assert "also swaps the exam-standing table to the real exams" in mastery
     # The presets move far-below and no one else; its hours at the three presets are computed from the pipeline.
     totals = {n: [sc.plan_day(replace(p, lam=preset), base).result.dp.hours for preset in constants.LAMBDA_PRESETS]
               for n, p in sv.STUDENTS.items()}
@@ -452,4 +452,4 @@ def test_the_w_and_mastery_caveats_are_in_the_summary_rows_and_the_lambda_findin
     hours = " / ".join(f"{sum(h)} h" for h in totals["far-below"])
     line = next(f for f in sv.findings(report) if f.startswith("The three lambda presets"))
     assert f"The students among the five that they do move: far-below ({hours} at Grades first / Balanced / Well-being first)" in line
-    assert hours == "5 h / 2 h / 0 h"
+    assert hours == "5 h / 5 h / 4 h"  # on the committed course_relative tables (#270); 5 / 2 / 0 h before

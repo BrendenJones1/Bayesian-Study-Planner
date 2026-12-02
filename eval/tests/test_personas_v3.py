@@ -1,8 +1,8 @@
 """Issue #207: personas and difficulty scenarios, one test per acceptance criterion (named after it).
 
 Everything runs the real demo pipeline (pgmpy variable elimination, the exact DP) on the committed
-`priors/tables/cpts-v3.json` ("default") and on the `course_relative` variant built in memory by
-`bsp_priors.publish_v3.build`. Expected actions are relations, never magic numbers (docs/design-v3.md,
+`priors/tables/cpts-v3.json` (`course_relative`, the default since issue #270) and on the previous default,
+the `within_assessment` variant built in memory by `bsp_priors.publish_v3.build`. Expected actions are relations, never magic numbers (docs/design-v3.md,
 "Evaluation and demonstration").
 
 Several criteria, read literally, do NOT hold for the current tables. Those are not tuned until they pass
@@ -27,12 +27,12 @@ from bsp_eval.personas import PERSONAS
 from bsp_priors.publish_v3 import build
 
 RESULTS = Path(__file__).parents[1] / "results" / "personas_v3.md"
-VARIANTS = ("default", "course_relative")
+VARIANTS = ("course_relative", "within_assessment")  # the committed tables first, then the previous default
 
 
 @pytest.fixture(scope="module")
 def cpts() -> dict[str, dict]:
-    return {"default": load_cpts(pipeline.CPTS_PATH), "course_relative": build(variant="course_relative")}
+    return {"course_relative": load_cpts(pipeline.CPTS_PATH), "within_assessment": build(variant="within_assessment")}
 
 
 @pytest.fixture(scope="module")
@@ -50,8 +50,9 @@ def hours(row: dict) -> tuple[int, ...]:
     return tuple(row["plan"].values())
 
 
-def test_the_two_table_variants_are_the_committed_default_and_the_in_memory_course_relative(cpts):
-    assert cpts["default"]["variant"] == "default" and cpts["course_relative"]["variant"] == "course_relative"
+def test_the_two_table_variants_are_the_committed_course_relative_and_the_in_memory_within_assessment(cpts):
+    assert cpts["course_relative"]["variant"] == "course_relative"
+    assert cpts["within_assessment"]["variant"] == "within_assessment"
     assert pipeline.CPTS_PATH.name == "cpts-v3.json"
 
 
@@ -89,36 +90,36 @@ def test_struggling_gets_at_least_as_many_hours_as_advanced_for_the_same_exam_un
     assert all(s["plan"][c] >= a["plan"][c] for c in shared)
 
 
-# ---- Difficulty scenario: easy vs hard modules, default tables and course_relative
+# ---- Difficulty scenario: easy vs hard modules, committed course_relative tables and within_assessment
 
 DIFFICULTY_CASES = [
     pytest.param("struggling", marks=pytest.mark.xfail(strict=True, reason=(
-        "Q1: struggling plans (MATH 100 0 / CHEM 121 3 / ECON 101 3 default; 2/2/2 course_relative) are identical "
-        "for all modules easy and all modules hard under BOTH variants"))),
+        "Q1 (#270): struggling plans are identical for all modules easy and all modules hard under the committed "
+        "course_relative tables (MATH 100 2 / CHEM 121 2 / ECON 101 2), as under within_assessment (0/3/3)"))),
     "typical",
     pytest.param("advanced", marks=pytest.mark.xfail(strict=True, reason=(
-        "Q1: advanced plans (1/1) are identical for all modules easy and all modules hard under BOTH variants"))),
+        "Q1 (#270): advanced plans (MATH 101 1 / ECON 101 1) are identical for all modules easy and all modules hard "
+        "under both variants; its P(final >= t) does not move with hours"))),
 ]
 
 
 @pytest.mark.parametrize("persona", DIFFICULTY_CASES)
-def test_difficulty_scenario_chosen_actions_differ_between_easy_and_hard_under_at_least_one_variant(persona, rows):
-    """The criterion as written (spec requirement), per student; recorded in the results file."""
-    differs = [v for v in VARIANTS if hours(rows[v][f"difficulty-{persona}-easy-all"])
-               != hours(rows[v][f"difficulty-{persona}-hard-all"])]
-    assert differs, f"{persona}: easy and hard modules give the same plan under both variants"
+def test_difficulty_scenario_chosen_actions_differ_between_easy_and_hard_under_the_committed_tables(persona, rows):
+    """The criterion as written (spec requirement), per student, on the committed tables; in the results file."""
+    easy, hard = (rows["course_relative"][f"difficulty-{persona}-{lvl}-all"] for lvl in ("easy", "hard"))
+    assert hours(easy) != hours(hard), f"{persona}: easy and hard modules give the same plan"
 
 
 @pytest.mark.parametrize("scope", ["all", "graded", "ungraded"])
 @pytest.mark.parametrize("persona", sorted(PERSONAS))
-def test_difficulty_pair_gives_identical_plans_under_the_default_tables_so_the_results_say_so_first(persona, scope, rows):
-    """Recorded finding (issue: "if they are equal under the default, the results file and the PR body say so").
-
-    Under the default tables mastery is ranked within each assessment, a rank cancels the difficulty the whole
-    class shares, and P(M | D) is nearly flat, so easy and hard modules give the same hours, for graded modules,
-    for ungraded modules and for both. The model does see the difficulty: P(final >= t) is not the same.
+def test_difficulty_pair_gives_identical_plans_under_the_previous_within_assessment_tables(persona, scope, rows):
+    """Recorded finding (#207, #218 Q1), kept for comparison: under the previous default tables mastery is ranked within
+    each assessment, a rank cancels the difficulty the whole class shares, and P(M | D) is nearly flat, so easy and
+    hard modules give the same hours, for graded modules, for ungraded modules and for both. The model does see the
+    difficulty: P(final >= t) is not the same.
     """
-    easy, hard = rows["default"][f"difficulty-{persona}-easy-{scope}"], rows["default"][f"difficulty-{persona}-hard-{scope}"]
+    w = rows["within_assessment"]
+    easy, hard = w[f"difficulty-{persona}-easy-{scope}"], w[f"difficulty-{persona}-hard-{scope}"]
     assert hours(easy) == hours(hard)
     assert easy["p"] != hard["p"]  # not a vacuous equality: the evidence reaches the probabilities
     first = RESULTS.read_text().splitlines()[2]
@@ -197,23 +198,23 @@ def test_well_being_first_gives_strictly_fewer_hours_than_grades_first_for_at_le
 
 def test_the_lambda_sweep_finds_where_each_persona_changes_and_rests_in_a_range_that_includes_the_presets(sweeps):
     assert sc.SWEEP_LAMBDAS == (0.1, 0.4, 1, 2, 5, 10, 20, 50)
-    changes, rest = sc.sweep_thresholds(sweeps["default"]["struggling"])
+    changes, rest = sc.sweep_thresholds(sweeps["course_relative"]["struggling"])
     assert changes is not None and rest is not None and changes <= rest
     assert changes > 1.0  # beyond the largest preset
-    assert sc.sweep_thresholds(sweeps["default"]["typical"]) == (None, None)  # never in this range
+    assert sc.sweep_thresholds(sweeps["course_relative"]["typical"]) == (None, None)  # never in this range
 
 
 # ---- Known behaviour: a student far below the target is told to rest at Well-being first
 
-def test_a_student_far_below_the_target_is_told_to_rest_at_well_being_first_default_tables(rows):
-    """The design's known behaviour (docs/design-v3.md, Decision layer), on the default tables.
+def test_a_student_far_below_the_target_is_told_to_rest_at_well_being_first_within_assessment_tables(rows):
+    """The design's known behaviour (docs/design-v3.md, Decision layer), on the previous default tables.
 
     The reward is a threshold, P(final >= t): for this student the target needs about 90% on the exam, so P is
     about 4% and study moves it by under half a point per hour. Each hour raises E[stress next] by about 0.003, which
     lambda = 1.0 (Well-being first) charges in full, more than an hour of study buys, so rest has the highest EU.
     At Grades first (lambda 0.1) the same hours cost a tenth as much and the student studies.
     """
-    r, g = rows["default"]["far-below-wellbeing"], rows["default"]["far-below-grades"]
+    r, g = rows["within_assessment"]["far-below-wellbeing"], rows["within_assessment"]["far-below-grades"]
     assert r["lam"] == 1.0 and r["bounds"] == {"MATH 100": None}  # not rest-by-bounds: the network was asked
     p, s = r["p"]["MATH 100"], r["s"]
     assert len(p) == 6 and 0 < p[0] < p[5]  # a real, small, rising chance, never zero
@@ -222,8 +223,9 @@ def test_a_student_far_below_the_target_is_told_to_rest_at_well_being_first_defa
     assert g["total"] > 0  # lambda is what sends it to rest
 
 
-def test_the_far_below_student_is_not_told_to_rest_at_well_being_first_under_course_relative(rows, sweeps):
-    """Recorded: with mastery ranked within the presentation, study moves P more, so lambda 1.0 does not rest."""
+def test_the_far_below_student_is_not_told_to_rest_at_well_being_first_under_the_committed_course_relative(rows, sweeps):
+    """Recorded (#270): with mastery ranked within the presentation, study moves P more, so lambda 1.0 does not rest on
+    the committed tables; the sweep finds where it does."""
     r = rows["course_relative"]["far-below-wellbeing"]
     assert r["total"] > 0
     assert sc.sweep_thresholds(sweeps["course_relative"]["far-below"])[1] > 1.0
@@ -273,13 +275,13 @@ def test_the_results_table_is_written_to_eval_results_personas_v3_md_and_is_what
     out = tmp_path / "personas_v3.md"
     assert sc.main(["--out", str(out)]) == 0
     assert out.read_text() == RESULTS.read_text()  # deterministic, and the committed file is current
-    assert sc.render(list(rows["default"].values()), list(rows["course_relative"].values()), sweeps["default"],
-                     sweeps["course_relative"]) == RESULTS.read_text()
+    assert sc.render(list(rows["course_relative"].values()), list(rows["within_assessment"].values()),
+                     sweeps["course_relative"], sweeps["within_assessment"]) == RESULTS.read_text()
 
 
 def test_the_results_file_starts_with_the_findings_and_shows_both_variants_for_every_scenario(rows):
     lines = RESULTS.read_text().splitlines()
     assert lines[2].startswith("- Q1 (difficulty)") and lines[3].startswith("- Q21 (lambda)")  # first lines
-    table = [ln for ln in lines if ln.startswith("| ") and any(f"| {n} |" in ln for n in rows["default"])]
-    assert {ln.split(" | ")[0].removeprefix("| ") for ln in table} >= set(rows["default"])
+    table = [ln for ln in lines if ln.startswith("| ") and any(f"| {n} |" in ln for n in rows["course_relative"])]
+    assert {ln.split(" | ")[0].removeprefix("| ") for ln in table} >= set(rows["course_relative"])
     assert "| 0.1 | 0.4 | 1 | 2 | 5 | 10 | 20 | 50 |" in RESULTS.read_text()  # the sweep

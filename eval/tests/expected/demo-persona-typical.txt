@@ -10,28 +10,28 @@ MATH 221: exam in 10 days, K = 6, w = 50%, target 68%, coursework 75% on 35% gra
   grade evidence: days_left=gt7, coursework_pct=72-75, course_difficulty=med, mastery_1=med, mastery_2=med
 
 course    hours  P(final>=t)  E[stress next]       EU
-MATH 200      0       0.6840          0.5384   0.4687
-MATH 200      1       0.6963          0.5384   0.4809
-MATH 200      2       0.7122          0.5384   0.4969  <- chosen
-MATH 200      3       0.7234          0.5384   0.5080
-MATH 200      4       0.7261          0.5384   0.5108
-MATH 200      5       0.7261          0.5384   0.5108
-COSC 111      0       0.4419          0.5384   0.2266
-COSC 111      1       0.4545          0.5384   0.2391
-COSC 111      2       0.4715          0.5384   0.2562  <- chosen
-COSC 111      3       0.4835          0.5384   0.2681
-COSC 111      4       0.4864          0.5384   0.2710
-COSC 111      5       0.4864          0.5384   0.2710
-MATH 221      0       0.7601          0.5384   0.5447
-MATH 221      1       0.7750          0.5384   0.5596  <- chosen
-MATH 221      2       0.7830          0.5384   0.5676
-MATH 221      3       0.7870          0.5384   0.5717
-MATH 221      4       0.7884          0.5384   0.5731
-MATH 221      5       0.7894          0.5384   0.5740
-plan: 5 h in total, E[stress next] 0.5384, EU 1.7434
+MATH 200      0       0.6532          0.5384   0.4378
+MATH 200      1       0.6873          0.5384   0.4719
+MATH 200      2       0.7059          0.5384   0.4905  <- chosen
+MATH 200      3       0.7189          0.5384   0.5036
+MATH 200      4       0.7222          0.5384   0.5068
+MATH 200      5       0.7222          0.5384   0.5068
+COSC 111      0       0.4494          0.5384   0.2340
+COSC 111      1       0.4827          0.5384   0.2674
+COSC 111      2       0.5031          0.5384   0.2877  <- chosen
+COSC 111      3       0.5173          0.5384   0.3019
+COSC 111      4       0.5208          0.5384   0.3054
+COSC 111      5       0.5208          0.5384   0.3054
+MATH 221      0       0.7345          0.5384   0.5191
+MATH 221      1       0.7688          0.5384   0.5534  <- chosen
+MATH 221      2       0.7839          0.5384   0.5686
+MATH 221      3       0.7900          0.5384   0.5746
+MATH 221      4       0.7921          0.5384   0.5768
+MATH 221      5       0.7937          0.5384   0.5783
+plan: 5 h in total, E[stress next] 0.5384, EU 1.7623
 
-DP plan:     MATH 200 = 2 h, COSC 111 = 2 h, MATH 221 = 1 h  (EU 1.7434)
-Greedy plan: MATH 200 = 2 h, COSC 111 = 2 h, MATH 221 = 1 h  (EU 1.7434)
+DP plan:     MATH 200 = 2 h, COSC 111 = 2 h, MATH 221 = 1 h  (EU 1.7623)
+Greedy plan: MATH 200 = 2 h, COSC 111 = 2 h, MATH 221 = 1 h  (EU 1.7623)
 EU difference (DP - greedy): 0.0000
 
 DRY RUN: the Google Calendar API requests --live would send (nothing is sent):

@@ -19,7 +19,7 @@ How each kind of number is varied:
 - hand-built tables #7 and #17 (THETA, CRAM, PREP_*): regenerated with `preparation_table(...)` and
   `load_tomorrow_table(...)` overrides and swapped into a copy of the cpts dict;
 - LEARNED tables that the committed CSVs can rebuild in memory (MASTERY_RANK_SCOPE through
-  `publish_v3.build(variant="course_relative")`, LINKING_MIN_STUDENTS through
+  `publish_v3.build(variant="within_assessment")`, LINKING_MIN_STUDENTS through
   `linking_v3.build_linking_counts` into a scratch copy of the CSVs): rebuilt;
 - numbers that need the raw datasets (PREP_WINDOW_DAYS, MODULE_DIFFICULTY_POINTS): not swept here,
   said so in the file, with the command that would;
@@ -240,7 +240,7 @@ def with_linking_min(min_students: int) -> dict:
         with contextlib.redirect_stdout(io.StringIO()):  # build_linking_counts prints how many courses qualify
             counts = build_linking_counts(BINS_CSV, LINKING_YEARS, min_students)
         counts.to_csv(scratch / "ubc_linking_counts.csv", index=False, float_format="%.10g", lineterminator="\n")
-        cpts = build_cpts(scratch, BINS_CSV, "default", built_at="in memory")
+        cpts = build_cpts(scratch, BINS_CSV, built_at="in memory")
     cpts["constants"]["LINKING_MIN_STUDENTS"] = min_students
     return cpts
 
@@ -355,13 +355,13 @@ def build_sweeps(base: dict) -> list[Sweep]:
                             _oulad_command("MODULE_DIFFICULTY_POINTS", "3 and 8")))
     sweeps.append(_study_cuts(base))
     sweeps.append(_linking(base))
-    sweeps.append(_sweep("MASTERY_RANK_SCOPE", "MASTERY_RANK_SCOPE", '"assessment" and "course_relative"',
-                         "`publish_v3.build(variant=\"course_relative\")` in memory: Mastery ranked within the whole "
-                         "presentation, and Exam standing counted from the proxy CSV on all 27 parent combinations (the "
-                         "variant changes both, as in `eval/results/personas_v3.md`).",
-                         [('"assessment" (committed)', run),
-                          ('"course_relative"', _run(build_cpts(variant="course_relative")))], run,
-                         caveat="the variant also swaps the exam-standing table to the proxy CSV, so this is not Mastery "
+    sweeps.append(_sweep("MASTERY_RANK_SCOPE", "MASTERY_RANK_SCOPE", '"course_relative" and "within_assessment"',
+                         "`publish_v3.build(variant=\"within_assessment\")` in memory, the default before issue #270: "
+                         "Mastery ranked within each assessment, and Exam standing counted from the six real exams, "
+                         "tied across Exam difficulty (the variant changes both, as in `eval/results/personas_v3.md`).",
+                         [('"course_relative" (committed)', run),
+                          ('"within_assessment"', _run(build_cpts(variant="within_assessment")))], run,
+                         caveat="the variant also swaps the exam-standing table to the real exams, so this is not Mastery "
                                 "ranking alone"))
     return sweeps
 

@@ -9,10 +9,10 @@ does with it, including where the model does not do what the course project asks
 (docs/design-v3.md, "Evaluation and demonstration": a failed relation is a finding to report,
 not a reason to adjust a persona).
 
-The two table variants are the committed `priors/tables/cpts-v3.json` ("default": mastery ranked
-within each assessment) and the in-memory `course_relative` build of
-`bsp_priors.publish_v3.build` (mastery ranked within the whole presentation). The second is never
-committed.
+The two table variants are the committed `priors/tables/cpts-v3.json` (`course_relative`, the default since
+issue #270: mastery ranked within the whole presentation, exam standing from every assessment as an exam
+proxy) and the in-memory `within_assessment` build of `bsp_priors.publish_v3.build` (the previous default:
+mastery ranked within each assessment). The second is never committed.
 
 CLI: python -m bsp_eval.scenarios --out eval/results/personas_v3.md
 """
@@ -48,6 +48,7 @@ from bsp_eval.personas import (
     Persona,
 )
 
+COMMITTED, OTHER = "course_relative", "within_assessment"  # the committed tables and the in-memory comparison
 SWEEP_LAMBDAS = (0.1, 0.4, 1, 2, 5, 10, 20, 50)  # the three presets and five larger values, for issue #218 Q21
 DAYS_LEFT_DAYS = {"gt7": 10, "d3_7": 5, "le2": 2}  # exam_in_days that give each Days left state
 PRESETS = tuple(LAMBDA_PRESETS)  # grades, balanced, wellbeing
@@ -208,7 +209,7 @@ def _verdict(rows: dict[str, dict], a: str, b: str) -> str:
 
 def findings(d: dict[str, dict], r: dict[str, dict], sweeps: dict[str, dict], falls: list) -> list[str]:
     """The findings, written from the rows, so they cannot disagree with the tables below them."""
-    variants = (("default tables", d), ("course_relative", r))
+    variants = ((f"{COMMITTED} (committed)", d), (OTHER, r))
     out = ["Q1 (difficulty): the same student with all modules easy vs all modules hard gets plans that are, under the "
            + "; under the ".join(f"{label}: " + ", ".join(f"{n} {_verdict(rows, f'difficulty-{n}-easy-all', f'difficulty-{n}-hard-all')}"
                                                  for n in PERSONAS) for label, rows in variants) + "."]
@@ -216,10 +217,10 @@ def findings(d: dict[str, dict], r: dict[str, dict], sweeps: dict[str, dict], fa
             for label, rows in variants}
     out.append("Q21 (lambda): the three presets 0.1 / 0.4 / 1.0 give the same plan for "
                + " and for ".join(f"{len(v)} of {len(PERSONAS)} personas under {label}" for label, v in same.items())
-               + ". Smallest lambda in the sweep (0.1 to 50) at which a persona's plan changes, default tables: "
-               + "; ".join(f"{n} {_lam(sweep_thresholds(s)[0])}" for n, s in sweeps["default"].items() if n in PERSONAS)
+               + ". Smallest lambda in the sweep (0.1 to 50) at which a persona's plan changes, committed tables: "
+               + "; ".join(f"{n} {_lam(sweep_thresholds(s)[0])}" for n, s in sweeps[COMMITTED].items() if n in PERSONAS)
                + "; and at which it becomes a rest day: "
-               + "; ".join(f"{n} {_lam(sweep_thresholds(s)[1])}" for n, s in sweeps["default"].items() if n in PERSONAS) + ".")
+               + "; ".join(f"{n} {_lam(sweep_thresholds(s)[1])}" for n, s in sweeps[COMMITTED].items() if n in PERSONAS) + ".")
     out.append("Known behaviour (far below the target): the far-below student (target 70%, coursework 50%) at Well-being "
                "first, lambda 1.0, "
                + "; ".join(f"{label}: " + ("rests" if rows["far-below-wellbeing"]["total"] == 0 else f"is given {_plan(rows['far-below-wellbeing'])}")
@@ -227,7 +228,7 @@ def findings(d: dict[str, dict], r: dict[str, dict], sweeps: dict[str, dict], fa
                            for label, rows in variants)
                + ". Smallest lambda in the sweep at which this student rests: "
                + "; ".join(f"{label} {_lam(sweep_thresholds(sweeps[v]['far-below'])[1])}"
-                           for label, v in (("default tables", "default"), ("course_relative", "course_relative"))) + ".")
+                           for label, v in ((f"{COMMITTED} (committed)", COMMITTED), (OTHER, OTHER))) + ".")
     top = max(max(p) for p in d["unreachable-in-network-grades"]["p"].values())
     out.append("Bounds first lets a target through that the network cannot reach: an 80% target on 45% coursework is inside "
                f"the bounds' range (best case 83.5%), but the network keeps ungraded coursework at the current average, so "
@@ -237,8 +238,8 @@ def findings(d: dict[str, dict], r: dict[str, dict], sweeps: dict[str, dict], fa
                + "; ".join(f"{label}: " + ", ".join(f"{n} {'/'.join(str(rows[f'days-left-{n}-{s}']['total']) for s in DAYS_LEFT_DAYS)}"
                                                     for n in PERSONAS) for label, rows in variants) + ".")
     out.append("The struggling persona's first course gets "
-               f"{d['persona-struggling']['plan']['MATH 100']} h under the default tables and "
-               f"{r['persona-struggling']['plan']['MATH 100']} h under course_relative.")
+               f"{d['persona-struggling']['plan']['MATH 100']} h under the committed {COMMITTED} tables and "
+               f"{r['persona-struggling']['plan']['MATH 100']} h under {OTHER}.")
     out.append(f"P(final >= t) falls with hours in {len(falls)} (scenario, variant, course, hour) cases in this file"
                + (f", for example {falls[0][0]} / {falls[0][1]} / {falls[0][2]} from {falls[0][3]} h to {falls[0][3] + 1} h." if falls else "."))
     return out
@@ -247,7 +248,7 @@ def findings(d: dict[str, dict], r: dict[str, dict], sweeps: dict[str, dict], fa
 def render(default_rows: list[dict], relative_rows: list[dict], default_sweeps: dict, relative_sweeps: dict) -> str:
     """The results file, deterministic: no time, no path, no random number."""
     d, r = by_name(default_rows), by_name(relative_rows)
-    sweeps = {"default": default_sweeps, "course_relative": relative_sweeps}
+    sweeps = {COMMITTED: default_sweeps, OTHER: relative_sweeps}
     L = ["# Personas and difficulty scenarios (v3): findings first, then the tables", ""]
     L += [f"- {f}" for f in findings(d, r, sweeps, p_falls(default_rows) + p_falls(relative_rows))]
     L += [("- These are questions for the project owner (issue #218, Q1 and Q21). Nothing in this file was tuned: no "
@@ -256,10 +257,10 @@ def render(default_rows: list[dict], relative_rows: list[dict], default_sweeps: 
           "`python -m bsp_eval.scenarios --out eval/results/personas_v3.md`; `eval/tests/test_personas_v3.py` "
           "regenerates it and compares. Planned day 2026-12-07. Plan = hours per course in exam order. "
           "EU = the plan's expected utility, the sum of P(final >= t) minus lambda times E[stress next]. "
-          "**default** = the committed `priors/tables/cpts-v3.json`; **course_relative** = "
-          "`python -m bsp_priors.publish_v3 --variant course_relative`, built in memory, never committed."), "",
-          "## Plans, default tables and course_relative side by side", "",
-          "| Scenario | What | lambda | H | Default plan | Default EU | course_relative plan | course_relative EU |",
+          f"**{COMMITTED}** = the committed `priors/tables/cpts-v3.json` (the default since issue #270); **{OTHER}** = "
+          f"`python -m bsp_priors.publish_v3 --variant {OTHER}`, the previous default, built in memory, never committed."), "",
+          f"## Plans, {COMMITTED} (committed) and {OTHER} side by side", "",
+          f"| Scenario | What | lambda | H | {COMMITTED} plan | {COMMITTED} EU | {OTHER} plan | {OTHER} EU |",
           "| --- | --- | --- | --- | --- | --- | --- | --- |"]
     for name, a in d.items():
         b = r[name]
@@ -281,15 +282,15 @@ def render(default_rows: list[dict], relative_rows: list[dict], default_sweeps: 
           "Six values per course, 0 h to 5 h. A course settled by bounds shows 0 or 1 at every hour (no query).", "",
           "| Scenario | Variant | Course | 0 h | 1 h | 2 h | 3 h | 4 h | 5 h |", "| --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
     for name in d:
-        for variant, rows in (("default", d), ("course_relative", r)):
+        for variant, rows in ((COMMITTED, d), (OTHER, r)):
             L += [f"| {name} | {variant} | {c} | " + " | ".join(f"{x:.4f}" for x in p) + " |"
                   for c, p in rows[name]["p"].items()]
     return "\n".join(L) + "\n"
 
 
 def results_text() -> str:
-    """The whole results file from the committed tables and the in-memory course_relative build."""
-    default, relative = load_cpts(CPTS_PATH), build_cpts(variant="course_relative")
+    """The whole results file from the committed tables and the in-memory within_assessment build."""
+    default, relative = load_cpts(CPTS_PATH), build_cpts(variant=OTHER)
     return render(run_all(default), run_all(relative), lambda_sweep(default), lambda_sweep(relative))
 
 
