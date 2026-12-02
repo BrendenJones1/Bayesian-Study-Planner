@@ -98,8 +98,10 @@ def test_the_three_lambda_presets_give_the_chosen_hours_per_persona(report, base
     notes = " ".join(wide.notes)
     for name, series in existing.items():
         changes, rests = sc.sweep_thresholds(series)
-        assert f"{name}: plan first differs from the plan at lambda 0.1 at " + (
-            "never in this range" if changes is None else f"lambda {changes:g}") in notes
+        want_changes = "never in this range" if changes is None else f"lambda {changes:g}"
+        want_rests = "never in this range" if rests is None else f"lambda {rests:g}"
+        assert (f"{name}: plan first differs from the plan at lambda 0.1 at {want_changes}; every course at 0 h from "
+                f"{want_rests}") in notes
 
 
 def test_replanning_with_a_number_for_lambda_or_other_weights_equals_the_full_pipeline(base):
@@ -240,7 +242,7 @@ def test_the_joint_lambda_by_theta_table_covers_the_three_personas_and_labels_th
     one = report.joint["struggling"][2][1][1]  # lambda 5, theta 0.3, on the real pipeline
     persona = sv.STUDENTS["struggling"]
     assert one.plan == sv.plan_cell(persona, sv.with_load_tomorrow(base, theta=0.3), lam=5.0).plan
-    head = [line for line in text.split("## Joint table")[1].splitlines() if line.startswith("| lambda |")][0]
+    head = next(line for line in text.split("## Joint table")[1].splitlines() if line.startswith("| lambda |"))
     assert head.count(sv.OUTSIDE) == 2 and "theta 0.5 (" in head and "theta 1 (" in head
     assert "theta 0.3 |" in head  # 0.3 is the top of the design's range: no label
 
