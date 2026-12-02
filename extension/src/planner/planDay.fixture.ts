@@ -62,4 +62,4 @@ export function course(id: number, code: string, examDay: string, scores: readon
  * p_final_at_least(build_grade_network(cpts, 5, 0.45, None, "MATH 100"), evidence, h, 72) in pgmpy for each h on the
  * committed priors/tables/cpts-v3.json.
  */
-export const PY_P_MATH100_T72 = [0.5071852142238629, 0.5225314108242685, 0.5299256437247835, 0.5369903087881267, 0.5401065828490991, 0.5413712930430385];
+export const PY_P_MATH100_T72 = [0.4913898458529151, 0.525155709845041, 0.5387736398158148, 0.5477254069795869, 0.5511137668073915, 0.5524563154822539];

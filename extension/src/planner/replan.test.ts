@@ -105,12 +105,13 @@ describe("issue 205: re-plan today on demand and tomorrow nightly", () => {
     expect(w.calendarWrites()).toEqual([]);
     expect(same.message).toBe("Google Calendar already matched this plan, so nothing was sent.");
 
-    // Well-being first gives 1 h each; STAT is unticked; COSC is new. MATH moves (PATCH), STAT goes (DELETE), COSC is new (POST).
-    await stores(db).settings.put({ id: "default", lambda_preset: "wellbeing", ticked: { 2: false } });
+    // STAT is unticked, COSC is new, MATH's target goes to 80%. On the committed tables (Well-being first) this gives
+    // COSC 2 h and MATH 1 h: MATH changes (PATCH), STAT goes (DELETE), COSC is new (POST).
+    await stores(db).settings.put({ id: "default", lambda_preset: "wellbeing", ticked: { 2: false }, targets: { 1: 80 } });
     w.courses.push(course(3, "COSC_O 121 001 2026W1", "2026-12-08"));
     w.calls = [];
     const run = await tomorrow(db, w);
-    expect(run.courses.map((c) => [c.code, c.hours])).toEqual([["COSC 121", 1], ["MATH 100", 1]]);
+    expect(run.courses.map((c) => [c.code, c.hours])).toEqual([["COSC 121", 2], ["MATH 100", 1]]);
     expect(w.calendarWrites().sort()).toEqual(["DELETE bsp-1", "PATCH bsp-2", "POST new"]);
     expect(w.events.get("bsp-2")).toMatchObject({ summary: "MATH 100: 1 h review" });
     expect(run.written).toEqual({ created: 1, updated: 1, removed: 1 });

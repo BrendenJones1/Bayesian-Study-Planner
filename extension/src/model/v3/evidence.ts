@@ -1,7 +1,7 @@
 /**
  * Canvas data -> evidence for the v3 networks (docs/design-v3.md, Inputs and evidence; Inference: evidence sets and
  * bounds first). Pure; mirrors grade_evidence and stress_evidence in eval/bsp_eval/demo/pipeline.py. Reuses the v2
- * helpers unchanged: coverage, courseStanding and bound, interpolatePercentile (through meanPercentile) and level,
+ * helpers unchanged: coverage, courseStanding and bound, interpolatePercentile (in courseScoreCdf) and level,
  * conceptDifficulty, loadState, localDay. The load windows count deadlines with load.ts (issue #200).
  *
  * No leakage (5b): a grade is used only when its item is dated strictly before `now` (and, when Canvas gives a
@@ -12,7 +12,7 @@ import { coverage } from "../../canvas/coverage";
 import type { CourseCache, Item, Submission } from "../../canvas/load";
 import type { CoverageOverride } from "../../storage/db";
 import { bound, courseStanding, loadState, localDay, snap, type Bound } from "../shared";
-import { conceptDifficulty, level, meanPercentile, type Graded } from "../evidence";
+import { conceptDifficulty, interpolatePercentile, level, type Graded } from "../evidence";
 import { LEVELS3, PCT_BINS, PCT_EDGES } from "./constants";
 import { daysLeft, wholeDaysBetween } from "./daysLeft";
 import { checkExamModules } from "./examModules";
@@ -43,6 +43,35 @@ export function courseKey(code: string): string | null {
 export function pctBin(score: number): (typeof PCT_BINS)[number] {
   const p = snap(Math.min(score, 1) * 100);
   return PCT_BINS[PCT_EDGES.slice(1).findIndex((hi) => p < hi || hi === PCT_EDGES[PCT_EDGES.length - 1])];
+}
+
+/** True when Canvas gave the item's full five-number summary and its points, so a score can be placed in its CDF. */
+const hasStats = (i: Item) => interpolatePercentile(0, i.class_stats, i.points) !== null;
+
+/**
+ * The course-wide score distribution that mastery is ranked against (design-v3, #6; issue #270): an equal-weight
+ * mixture, over `items`, of each item's piecewise-linear CDF through its Canvas five-number summary (min 0, lower
+ * quartile .25, median .5, upper quartile .75, max 1; interpolatePercentile), with stats and score both as a fraction
+ * of the item's points (a percent score). Items without the full summary are skipped. Null when none is left: the
+ * course's statistics are hidden. The OULAD tables rank a score among all the presentation's non-exam scores
+ * (`mastery_course`); Canvas gives only each item's five numbers, so the mixture approximates that pool.
+ */
+export function courseScoreCdf(items: readonly Item[]): ((score: number) => number) | null {
+  const ranked = items.filter(hasStats);
+  if (!ranked.length) return null;
+  return (score) => ranked.reduce((a, i) => a + interpolatePercentile(score, i.class_stats, i.points)!, 0) / ranked.length;
+}
+
+/**
+ * The student's score on a module, a fraction: the mean of the item scores weighted by each item's share of the course
+ * grade, as meanPercentile weights them (items with an unknown weight are left out; all unknown: equal weights). Null
+ * when nothing is usable.
+ */
+export function moduleScore(gs: readonly Graded[]): number | null {
+  const anyKnown = gs.some((g) => g.item.weight != null && g.item.weight > 0);
+  const used = gs.map((g) => ({ s: g.score, w: anyKnown ? (g.item.weight ?? 0) : 1 })).filter((x) => x.w > 0);
+  const total = used.reduce((a, x) => a + x.w, 0);
+  return total > 0 ? used.reduce((a, x) => a + x.w * x.s, 0) / total : null;
 }
 
 /** The student's submissions with a score whose item is dated strictly before `now` (5b); the exam itself is left out. */
@@ -91,9 +120,11 @@ export interface GradeEvidence {
  * - Days left from the planned day to the exam date (daysLeft); an exam on or before the planned day is not planned.
  * - Modules: coverage.ts or the student's choice, then checkExamModules (at least 3, at most 8) for every exam,
  *   whether found in Canvas or added by hand. K is the number kept.
- * - Mastery M_i: the third (level) of the student's weighted mean class percentile (interpolatePercentile on the
- *   Canvas five-number summary) on module i's graded items. Unobserved when the module has no graded item, or
- *   when every graded item's class statistics are hidden (no percentile can be computed).
+ * - Mastery M_i (issue #270, the course_relative tables): the student's module score (moduleScore over module i's
+ *   graded items in the course pool) ranked against the whole course's score distribution (courseScoreCdf over the
+ *   pool: every non-exam item dated before `now` with visible statistics), cut into thirds (level: below 1/3 low,
+ *   below 2/3 med, else high). Unobserved when the module has no graded item, or when none of its graded items has
+ *   visible class statistics (then a note says so), or when the course pool is empty.
  * - Difficulty D_i: conceptDifficulty (class mean vs course mean within item type, +-MODULE_DIFFICULTY_POINTS)
  *   only when one of module i's graded items has a visible class mean; otherwise unobserved.
  * - Course difficulty from cpts.courses by course code; GradeQuery.course picks the linking table, and the
@@ -142,12 +173,20 @@ export function buildGradeQuery(
   else notes.push(`${course.course_code} is not in the UBC Grades file: course difficulty is predicted and the pooled grade table is used.`);
   if (settings.studySoFar) evidence.study_so_far = settings.studySoFar;
 
+  // The course pool mastery is ranked against: non-exam items (not an exam or midterm, as coverage.ts reads exams)
+  // dated strictly before `now` (5b) with visible statistics. Only statistics are read; no score leaves the course.
+  const nowMs = new Date(now).getTime();
+  const pool = course.items.filter(
+    (i) => i.item_id !== exam.item_id && i.type !== "exam" && i.type !== "midterm" && hasStats(i) && i.due_at != null && Date.parse(i.due_at) < nowMs,
+  );
+  const inPool = new Set(pool.map((i) => i.item_id));
+  const cdf = courseScoreCdf(pool);
   let hidden = 0;
   modules.forEach((m, i) => {
     const inModule = graded.filter((g) => g.item.module_ids.includes(m));
-    const mean = meanPercentile(inModule, []); // no historical fallback in v3: only Canvas class statistics
-    if (mean) evidence[`mastery_${i + 1}`] = level(mean.mean).toLowerCase();
-    else if (inModule.length) hidden++;
+    const score = cdf && moduleScore(inModule.filter((g) => inPool.has(g.item.item_id)));
+    if (cdf && score != null) evidence[`mastery_${i + 1}`] = level(cdf(score)).toLowerCase();
+    else if (inModule.length && !inModule.some((g) => hasStats(g.item))) hidden++;
     if (inModule.some((g) => g.item.class_stats?.mean != null && (g.item.points ?? 0) > 0))
       evidence[`module_difficulty_${i + 1}`] = conceptDifficulty(inModule, graded).toLowerCase();
   });

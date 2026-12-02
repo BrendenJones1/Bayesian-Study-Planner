@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { ClassStats, CourseCache, Item, Submission } from "../../canvas/load";
 import { DIFFICULTY_CUT } from "../evidence";
 import { HOURS, MODULE_DIFFICULTY_POINTS } from "./constants";
-import { buildGradeQuery, buildStressEvidence, courseKey, type GradeSettings, pctBin } from "./evidence";
+import { buildGradeQuery, buildStressEvidence, courseKey, courseScoreCdf, type GradeSettings, pctBin } from "./evidence";
 import { pFinalAtLeast, queryFinal } from "./infer";
 import { courseStanding } from "../shared";
 import { validateCptsV3 } from "./loadCpts";
@@ -71,7 +71,7 @@ const PY_EVIDENCE = {
   days_left: "d3_7", coursework_pct: "72-75", course_difficulty: "hard", study_so_far: "med",
   mastery_1: "high", mastery_3: "low", module_difficulty_1: "med", module_difficulty_3: "hard",
 };
-const PY_P = [0.3405821378925856, 0.35212286568215095, 0.3712787661536622, 0.38468789648372015, 0.3879968502437396, 0.3879968502437396];
+const PY_P = [0.3412788083628922, 0.370794104683955, 0.39020229203468015, 0.4037880231801877, 0.40714055649517605, 0.40714055649517605];
 
 describe("end to end: a Canvas course -> buildGradeQuery -> queryFinal agrees with the same student through pgmpy", () => {
   it("the evidence, K, w, coverage and course equal the Python persona's", () => {
@@ -96,8 +96,10 @@ describe("end to end: a Canvas course -> buildGradeQuery -> queryFinal agrees wi
   });
 });
 
-describe("mastery evidence for module i is the third of the student's class percentile on that module's graded items; ungraded modules are left unobserved", () => {
-  it("modules 103 and 105 are graded with visible statistics: 87.5th percentile is high, 25th is low", () => {
+describe("mastery evidence for module i is the third of the module score ranked against the whole course; ungraded modules are left unobserved", () => {
+  // Course pool (non-exam, dated before now, statistics visible): assignments 1, 2, 4, 6 and 8; not the midterm (3),
+  // not the hidden 5, not the future 7.
+  it("modules 103 and 105 are graded with visible statistics: 0.9 is at 0.825 of the course mixture (high), 0.5 at 0.2275 (low)", () => {
     const ev = build().query!.evidence;
     expect(ev.mastery_1).toBe("high");
     expect(ev.mastery_3).toBe("low");
@@ -110,18 +112,73 @@ describe("mastery evidence for module i is the third of the student's class perc
     expect(r.notes).toContain("Class statistics are hidden for 1 graded module on this exam, so mastery there is predicted.");
   });
 
-  it("the cut between thirds is the class percentile 1/3 and 2/3, and several items in a module are averaged by weight", () => {
+  it("the cut between thirds is 1/3 and 2/3 of the course mixture, and several items in a module are averaged by weight", () => {
     const level = (score: number) => {
       const subs = submissions.map((s) => (s.item_id === "assignment:6" ? { ...s, score } : s));
       return build({}, course, subs).query!.evidence.mastery_3;
     };
-    // stats (3, 5, 6, 8, 10) of 10 points: 0.5 is the 25th percentile, 0.6 the 50th, 0.8 the 75th
+    // mixture of the five pool CDFs: 0.5 -> 0.2275, 0.6 -> (0.25 + 0.25 + 0.375 + 0.5 + 0.375) / 5 = 0.35, 0.85 -> 0.746
     expect(level(0.5)).toBe("low");
     expect(level(0.6)).toBe("med");
-    expect(level(0.8)).toBe("high");
-    // Module 105 also holds the 0.9 (87.5th percentile), same weight as the 0.5 (25th): mean 56.25th -> med
+    expect(level(0.85)).toBe("high");
+    // Module 105 also holds the 0.9, same weight as the 0.5: module score 0.7 -> 0.4833 of the course mixture -> med
     const both = { ...course, items: course.items.map((i) => (i.item_id === "assignment:4" ? { ...i, module_ids: [105] } : i)) };
     expect(build({}, both).query!.evidence.mastery_3).toBe("med");
+  });
+});
+
+// --- Issue #270: a hand-computed course. Three 10-point items, one per module, each with its own Canvas statistics. ---
+const HAND_EXAM = item("assignment:30", { name: "Final", type: "exam", group_id: 3, group_name: "Final exam", weight: 45, points: 100, due_at: at("2026-12-10") });
+const handItems = (hidden: string[] = []): Item[] => [
+  item("assignment:20", { due_at: at("2026-10-01"), module_ids: [201], class_stats: stats(0, 4, 6, 8, 10, 6) }),
+  item("assignment:21", { due_at: at("2026-10-15"), module_ids: [202], class_stats: stats(2, 5, 6, 7, 8, 6) }),
+  item("assignment:22", { due_at: at("2026-11-01"), module_ids: [203], class_stats: stats(4, 6, 7, 9, 10, 7) }),
+  HAND_EXAM,
+].map((i) => (hidden.includes(i.item_id) ? { ...i, class_stats: null } : i));
+const handCourse = (hidden: string[] = []): CourseCache => ({
+  ...course, modules: [201, 202, 203].map((id) => ({ id, name: `Unit ${id - 200}`, unlock_at: null })), items: handItems(hidden),
+});
+const handSubs = [sub("assignment:20", 0.5, "2026-10-01"), sub("assignment:21", 0.7, "2026-10-15"), sub("assignment:22", 0.9, "2026-11-01")];
+const handBuild = (hidden: string[] = []) =>
+  build({ coverageOverride: { item_id: HAND_EXAM.item_id, module_ids: [201, 202, 203], confirmed: true }, coverageWeights: undefined }, handCourse(hidden), handSubs, HAND_EXAM);
+
+describe("issue #270: the extension's mastery evidence ranks the module score against the whole course's score distribution", () => {
+  it("the course distribution is the equal-weight mixture of the items' piecewise-linear CDFs through (min, q1, median, q3, max)", () => {
+    const cdf = courseScoreCdf(handItems())!; // the exam has no statistics, so it is skipped
+    // at 0.7: item 20 0.5 + (7 - 6) / (8 - 6) * 0.25 = 0.625; item 21 at its q3 0.75; item 22 at its median 0.5
+    expect(cdf(0.7)).toBeCloseTo((0.625 + 0.75 + 0.5) / 3, 12);
+    // at 0.5: 0.25 + (5 - 4) / (6 - 4) * 0.25 = 0.375; at its q1 0.25; (5 - 4) / (6 - 4) * 0.25 = 0.125
+    expect(cdf(0.5)).toBeCloseTo((0.375 + 0.25 + 0.125) / 3, 12);
+    // at 0.9: 0.75 + (9 - 8) / (10 - 8) * 0.25 = 0.875; above its max 1; at its q3 0.75
+    expect(cdf(0.9)).toBeCloseTo((0.875 + 1 + 0.75) / 3, 12);
+    expect(courseScoreCdf(handItems(["assignment:20", "assignment:21", "assignment:22"]))).toBeNull();
+  });
+
+  it("a hand-computed course: three graded items with given statistics give the expected third per module", () => {
+    const r = handBuild();
+    // 0.5 -> 0.25 (low; within its own item it would be 0.375, med); 0.7 -> 0.625 (med; within its item 0.75, high);
+    // 0.9 -> 0.875 (high)
+    expect(r.query!.evidence).toMatchObject({ mastery_1: "low", mastery_2: "med", mastery_3: "high" });
+  });
+
+  it("hidden statistics give unobserved: an item without statistics leaves its module unobserved and out of the course distribution", () => {
+    const one = handBuild(["assignment:22"]);
+    expect(one.query!.evidence).not.toHaveProperty("mastery_3");
+    expect(one.notes).toContain("Class statistics are hidden for 1 graded module on this exam, so mastery there is predicted.");
+    // without item 22 the course is items 20 and 21: 0.7 -> (0.625 + 0.75) / 2 = 0.6875, high
+    expect(one.query!.evidence).toMatchObject({ mastery_1: "low", mastery_2: "high" });
+  });
+
+  it("hidden statistics give unobserved: a course with every item's statistics hidden observes no mastery", () => {
+    const all = handBuild(["assignment:20", "assignment:21", "assignment:22"]);
+    for (const i of [1, 2, 3]) expect(all.query!.evidence).not.toHaveProperty(`mastery_${i}`);
+    expect(all.notes).toContain("Class statistics are hidden for 3 graded modules on this exam, so mastery there is predicted.");
+  });
+
+  it("raw scores never leave the course (5c): the query carries levels only, never a score or a percentile", () => {
+    const q = handBuild().query!;
+    for (const [k, v] of Object.entries(q.evidence)) expect(typeof v, k).toBe("string");
+    expect(JSON.stringify(q)).not.toMatch(/0\.(5|7|9)\b|0\.625|0\.875/);
   });
 });
 
@@ -292,7 +349,9 @@ describe("K and the covered modules go through checkExamModules, also for exams 
   it("the student's override decides the modules", () => {
     const r = build({ coverageOverride: { item_id: FINAL.item_id, module_ids: [101, 102, 103], confirmed: true }, coverageWeights: undefined });
     expect(r.query!.K).toBe(3);
-    expect(r.query!.evidence.mastery_1).toBe("med"); // module 101: 0.8 on stats (2, 6, 8, 9, 10) is the 50th percentile
+    // module 102: the 0.7 on assignment 2 (the midterm is not in the course pool) is at 0.4833 of the course mixture
+    expect(r.query!.evidence.mastery_2).toBe("med");
+    expect(r.query!.evidence.mastery_3).toBe("high"); // module 103: 0.9 is at 0.825
   });
 });
 
