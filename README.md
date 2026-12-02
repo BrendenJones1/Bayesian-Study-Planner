@@ -96,7 +96,7 @@ Learning happens once, offline, in Python. Inference happens in the browser, on 
 1. **Build CSVs** (Python, pandas): discretize OULAD, StudentLife and UBC Grades into one CSV per learned table.
 2. **Learn CPTs**: Laplace-smoothed counts, plus the hand-built tables and the constants, written to `cpts-v3.json` (v2: `cpts.json`).
 3. **Graded notebook** (pgmpy): builds the grade and stress networks from the tables and runs `VariableElimination` for every query. The same code drives the personas, the evaluation and the Python demo pipeline.
-4. **Publish**: the tables file holds population tables only, no student data. It is committed and bundled with the extension; the v2 `cpts.json` is also the file published to GitHub Pages.
+4. **Publish**: the tables file holds population tables only, no student data. It is committed and bundled with the extension (`cpts-v3.json`; the parked v2 `cpts.json` is committed too). No workflow publishes either file to GitHub Pages.
 5. **Extension** (TypeScript): reads Canvas (GET only), the timer and the tables, and runs the same queries with an exact port, checked against pgmpy by golden vectors in `shared/fixtures/`.
 6. **Nightly, on the device**: `chrome.alarms` plans tomorrow each night, and a button plans today. Each run reads the free hours (Google Calendar free/busy, or the manual setting), re-runs both networks for all six actions per course, solves the plan exactly, and updates the planner's own study blocks on the calendar.
 

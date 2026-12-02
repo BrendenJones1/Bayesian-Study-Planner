@@ -43,13 +43,28 @@ V3_MODULES = [
     "bsp_eval.simulate",
     "bsp_eval.scenarios",
     "bsp_eval.sensitivity_v3",
+    "bsp_eval.greedy_report",
+    "bsp_eval.heldout_v3",
+    "bsp_eval.grade_map_stability",
+    "bsp_eval.demo",
     "bsp_eval.demo.calendar",
     "bsp_eval.demo.ics",
     "bsp_eval.demo.pipeline",
     "bsp_eval.demo.google_client",
     "bsp_eval.demo.__main__",
 ]
+SHARED = {"bsp_priors.fit", "bsp_priors.ingest_oulad", "bsp_priors.ingest_studentlife", "bsp_priors.ingest_ubcgrades"}
 HEADER = "# Parked (v2). Not on the active path since "
+
+
+def _modules_on_disk() -> set[str]:
+    """Every dotted module under bsp_priors and bsp_eval, __init__ files named for their package."""
+    out: set[str] = set()
+    for pkg, root in ROOTS.items():
+        for f in (root / pkg).rglob("*.py"):
+            parts = f.relative_to(root).with_suffix("").parts
+            out.add(".".join(parts[:-1] if parts[-1] == "__init__" else parts))
+    return out
 
 
 def _file(module: str) -> Path | None:
@@ -107,6 +122,13 @@ def _reached(module: str) -> set[str]:
     return seen
 
 
+def test_criterion_every_v3_module_on_main_is_in_v3_modules():
+    """Every module is parked, shared with v3, or listed in V3_MODULES; a new module must be placed in one of them."""
+    unplaced = _modules_on_disk() - set(PARKED) - SHARED - set(V3_MODULES) - {"bsp_priors", "bsp_eval"}
+    assert unplaced == set(), f"add to V3_MODULES (or PARKED / SHARED): {sorted(unplaced)}"
+    assert {"bsp_eval.greedy_report", "bsp_eval.heldout_v3", "bsp_eval.grade_map_stability"} <= set(V3_MODULES)
+
+
 @pytest.mark.parametrize("module", V3_MODULES)
 def test_criterion_publish_v3_and_the_rest_of_v3_do_not_import_offset_the_v2_publish_or_the_v2_network(module):
     assert _file(module) is not None, module
@@ -134,7 +156,7 @@ def test_criterion_make_fixtures_is_marked_parked_and_still_present():
     assert SCRIPT_PARKED.read_text().startswith(HEADER)
 
 
-@pytest.mark.parametrize("module", ["bsp_priors.fit", "bsp_priors.ingest_oulad", "bsp_priors.ingest_studentlife", "bsp_priors.ingest_ubcgrades"])
+@pytest.mark.parametrize("module", sorted(SHARED))
 def test_criterion_modules_shared_with_v3_are_not_marked_parked(module):
     f = _file(module)
     assert f is not None and not f.read_text().startswith(HEADER)
