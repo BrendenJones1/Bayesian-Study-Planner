@@ -8,6 +8,7 @@ import { studySoFarByCourse } from "../planner/studySoFar";
 import type { Loaded } from "./open";
 import { Tonight } from "./Tonight";
 import { LastRun } from "./LastRun";
+import { IcsExport } from "./IcsExport";
 import { dayBudget, dropToken, SIGNED_OUT, type Hours as CalendarHours } from "../calendar/freebusy";
 import type { CourseCache, Submission } from "../canvas/load";
 import { Courses } from "./Courses";
@@ -212,6 +213,7 @@ export function App({
       />
       {planError && <p role="alert">{planError}</p>}
       {run && <LastRun run={run} />}
+      {run && !token && <IcsExport run={run} availability={availability} />}
       <Hours availability={availability} onSave={(a) => saveAvailability(putAvailability, a).then(() => setAvailability(a))} />
       <Timer courses={courses} save={addSession} />
       <Undated
