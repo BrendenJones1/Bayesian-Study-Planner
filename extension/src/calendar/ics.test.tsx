@@ -294,6 +294,17 @@ describe("issue 196 popup", () => {
     expect(tomorrow[0].DTSTART).toBe(utc(hour(8, 4)));
   });
 
+  it("issue 271: hours already studied today (done) are not placed again in today's file, only the extra hours", () => {
+    const at3pm = hour(15);
+    const run = runOf({ "MATH 100": 5, "STAT 230": 1 });
+    run.courses[0].done = 3; // 3 of MATH's 5 h are behind the student
+    const events = vevents(planRunToIcs(run, availability, TZ, at3pm));
+    expect(events.map((e) => [e.SUMMARY, e.DTSTART, e.DTEND])).toEqual([
+      ["MATH 100: 2 h study", utc(hour(15)), utc(hour(17))],
+      ["STAT 230: 1 h review", utc(hour(17)), utc(hour(18))],
+    ]);
+  });
+
   it("fix round 1: a late export with fewer hours left in today's window than the plan holds raises InsufficientFreeTime, and the popup shows the message and no file", () => {
     const at9pm = new Date(2026, 11, 3, 21, 30); // 30 minutes left in the 08:00 to 22:00 window: 0 whole hours
     expect(() => planRunToIcs(runOf({ "MATH 100": 3 }), availability, TZ, at9pm)).toThrow(InsufficientFreeTime);

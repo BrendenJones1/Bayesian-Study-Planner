@@ -78,7 +78,8 @@ export function eventsToIcs(events: readonly CalendarEvent[], date: string, stam
 export const isPastRun = (run: PlanRun, now: Date, tz: string): boolean => run.date < localDay(now.toISOString(), tz);
 
 /**
- * The .ics text for a stored plan run (the same plan, course keys and hours the Google path writes), exported at `now`.
+ * The .ics text for a stored plan run (the same plan, course keys and extra hours the Google path writes: hours already
+ * studied today, `done`, are not placed again), exported at `now`.
  * There is no free/busy data, so `planToEvents` is given the study window of the run's day as one free block, from
  * `studyWindow` as the free/busy query uses it: for today it starts no earlier than `now`, for a later day at the
  * window start. Throws InsufficientFreeTime when the plan needs more whole hours than that window holds, and an Error
@@ -88,7 +89,7 @@ export function planRunToIcs(run: PlanRun, availability: Availability, tz: strin
   if (isPastRun(run, now, tz)) throw new Error(`the plan for ${run.date} is out of date`);
   const [y, m, d] = run.date.split("-").map(Number);
   const window = studyWindow(availability, new Date(y, m - 1, d), run.date === localDay(now.toISOString(), tz) ? now : null);
-  const plan: Plan = Object.fromEntries(run.courses.flatMap((c) => (c.rows ? [[c.code, c.hours]] : [])));
+  const plan: Plan = Object.fromEntries(run.courses.flatMap((c) => (c.rows ? [[c.code, c.hours - (c.done ?? 0)]] : [])));
   return eventsToIcs(planToEvents(plan, [window], run.date, tz), run.date, now, Object.keys(plan));
 }
 
