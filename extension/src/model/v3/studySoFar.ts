@@ -7,6 +7,7 @@
  *   2. Timer: the spacing count, the sum over local days of min(1, minutes / 30), over the days since the counting
  *      period began, divided by the weeks elapsed (at least one). At most low_max days a week is low, at most
  *      med_max is med, more is high; both ends inclusive ("at most 2" is low).
+ *      Only sessions inside the period count; with sessions but none in it, the level is unobserved (Q38).
  *   3. Unobserved: level null; the network infers Study so far backward from the graded modules' mastery.
  *
  * Spacing rule: docs/design-v3.md, Inputs and evidence, Study so far evidence order. The cut points are an assumed
@@ -95,7 +96,14 @@ export function studySoFarEvidence(input: StudySoFarInput): StudySoFarEvidence {
       source: "override",
       detail: `Set by you on ${localDay(override.set_at, tz)}. It stays until your next timer session for this course, or until you clear it.`,
     };
-  if (sessions.length) {
+  // Q38: only sessions inside the counting period count. All of them before it (e.g. all before the last exam) is
+  // unobserved, not low: the period has no evidence either way, so the network infers the level from graded work.
+  const today = localDay(now.toISOString(), tz);
+  const inPeriod = sessions.some((s) => {
+    const d = localDay(s.started_at, tz);
+    return d >= periodStart && d <= today;
+  });
+  if (inPeriod) {
     const { count, weeks, perWeek } = spacingPerWeek(sessions, periodStart, now, tz);
     const level: Level3 = perWeek <= cuts.low_max ? "low" : perWeek <= cuts.med_max ? "med" : "high";
     return {
@@ -109,6 +117,8 @@ export function studySoFarEvidence(input: StudySoFarInput): StudySoFarEvidence {
   return {
     level: null,
     source: "inferred",
-    detail: "Not set and no timer sessions for this course, so the network infers it from graded modules.",
+    detail: sessions.length
+      ? `Not set, and none of your timer sessions for this course fall ${SINCE[periodFrom](periodStart)}, so the network infers it from graded modules.`
+      : "Not set and no timer sessions for this course, so the network infers it from graded modules.",
   };
 }
