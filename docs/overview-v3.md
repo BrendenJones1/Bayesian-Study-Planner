@@ -142,7 +142,7 @@ For the instructor (v3 builds the simpler version of each; each is a contained c
 
 1. Mastery as an unobserved node with the module score as a separate measurement node (Bayesian Knowledge Tracing style)?
 2. The stress tap as a noisy self-report node rather than direct evidence?
-3. Confirm that six hour-level actions per course, A = {0, 1, 2, 3, 4, 5}, meet "three or more specific actions" (the spec's three examples are 5, 1 and 0 h). This is Brenden's choice and is built regardless; the question only confirms how it's graded.
+3. Whether six hour-level actions per course, A = {0, 1, 2, 3, 4, 5}, meet "three or more specific actions" (the spec's three examples are 5, 1 and 0 h). Decided by Brenden (issue #218, Dec 2): six hour-level actions per course are acceptable. Built.
 
 Decided by Brenden (Dec 1, 2026):
 

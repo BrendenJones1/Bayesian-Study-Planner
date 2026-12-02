@@ -77,7 +77,7 @@ N(x, u) is the number of counted rows with child state x and parent combination 
 - **Construction:** equipercentile linking (Kolen & Brennan). Per course, students are ordered by bin and cut into ten equal-rank deciles of N/10 students, splitting a bin that straddles a decile boundary in proportion. This gives n(decile, bin). A class standing in OULAD is matched to the grade the same standing earns in this UBCO course; raw scores never cross datasets.
 - **Smoothing:** P(bin | decile) = (n + 1) / (N/10 + 11), the same add-one rule with |X| = 11 bins.
 - **Pooled or per course:** a course gets its own table only with at least 300 students over the years in the file; otherwise it uses the pooled table of all courses.
-- **Data points per free parameter:** 3,499.9 (source: docs/v3-data-counts.md) for the pooled table; from 3.0 to 54.3, median 6.8 (source: docs/v3-data-counts.md), for the per-course tables, which are flagged below. Decision pending (issue #218, Q4).
+- **Data points per free parameter:** 3,499.9 (source: docs/v3-data-counts.md) for the pooled table; from 3.0 to 54.3, median 6.8 (source: docs/v3-data-counts.md), for the per-course tables, which are flagged below. Brenden kept this as built (issue #218, Q4, Dec 2).
 
 ## Data points per free parameter
 

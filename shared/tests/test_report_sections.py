@@ -209,7 +209,7 @@ def test_limitations_md_states_each_evaluation_finding_and_the_live_run_status()
     ):
         assert f"### {title}\n" in findings, title
     live = section(text, "Live Google Calendar run")
-    assert live.lstrip().startswith("Not done.") and "#212" in live
+    assert live.lstrip().startswith("Partly done.") and "#212" in live  # one live typical run on Dec 2 (#212); the recorded run is pending
 
 
 def test_report_does_not_call_the_stress_tap_or_the_extension_ics_export_open():
@@ -415,3 +415,54 @@ def test_q42_limitations_state_class_level_difficulty_labels_and_design_no_longe
     design = flat(DESIGN.read_text())
     assert "all of which are dated before the final exam" not in design
     assert "not: they are computed from all of the presentation's non-exam class means, later assessments included" in design
+
+
+def test_live_run_status_says_one_live_run_wrote_blocks_and_the_extension_never_called_google():
+    """#212, Dec 2: the typical persona's --live run wrote blocks; the recorded sequence is pending; the extension has
+    never sent a request to Google (its tests mock fetch)."""
+    for name in ("actions-and-utility.md", "limitations.md", "demonstration.md"):
+        text = flat(read(name))
+        assert "bsp_eval.demo --persona typical --live" in text or "live run of the typical persona" in text, name
+        assert "#212" in text, name
+        assert "run only in dry-run mode" not in text and "No event has been written to a live Google Calendar" not in text
+        assert "has not been done" not in text
+    assert "extension itself has not sent a request to Google" in flat(read("actions-and-utility.md"))
+    assert "extension itself has never sent a request to Google" in flat(section(read("limitations.md"), "Live Google Calendar run"))
+    assert "needs the project owner's Google OAuth client" not in read("limitations.md")
+
+
+def test_dec2_kept_as_built_answers_replace_pending_for_q4_q5_q13_q26_and_instructor_q3_and_q9():
+    pending = re.compile(r"(?:pending|Pending)[^.\n]*Q(?:4|5|13|26)\b|Q(?:4|5|13|26)\b[^.\n]*pending")
+    for path in (*(REPORT / n for n in FILES), REPORT / "inference.md", DESIGN):
+        assert not pending.search(path.read_text()), path.name
+    design = flat(DESIGN.read_text())
+    for answer in ("issue #218, Q4, Dec 2", "issue #218, Q5, Dec 2", "issue #218, Q13, Dec 2"):
+        assert answer in design, answer
+    assert "issue #218, Q26, Dec 2" in read("limitations.md")
+    assert "Pending questions" not in design  # Q7 (timer cut points) is the one design question still marked pending
+    assert "Decided by Brenden (issue #218, Dec 2): six hour-level actions per course are acceptable" in design
+    assert "Brenden decided that six hour-level actions per course are acceptable" in flat(read("actions-and-utility.md"))
+    assert "questions put to the instructor (issue #218, instructor question 3)" not in flat(read("actions-and-utility.md"))
+    assert "Brenden decided to delete the parked code after the video" in design and "issue #267" in design
+    assert "pending decision for the project owner" not in design
+
+
+def test_design_far_below_student_and_study_so_far_code_pointer_match_the_repo():
+    design = flat(DESIGN.read_text())
+    assert "who rests from λ = 1" not in design
+    assert "plans 5 h at λ = 1 and rests from λ = 5 on the committed tables" in design
+    personas = (REPO / "eval/results/personas_v3.md").read_text()
+    assert re.search(r"^\| far-below-grades \| lambda = 1.0 \| grades \(1\) \| 6 \| MATH 100 5 \(5 h\)", personas, re.MULTILINE)
+    assert re.search(r"^\| far-below-balanced \| lambda = 5.0 \| balanced \(5\) \| 6 \| MATH 100 0 \(0 h\)", personas, re.MULTILINE)
+    assert "today's code (`encodeStudy`)" not in design
+    assert "extension/src/planner/studySoFar.ts" in design and (REPO / "extension/src/planner/studySoFar.ts").exists()
+
+
+def test_limitations_lists_the_days_left_advanced_rest_day_and_eval_readme_has_no_v1_notebook_line():
+    text = flat(read("limitations.md"))
+    assert "`days-left-advanced-d3_7` scenario, MATH 101 at 0 h" in text
+    personas = (REPO / "eval/results/personas_v3.md").read_text()
+    assert re.search(r"^\| days-left-advanced-d3_7 \| .* \| balanced \(5\) \| 6 \| MATH 101 0 \(0 h\)", personas, re.MULTILINE)
+    readme = (REPO / "eval/README.md").read_text()
+    assert "quiz validation" not in readme and "LOO comparison" not in readme
+    assert "bsp_eval/network_v3.py" in readme.splitlines()[0]

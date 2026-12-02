@@ -73,4 +73,4 @@ Four commands from `eval/README.md`, each printing the model's own plan for a na
 | `python -m bsp_eval.demo --scenario days-left-typical-d3_7 --lambda grades --out /tmp/bsp` | MATH 200 = 4 h | The 4-hour action |
 | `python -m bsp_eval.demo --scenario far-below-wellbeing --out /tmp/bsp` | 0 h | A rest day chosen by expected utility; it writes no event and no `.ics` |
 
-Each command prints the EU table for all six actions of every course, the DP plan, the greedy plan for comparison, and the Google Calendar requests that `--live` would send. In dry-run mode nothing is sent. The live run on a test Google Calendar, with screenshots, is pending (issue #212).
+Each command prints the EU table for all six actions of every course, the DP plan, the greedy plan for comparison, and the Google Calendar requests that `--live` would send. In dry-run mode nothing is sent. One live run of the typical persona (Dec 2) has written study blocks to a test Google Calendar; the recorded sequence of these commands with screenshots is pending (issue #212).
