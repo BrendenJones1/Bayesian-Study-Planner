@@ -2,7 +2,7 @@
 
 > Spec: "define 3+ specific actions for the system, define a utility function that expresses exam success and stress while depending on the query variables" and "compute the expected utility of each system action, take the best action, incorporate this into the calendar API".
 
-For every course with an upcoming exam, the system chooses one of six actions per day: A = {0, 1, 2, 3, 4, 5} hours of study. The utility of a day's plan is the sum over courses of the chance of reaching each course's grade target, minus λ times the expected stress tomorrow. Both terms come from the two query variables ([inference.md](inference.md)). The plan with the highest expected utility within the day's free hours is found exactly by dynamic programming and written to Google Calendar.
+For every course with an upcoming exam, the system chooses one of six actions per day: A = {0, 1, 2, 3, 4, 5} hours of study. The utility of a day's plan is the sum over courses of the chance of reaching each course's grade target, minus λ times the expected stress tomorrow. Both terms come from the two query variables ([inference.md](inference.md)). The plan with the highest expected utility within the day's free hours is found exactly by dynamic programming. The plan is written to Google Calendar by a client that has so far run only in dry-run mode (the live run is pending, issue #212; see [limitations.md](limitations.md)).
 
 ## Action set
 
@@ -88,14 +88,16 @@ Source: `eval/results/greedy_vs_dp.md`. On the model's own instances greedy foun
 | 5 h | 5 hours of blocks | `<COURSE>: 5 h study (mandatory)` | Busy | Planner blocks no longer in the plan |
 | 0 h for every course (rest day) | None, not even a marker | — | — | All of the planner's blocks for the day |
 
-An action's hours go into one free block when one fits; otherwise they are split into whole-hour pieces of at least 1 hour, and every piece of a 5-hour action stays busy and mandatory. Titles contain the course code and hours only, never grades, probabilities or stress. The planner stores the id of every event it creates and patches or deletes only those ids; it never lists or reads other events. Without Google, the plan is exported as an `.ics` file. Nothing is written to Canvas.
+An action's hours go into one free block when one fits; otherwise they are split into whole-hour pieces of at least 1 hour, and every piece of a 5-hour action stays busy and mandatory. Titles contain the course code and hours only, never grades, probabilities or stress. The planner stores the id of every event it creates and patches or deletes only those ids; it never lists or reads other events. Without Google, the Python demo exports the plan as an `.ics` file; the extension's own `.ics` export is open (issue #196). Nothing is written to Canvas.
+
+Status: these writes have been run in dry-run mode only, where every request is printed and none is sent. No event has been written to a live Google Calendar; that run is pending (issue #212), and [limitations.md](limitations.md) states what has and has not been run.
 
 ## What the results show about the trade-off
 
 The spec asks for a utility that "balances exam success against student stress". The utility has both terms, and λ sets their exchange rate. On the committed tables the stress term is small next to the grade term, so the trade-off is only partly demonstrated:
 
 - The three presets give the same plan for all three personas: 3 of 3 (source: eval/results/personas_v3.md).
-- From 0 h to 5 h, E[stress next] rises by at most 0.0134 (source: eval/results/sensitivity_v3.md) across the five simulated students of the sensitivity sweeps, while P(final ≥ t) rises by up to 0.0445 (source: eval/results/sensitivity_v3.md) for the courses bounds do not settle. At λ = 0.4 the stress cost of 5 h is at most 0.0054 (source: eval/results/sensitivity_v3.md).
+- From 0 h to 5 h, E[stress next] rises by at most 0.0134 (source: eval/results/sensitivity_v3.md) across the five simulated students of the sensitivity sweeps, while P(final ≥ t) rises by up to 0.0445 (source: eval/results/sensitivity_v3.md) for the courses bounds do not settle. At λ = 0.4 the extra stress cost of 5 h over 0 h is at most 0.0054 (source: eval/results/sensitivity_v3.md).
 - The one simulated student whose plan the presets change is far below the target (target 70%, coursework 50%): 5 h at Grades first, 2 h at Balanced and 0 h at Well-being first (source: eval/results/personas_v3.md). That 0 h is a rest day chosen by expected utility.
 - In a wider sweep of λ, beyond the presets, the struggling persona's plan first changes at λ = 5 (source: eval/results/personas_v3.md) and the advanced persona's at λ = 10 (source: eval/results/personas_v3.md). The typical persona's plan does not change anywhere from 0.1 to 50, because its E[stress next] is flat in hours when tomorrow's load is already high.
 
