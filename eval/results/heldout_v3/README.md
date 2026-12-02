@@ -2,8 +2,8 @@
 
 **Verdict, in plain words.** Tables learned on train students, scored on test students:
 
-- mastery (#6): the model is clearly better than the marginal baseline (beyond 2 se) on both metrics: Brier -0.0217 (se 0.0010), log-loss -0.0322 (se 0.0014).
-- mastery (#6): the model is clearly better than the study-so-far-only baseline (beyond 2 se) on both metrics: Brier -0.0027 (se 0.0004), log-loss -0.0039 (se 0.0005).
+- mastery (#6): the model is clearly better than the marginal baseline (beyond 2 se) on both metrics: Brier -0.0217 (se 0.0010), log-loss -0.0322 (se 0.0014). Rows of one student are correlated; clustered by student, Brier se 0.0017 (1.8 times the per-row se), log-loss se 0.0025 (1.8 times the per-row se), so the difference stays beyond 2 se.
+- mastery (#6): the model is clearly better than the study-so-far-only baseline (beyond 2 se) on both metrics: Brier -0.0027 (se 0.0004), log-loss -0.0039 (se 0.0005). Rows of one student are correlated; clustered by student, Brier se 0.0004 (1.0 times the per-row se), log-loss se 0.0005 (1.0 times the per-row se), so the difference stays beyond 2 se.
 - exam_standing (#10): the model is clearly better than the marginal baseline (beyond 2 se) on both metrics: Brier -0.0516 (se 0.0043), log-loss -0.2621 (se 0.0196).
 - exam_standing (#10): the model shows no clear difference from the coursework-only baseline (within 2 se) on both metrics: Brier -0.0001 (se 0.0008), log-loss -0.0036 (se 0.0040).
 - P(exam standing in deciles 6 to 10): the model shows no clear difference from the coursework-only baseline (within 2 se) on both metrics: Brier -0.0008 (se 0.0006), log-loss -0.0024 (se 0.0018).
@@ -11,7 +11,7 @@
 - P(exam standing in deciles 8 to 10): the model shows no clear difference from the coursework-only baseline (within 2 se) on both metrics: Brier -0.0003 (se 0.0007), log-loss -0.0006 (se 0.0019).
 - P(exam standing in deciles 8 to 10): the model is clearly better than the marginal baseline (beyond 2 se) on both metrics: Brier -0.0590 (se 0.0068), log-loss -0.1533 (se 0.0155).
 
-Brier and log-loss are lower-is-better. `se` is the standard error of the per-row difference; for #6 the rows of one student are not independent, so its `se` is optimistic. Natural log throughout.
+**Reading the numbers.** Brier score = the mean over rows of the sum over classes of (p_c - 1[y = c])^2, so for the 3-class and 10-class tables it runs from 0 (perfect) to 2; for the binary end-to-end outcomes it is the mean of (p - y)^2, 0 to 1. Log-loss is the mean of -ln p(y), natural log. Lower is better for both. `se` is the standard error of the mean per-row difference between the model and the baseline. Thirds, deciles and difficulty labels are ranks within a class computed over all its students, test students included, by design (invariant 5c); the model and every baseline share those labels, and no test row is counted into any table.
 
 ## What was run
 
@@ -149,11 +149,11 @@ Calibration, coursework_only (10 equal-width bins of the predicted probability):
 
 ![Reliability plot](calibration.png)
 
-`calibration.png`: predicted vs observed, model and coursework_only; point area is proportional to the bin's n.
+`calibration.png`: predicted vs observed, model and coursework_only; one point per populated bin, area proportional to the bin's n, n written beside it.
 
 ## Limits
 
-- Thirds, deciles and difficulty labels are ranks within a class over all its non-withdrawn students, test students included, by design (invariant 5c). No test row is counted into any table; the labels of train rows depend on class ranks that include test scores.
+- The labels of train rows depend on class ranks that include test scores (see the top): this cannot favour the model over a baseline, but it can move the absolute numbers.
 - #10 is learned from 6 presentations of 2 modules (the only ones with exam scores); n test is about a thousand. Preparation is a click proxy, not study hours. Exam difficulty is `med` for every real exam.
 - Held-out here means other OULAD students of the same presentations, not other presentations, and not UBC students.
 - The model's inputs are three-level (Overall mastery, Preparation), so it predicts at most 9 distinct probabilities and coursework_only at most 3: most of the 10 calibration bins are empty, and the table checks calibration at those few points only.

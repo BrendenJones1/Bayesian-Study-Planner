@@ -247,3 +247,32 @@ def test_readme_compares_ece_across_predictors_and_describes_the_calibration_bin
     assert "lower than marginal's" in " ".join(h.calibration_text(m["end_to_end"]["top_half"]))
     committed = (RESULTS / "README.md").read_text()
     assert "\n\n".join(h.calibration_text(m["end_to_end"]["top_half"])) in committed
+
+
+def test_cluster_robust_se_by_student_and_the_readme_reports_it_for_mastery():
+    rng = np.random.default_rng(3)
+    d = rng.normal(size=400)
+    # one row per cluster: the cluster-robust se is the per-row se up to the G / (G - 1) factor
+    assert h.cluster_se(d, np.arange(400)) == pytest.approx(d.std(ddof=1) / 20, rel=0.01)
+    # each value repeated 5 times in a cluster: the clustered se is sqrt(5) times the per-row one
+    rep = np.repeat(d, 5)
+    assert h.cluster_se(rep, np.repeat(np.arange(400), 5)) == pytest.approx(
+        math.sqrt(5) * rep.std(ddof=1) / math.sqrt(2000), rel=0.02)
+    frame = synthetic_mastery()  # module difficulty varies, so the model differs from study_so_far_only
+    frame["module_difficulty"] = np.where(rng.random(len(frame)) < 0.5, "easy", "hard")
+    check = h.mastery_cluster_check(frame)
+    assert set(check["marginal"]["brier"]) == {"iid_se", "cluster_se", "ratio"}
+    raw = json.loads((RESULTS / h.RAW_INFO).read_text())
+    assert set(raw["mastery_cluster_check"]) == {"rows_per_test_student", "marginal", "study_so_far_only"}
+    m = json.loads((RESULTS / "metrics.json").read_text())
+    lines = [ln for ln in h.verdict(m, raw) if ln.startswith("- mastery")]
+    assert len(lines) == 2 and all("clustered by student" in ln for ln in lines)
+    assert all("optimistic" in ln for ln in h.verdict(m) if ln.startswith("- mastery"))  # no raw run: caveat on the line
+
+
+def test_readme_top_states_the_brier_definition_and_range_log_base_and_class_rank_caveat():
+    committed = (RESULTS / "README.md").read_text()
+    top = committed.split("## What was run")[0]
+    assert "0 (perfect) to 2" in top and "natural log" in top and "(p - y)^2, 0 to 1" in top
+    assert "ranks within a class computed over all its students, test students included" in top
+    assert "share those labels" in top

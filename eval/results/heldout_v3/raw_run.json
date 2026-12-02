@@ -3,5 +3,32 @@
   "students_in_test": 3986,
   "students_in_both": 0,
   "rebuilt_frames_equal_committed_csvs": true,
+  "mastery_cluster_check": {
+    "rows_per_test_student": 7.784495735072754,
+    "marginal": {
+      "brier": {
+        "iid_se": 0.000959779723818647,
+        "cluster_se": 0.0017296165171290406,
+        "ratio": 1.8020973711003885
+      },
+      "log_loss": {
+        "iid_se": 0.001398749234332458,
+        "cluster_se": 0.002519057373730874,
+        "ratio": 1.8009356587301897
+      }
+    },
+    "study_so_far_only": {
+      "brier": {
+        "iid_se": 0.00035423718252327555,
+        "cluster_se": 0.000360827984681037,
+        "ratio": 1.0186056192938706
+      },
+      "log_loss": {
+        "iid_se": 0.0004992086131428389,
+        "cluster_se": 0.0005105445470699382,
+        "ratio": 1.022707809177675
+      }
+    }
+  },
   "note": "ids exist only in memory during the run; nothing per student is written"
 }

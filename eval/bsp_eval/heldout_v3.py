@@ -168,13 +168,46 @@ def ece(table: list[dict]) -> float:
 # --- evaluation ------------------------------------------------------------------------------------
 
 
-def evaluate_multiclass(df: pd.DataFrame, child: str, model: list[str], baselines: Mapping[str, list[str]]) -> dict:
-    """Brier and log-loss of the model and each baseline on the test rows, all learned on the train rows."""
+def _multiclass_losses(df: pd.DataFrame, child: str, model: list[str], baselines: Mapping[str, list[str]]):
+    """(train rows, test rows, per-row (Brier, log-loss) of the model and each baseline on the test rows)."""
     train, test = split_rows(df)
     states = STATES[child]
     y = test[child].map(states.index).to_numpy()
-    losses = {name: row_losses(predict(train, test, child, states, parents), y)
-              for name, parents in {"model": model, **baselines}.items()}
+    return train, test, {name: row_losses(predict(train, test, child, states, parents), y)
+                         for name, parents in {"model": model, **baselines}.items()}
+
+
+def cluster_se(d: np.ndarray, groups: np.ndarray) -> float:
+    """Cluster-robust standard error of the mean of `d`, clustered by `groups` (here the student).
+
+    sqrt(G / (G - 1) * sum over clusters of (sum of d_i - mean)^2) / n, for G clusters and n rows
+    (the usual one-way cluster-robust variance of a mean, with the G / (G - 1) small-sample factor).
+    """
+    s = pd.Series(d - d.mean()).groupby(groups).sum()
+    g = len(s)
+    return float(math.sqrt(g / (g - 1) * (s**2).sum()) / len(d))
+
+
+def mastery_cluster_check(df: pd.DataFrame) -> dict:
+    """For #6, the per-row se of model-minus-baseline against the cluster-robust se by student, and their ratio.
+
+    Needs `id_student`, so it runs only on the in-memory frames of the raw run. Aggregates only.
+    """
+    _, test, losses = _multiclass_losses(df, "mastery", **_spec("mastery"))
+    groups = test["id_student"].to_numpy()
+    out = {"rows_per_test_student": float(len(test) / test["id_student"].nunique())}
+    for base in PREDICTORS["mastery"]["baselines"]:
+        out[base] = {}
+        for i, metric in enumerate(METRIC_NAMES):
+            d = losses["model"][i] - losses[base][i]
+            iid, clu = float(d.std(ddof=1) / math.sqrt(len(d))), cluster_se(d, groups)
+            out[base][metric] = {"iid_se": iid, "cluster_se": clu, "ratio": clu / iid}
+    return out
+
+
+def evaluate_multiclass(df: pd.DataFrame, child: str, model: list[str], baselines: Mapping[str, list[str]]) -> dict:
+    """Brier and log-loss of the model and each baseline on the test rows, all learned on the train rows."""
+    train, test, losses = _multiclass_losses(df, child, model, baselines)
     return {"n_train": len(train), "n_test": len(test), "model_parents": model,
             "scores": {name: summarise(*ls) for name, ls in losses.items()},
             "model_minus": {name: compare(losses["model"], losses[name]) for name in baselines}}
@@ -273,6 +306,7 @@ def raw_run(raw: Path, tables_dir: Path) -> tuple[dict[str, pd.DataFrame], dict]
             raise ValueError(f"{name}: the rebuilt frame differs from the committed CSV")
     return frames, {"students_in_train": train, "students_in_test": test, "students_in_both": 0,
                     "rebuilt_frames_equal_committed_csvs": True,
+                    "mastery_cluster_check": mastery_cluster_check(frames["oulad_mastery"]),
                     "note": "ids exist only in memory during the run; nothing per student is written"}
 
 
@@ -296,11 +330,11 @@ def phrase(st: str, base: str) -> str:
             "none": f"shows no clear difference from {b} (within 2 se)"}[st]
 
 
-def verdict(m: dict) -> list[str]:
+def verdict(m: dict, raw: dict | None = None) -> list[str]:
     """One line per comparison, with the differences and their standard errors.
 
     "clearly better" and "clearly worse" need a difference beyond 2 se; anything inside 2 se is "no clear
-    difference", never a win.
+    difference", never a win. The #6 lines carry the cluster-robust check of `raw` when there is one.
     """
     lines = []
     parts = [(f"{n} (#{'6' if n == 'mastery' else '10'})", m[n]) for n in ("mastery", "exam_standing")]
@@ -313,8 +347,28 @@ def verdict(m: dict) -> list[str]:
                 text = f"the model {phrase(st['brier'], base)} on both metrics: {nums['brier']}, {nums['log_loss']}"
             else:
                 text = "; ".join(f"on {METRIC_NAMES[x]} the model {phrase(st[x], base)}: {nums[x]}" for x in METRIC_NAMES)
-            lines.append(f"- {label}: {text}.")
+            note = ""
+            if label.startswith("mastery"):
+                cc = _cluster(raw)
+                note = _cluster_note(d, cc[base]) if cc else _IID_NOTE
+            lines.append(f"- {label}: {text}.{note}")
     return lines
+
+
+_IID_NOTE = " (This se is per row and optimistic: the rows of one student are correlated.)"
+
+
+def _cluster(raw: dict | None) -> dict | None:
+    return (raw or {}).get("mastery_cluster_check")
+
+
+def _cluster_note(d: dict, cc: dict) -> str:
+    """The #6 line's check by student: cluster-robust se per metric, and whether the difference stays beyond 2 se."""
+    ses = ", ".join(f"{METRIC_NAMES[x]} se {cc[x]['cluster_se']:.4f} ({cc[x]['ratio']:.1f} times the per-row se)"
+                    for x in METRIC_NAMES)
+    stays = all(abs(d[x]["diff"]) > 2 * cc[x]["cluster_se"] for x in METRIC_NAMES)
+    return (f" Rows of one student are correlated; clustered by student, {ses}, so the difference "
+            f"{'stays' if stays else 'does not stay'} beyond 2 se.")
 
 
 def _f(x: float | None, nd: int = 4) -> str:
@@ -347,9 +401,13 @@ def calibration_text(r: dict) -> list[str]:
 def render_readme(m: dict, raw: dict | None, command: str, plot: bool) -> str:
     """The README of the results folder, every number from `m` (metrics.json)."""
     L = ["# Held-out calibration on OULAD (issue #209)", "",
-         "**Verdict, in plain words.** Tables learned on train students, scored on test students:", "", *verdict(m), ""]
-    L += [("Brier and log-loss are lower-is-better. `se` is the standard error of the per-row difference; for #6 the rows of "
-          "one student are not independent, so its `se` is optimistic. Natural log throughout."), ""]
+         "**Verdict, in plain words.** Tables learned on train students, scored on test students:", "", *verdict(m, raw), ""]
+    L += [("**Reading the numbers.** Brier score = the mean over rows of the sum over classes of (p_c - 1[y = c])^2, so for the "
+          "3-class and 10-class tables it runs from 0 (perfect) to 2; for the binary end-to-end outcomes it is the mean of "
+          "(p - y)^2, 0 to 1. Log-loss is the mean of -ln p(y), natural log. Lower is better for both. `se` is the standard "
+          "error of the mean per-row difference between the model and the baseline. Thirds, deciles and difficulty labels are "
+          "ranks within a class computed over all its students, test students included, by design (invariant 5c); the model "
+          "and every baseline share those labels, and no test row is counted into any table."), ""]
     L += ["## What was run", "", f"```\n{command}\n```", "",
           ("Without `--raw` the same numbers come from the committed CSVs alone (this is what the test regenerates, and what CI "
           "can run): `python -m bsp_eval.heldout_v3 --tables priors/tables/v3 --out eval/results/heldout_v3`."), "",
@@ -403,11 +461,10 @@ def render_readme(m: dict, raw: dict | None, command: str, plot: bool) -> str:
         L.append("")
     if plot:
         L += ["![Reliability plot](calibration.png)", "", ("`calibration.png`: predicted vs observed, model and coursework_only; "
-              "point area is proportional to the bin's n."), ""]
+              "one point per populated bin, area proportional to the bin's n, n written beside it."), ""]
     L += ["## Limits", "",
-          ("- Thirds, deciles and difficulty labels are ranks within a class over all its non-withdrawn students, test students "
-          "included, by design (invariant 5c). No test row is counted into any table; the labels of train rows depend on class "
-          "ranks that include test scores."),
+          ("- The labels of train rows depend on class ranks that include test scores (see the top): this cannot favour the "
+          "model over a baseline, but it can move the absolute numbers."),
           ("- #10 is learned from 6 presentations of 2 modules (the only ones with exam scores); n test is about a thousand. "
           "Preparation is a click proxy, not study hours. Exam difficulty is `med` for every real exam."),
           "- Held-out here means other OULAD students of the same presentations, not other presentations, and not UBC students.",
@@ -434,7 +491,11 @@ def plot_calibration(m: dict, path: Path) -> None:
             rows = [c for c in r["calibration"][p] if c["n"]]
             ax.scatter([c["mean_predicted"] for c in rows], [c["observed"] for c in rows],
                        s=[max(8, 600 * c["n"] / r["n_test"]) for c in rows], color=color, alpha=0.7, label=p)
-            ax.plot([c["mean_predicted"] for c in rows], [c["observed"] for c in rows], color=color, lw=1, alpha=0.7)
+            for i, c in enumerate(rows):  # n beside each point: model above-left (staggered), coursework_only below-right
+                up = p == "model"
+                ax.annotate(f"n={c['n']}", (c["mean_predicted"], c["observed"]), color=color, fontsize=7,
+                            xytext=(-6, 7 + 10 * (i % 2)) if up else (6, -11), textcoords="offset points",
+                            ha="right" if up else "left")
         ax.set(title=f"{name}: {r['outcome']}", xlabel="predicted probability (bin mean)",
                ylabel="observed frequency", xlim=(0, 1), ylim=(0, 1), aspect="equal")
         ax.legend(loc="upper left", fontsize=8)
