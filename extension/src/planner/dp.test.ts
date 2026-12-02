@@ -32,7 +32,10 @@ describe("the TypeScript decision layer matches the Python fixtures (shared/fixt
     expect(fx.cases.length).toBeGreaterThanOrEqual(40);
     expect(new Set(fx.cases.map((c) => c.p.length))).toEqual(new Set([1, 2, 3, 4, 5]));
     for (let H = 0; H <= 12; H++) expect(fx.cases.some((c) => c.H === H)).toBe(true);
-    expect(new Set(fx.cases.map((c) => c.lam))).toEqual(new Set(Object.values(fx.lambda_presets)));
+    // The hand-built tie cases keep the lambdas their arithmetic was designed with (0.1, 0.4, 1), so the cases
+    // cover the three presets (1, 5, 20) and may carry others.
+    const lams = new Set(fx.cases.map((c) => c.lam));
+    for (const v of Object.values(fx.lambda_presets)) expect(lams.has(v)).toBe(true);
     expect(Object.values(fx.lambda_presets)).toHaveLength(3);
     expect(fx.tie_tol).toBe(TIE_TOL);
   });

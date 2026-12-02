@@ -818,5 +818,5 @@ These numbers appear in no probability table. They enter the decision layer, whi
 | Name | Value | Meaning | Sensitivity check |
 | --- | --- | --- | --- |
 | `STRESS_WEIGHTS` | 0 / 0.5 / 1 | Weights on Stress next = low / med / high in E[Stress next], the cost side of the utility. | 0 / 0.25 / 1 and 0 / 0.75 / 1; whether any chosen action changes |
-| `LAMBDA_PRESETS` (λ) | grades = 0.1, balanced = 0.4, wellbeing = 1 | Weight on E[Stress next] in the utility, as the student's setting (Grades first, Balanced, Well-being first). A preference, never fitted. | all three presets; the λ at which each persona's plan changes |
+| `LAMBDA_PRESETS` (λ) | grades = 1, balanced = 5, wellbeing = 20 | Weight on E[Stress next] in the utility, as the student's setting (Grades first, Balanced, Well-being first). A preference, never fitted. | all three presets; the λ at which each persona's plan changes |
 | `DAILY_CAP_HOURS` | 6 | Daily cap on the total planned study hours: the hours budget is H = min(free time, cap). A setting with a default. | 4 and 8 hours; whether any chosen action changes |
