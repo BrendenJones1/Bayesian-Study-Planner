@@ -131,7 +131,7 @@ describe("canvas loader", () => {
       ["quiz:300", "assignment", null, 5, [10]],
     ]);
     expect(subs[0]).toEqual({
-      item_id: "assignment:100", submitted_at: "2026-09-08T12:00:00Z",
+      item_id: "assignment:100", submitted_at: "2026-09-08T12:00:00Z", graded_at: null,
       due_at: "2026-09-10T12:00:00Z", score: 0.84, bonus: false, lead_days: 2, late: false, missing: false, seconds_late: 0,
     });
   });
@@ -225,9 +225,21 @@ describe("score validation", () => {
       a[1].submission = { submitted_at: null, score: 80, workflow_state: "graded" };
       const { subs } = await run();
       expect(subs.find((s) => s.item_id === "assignment:101")).toEqual({
-        item_id: "assignment:101", submitted_at: null, due_at: "2026-10-10T12:00:00Z",
+        item_id: "assignment:101", submitted_at: null, graded_at: null, due_at: "2026-10-10T12:00:00Z",
         score: 0.8, bonus: false, lead_days: null, late: false, missing: false, seconds_late: 0,
       });
+    } finally {
+      a[1].submission = orig;
+    }
+  });
+  it("Q30: the submission's graded_at (already in the GET response) is stored with it, null when Canvas gives none", async () => {
+    const key = "/courses/1/assignments?include[]=submission&include[]=score_statistics&per_page=100";
+    const a = fixtures[key] as { submission: object }[];
+    const orig = a[1].submission;
+    try {
+      a[1].submission = { submitted_at: null, graded_at: "2026-10-12T09:30:00Z", score: 80, workflow_state: "graded" };
+      const { subs } = await run();
+      expect(subs.find((s) => s.item_id === "assignment:101")!.graded_at).toBe("2026-10-12T09:30:00Z");
     } finally {
       a[1].submission = orig;
     }

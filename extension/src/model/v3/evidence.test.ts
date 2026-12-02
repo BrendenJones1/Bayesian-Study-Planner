@@ -460,3 +460,103 @@ describe("stress evidence: load windows from deadlineCount with W and the cut po
     expect(buildStressEvidence([course], [at("2026-12-03"), at("2026-11-01")], NOW, cpts, null)).toBeNull();
   });
 });
+
+describe("Q33: fewer than 3 modules linked to an exam plan K = 3 equal-weight modules, none observed", () => {
+  const NOT_FOUND = /not found in Canvas/;
+  const withModules = (n: number): CourseCache => ({ ...course, modules: course.modules.slice(0, n) });
+
+  it("Q33: a course with 0 Canvas modules and one with 2 both get a query with K = 3, equal weights and no module evidence, and a note says the modules were not found", () => {
+    for (const n of [0, 2]) {
+      const r = build({ coverageWeights: { 103: 2 } }, withModules(n));
+      expect(r.query).not.toBeNull();
+      expect(r.query).toMatchObject({ K: 3, w: 0.45, coverage: null, course: "MATH 100" });
+      expect(Object.keys(r.query!.evidence).filter((k) => /^(mastery|module_difficulty)_/.test(k))).toEqual([]);
+      expect(r.query!.evidence).toMatchObject({ days_left: "d3_7", coursework_pct: "72-75", study_so_far: "med" });
+      expect(r.notes.join(" ")).toMatch(NOT_FOUND);
+      expect(r.notes.join(" ")).not.toMatch(/Coverage weights/);
+      HOURS.forEach((h) => expect(pFinalAtLeast(cpts, r.query!, h, 76)).toBeGreaterThan(0));
+    }
+  });
+
+  it("Q33: a saved module choice still wins: the student's 4 modules give K = 4 with their evidence and no not-found note, and a saved choice of 2 is still refused", () => {
+    const saved = (ids: number[]): CourseCache => ({ ...course, items: course.items.map((i) => (i === FINAL ? { ...i, covered_modules: ids } : i)) });
+    const c4 = saved([103, 104, 105, 106]);
+    const r = build({}, c4, submissions, c4.items.at(-1)!);
+    expect(r.query!.K).toBe(4);
+    expect(r.query!.evidence).toMatchObject({ mastery_1: "high", mastery_3: "low" });
+    expect(r.notes.join(" ")).not.toMatch(NOT_FOUND);
+    const c2 = saved([103, 104]);
+    expect(build({}, c2, submissions, c2.items.at(-1)!)).toMatchObject({ query: null, notes: ["An exam needs at least 3 modules; 2 chosen. Choose at least 3."] });
+    // The coverage override (storage) is a saved choice too.
+    const o = build({ coverageOverride: { item_id: FINAL.item_id, module_ids: [103, 104], confirmed: true } }, withModules(0));
+    expect(o.query).toBeNull();
+  });
+});
+
+describe("Q30: an undated graded item is dated at its grading time", () => {
+  const GRADED = "2026-11-02T15:00:00Z"; // assignment 4 is due Nov 1; graded the next day
+  /** Assignment 4 without a due date (item and submission), graded at `gradedAt`. */
+  const undated = (gradedAt: string | null | undefined): { c: CourseCache; subs: Submission[] } => ({
+    c: { ...course, items: course.items.map((i) => (i.item_id === "assignment:4" ? { ...i, due_at: null } : i)) },
+    subs: submissions.map((s) => (s.item_id === "assignment:4" ? { ...s, due_at: null, graded_at: gradedAt } : s)),
+  });
+
+  it("Q30: coursework %, mastery and difficulty use it as if it were dated at its grading time (same evidence as dated Nov 1)", () => {
+    const { c, subs } = undated(GRADED);
+    expect(build({}, c, subs).query).toEqual(build().query);
+    expect(build({}, c, subs).query!.evidence.mastery_1).toBe("high"); // module 103 is graded only by assignment 4
+  });
+
+  it("Q30: the course pool counts it too: with it the pool has one more item, so another module's rank is read against it", () => {
+    const { c, subs } = undated(GRADED);
+    const pooled = (ids: string[]) => courseScoreCdf(course.items.filter((i) => ids.includes(i.item_id)))!;
+    expect(pooled(["assignment:1", "assignment:2", "assignment:4", "assignment:6", "assignment:8"])(0.5)).not.toBe(
+      pooled(["assignment:1", "assignment:2", "assignment:6", "assignment:8"])(0.5),
+    );
+    // The built query equals the one with the item dated, which ranks against the five-item pool.
+    expect(build({}, c, subs).query!.evidence).toEqual(build().query!.evidence);
+    // Without a grading time the pool loses it and the item is out of the evidence.
+    const gone = undated(null);
+    expect(build({}, gone.c, gone.subs).query!.evidence).not.toEqual(build().query!.evidence);
+  });
+
+  it("Q30: with no grading time either the item stays unused: no mastery for its module and a different query", () => {
+    for (const none of [null, undefined]) {
+      const { c, subs } = undated(none);
+      const r = build({}, c, subs);
+      expect(r.query!.evidence).not.toHaveProperty("mastery_1");
+      expect(r.query!.evidence).not.toHaveProperty("module_difficulty_1");
+      expect(r.query).not.toEqual(build().query);
+    }
+  });
+
+  it("Q30: no leakage (5b): a grading time at or after now does not count, and neither does a grade submitted after now", () => {
+    for (const g of [NOW, at("2026-12-04"), "2026-12-03T20:00:01Z"]) {
+      const { c, subs } = undated(g);
+      expect(build({}, c, subs).query!.evidence).not.toHaveProperty("mastery_1");
+    }
+    const { c, subs } = undated(GRADED);
+    const late = subs.map((s) => (s.item_id === "assignment:4" ? { ...s, submitted_at: at("2026-12-05") } : s));
+    expect(build({}, c, late).query!.evidence).not.toHaveProperty("mastery_1");
+    // The grading time never overrides a due date: a dated item is dated by its due date.
+    const future = submissions.map((s) => (s.item_id === "assignment:4" ? { ...s, graded_at: at("2026-12-20") } : s));
+    expect(build({}, course, future).query!.evidence.mastery_1).toBe("high");
+  });
+
+  it("Q30: bounds use it: undated, poorly graded coursework puts the target out of reach once its grading time is known, and gives no bound or current grade without one", () => {
+    const poor = (gradedAt: string | null) => {
+      const ids = ["assignment:1", "assignment:2", "assignment:3", "assignment:4", "assignment:5", "assignment:6"];
+      return {
+        c: { ...course, items: course.items.map((i) => (ids.includes(i.item_id) ? { ...i, due_at: null } : i)) },
+        subs: ids.map((id) => ({ ...sub(id, 0.05, "2026-09-20"), due_at: null, graded_at: gradedAt })),
+      };
+    };
+    const known = poor(GRADED);
+    expect(build({}, known.c, known.subs).bound).toMatchObject({ p: 0, reason: "out of reach" });
+    const unknown = poor(null);
+    const r = build({}, unknown.c, unknown.subs);
+    expect(r.bound).toBeNull();
+    expect(r.query).toBeNull();
+    expect(r.notes.join(" ")).toMatch(/No graded coursework/);
+  });
+});

@@ -79,6 +79,8 @@ export interface CourseCache {
 export interface Submission {
   item_id: string;
   submitted_at: string | null; // null for instructor-entered grades (e.g. paper exams)
+  /** When Canvas says the grade was entered (the submission's `graded_at`, already in the GET response). Dates an item that has no due date (docs/design-v3.md, Inputs and evidence). Absent in records stored before it was kept. */
+  graded_at?: string | null;
   due_at: string | null;
   score: number | null; // fraction of points possible in [0, 1]; null when late/missing and not scored
   bonus: boolean; // raw score exceeded 100% and was capped at 1
@@ -270,6 +272,7 @@ export async function loadCanvas(client: Client, stores: Stores): Promise<string
       await stores.putSubmission({
         item_id: `assignment:${a.id}`,
         submitted_at: s.submitted_at ?? null,
+        graded_at: s.graded_at ?? null,
         due_at: a.due_at ?? null,
         score: n?.score ?? null,
         bonus: n?.bonus ?? false,
