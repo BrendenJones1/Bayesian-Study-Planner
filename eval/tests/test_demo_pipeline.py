@@ -712,3 +712,24 @@ def test_persona_and_rest_day_output_stay_identical_to_main_apart_from_the_rest_
     if label == "rest-day":  # the one line this issue adds: why the day is a rest day
         got = "".join(x for x in got.splitlines(keepends=True) if not x.startswith("Rest day produced by"))
     assert got == (Path(__file__).parent / "expected" / f"demo-{kind}-{label}.txt").read_text()
+
+
+# --- issue #250: a grade on a bin edge lands in the bin the edge opens ---
+
+PCT_BIN_CASES = json.loads((ROOT / "shared" / "fixtures" / "pct-bin-edges.json").read_text())["cases"]
+
+
+@pytest.mark.parametrize("case", PCT_BIN_CASES, ids=lambda c: c["name"])
+def test_issue_250_pct_bin_matches_the_shared_edge_table_that_extension_evidence_test_also_reads(case):
+    assert pipeline.pct_bin(case["score"]) == case["bin"]
+
+
+def test_issue_250_three_items_at_72_percent_give_the_72_75_bin_though_the_mean_is_71_99999999999997():
+    share = 0.2  # three items worth 20% each, each scored 72%, summed and divided the way courseStanding does
+    graded = earned = 0.0
+    for _ in range(3):
+        graded += share
+        earned += share * 0.72
+    current = earned / graded
+    assert current * 100 < 72  # the float error this guards against
+    assert pipeline.pct_bin(current) == "72-75"

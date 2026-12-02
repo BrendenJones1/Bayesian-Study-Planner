@@ -1,0 +1,170 @@
+{
+ "note": "Current grade as a fraction -> percent bin (PCT_BINS). Read by eval/tests/test_demo_pipeline.py and extension/src/model/v3/evidence.test.ts.",
+ "cases": [
+  {
+   "name": "50 exactly",
+   "score": 0.5,
+   "bin": "50-54"
+  },
+  {
+   "name": "50 minus 1e-12",
+   "score": 0.49999999999999,
+   "bin": "50-54"
+  },
+  {
+   "name": "50 minus 0.01",
+   "score": 0.4999,
+   "bin": "<50"
+  },
+  {
+   "name": "55 exactly",
+   "score": 0.55,
+   "bin": "55-59"
+  },
+  {
+   "name": "55 minus 1e-12",
+   "score": 0.5499999999999899,
+   "bin": "55-59"
+  },
+  {
+   "name": "55 minus 0.01",
+   "score": 0.5499,
+   "bin": "50-54"
+  },
+  {
+   "name": "60 exactly",
+   "score": 0.6,
+   "bin": "60-63"
+  },
+  {
+   "name": "60 minus 1e-12",
+   "score": 0.59999999999999,
+   "bin": "60-63"
+  },
+  {
+   "name": "60 minus 0.01",
+   "score": 0.5999,
+   "bin": "55-59"
+  },
+  {
+   "name": "64 exactly",
+   "score": 0.64,
+   "bin": "64-67"
+  },
+  {
+   "name": "64 minus 1e-12",
+   "score": 0.63999999999999,
+   "bin": "64-67"
+  },
+  {
+   "name": "64 minus 0.01",
+   "score": 0.6399,
+   "bin": "60-63"
+  },
+  {
+   "name": "68 exactly",
+   "score": 0.68,
+   "bin": "68-71"
+  },
+  {
+   "name": "68 minus 1e-12",
+   "score": 0.6799999999999901,
+   "bin": "68-71"
+  },
+  {
+   "name": "68 minus 0.01",
+   "score": 0.6799,
+   "bin": "64-67"
+  },
+  {
+   "name": "72 exactly",
+   "score": 0.72,
+   "bin": "72-75"
+  },
+  {
+   "name": "72 minus 1e-12",
+   "score": 0.7199999999999901,
+   "bin": "72-75"
+  },
+  {
+   "name": "72 minus 0.01",
+   "score": 0.7199,
+   "bin": "68-71"
+  },
+  {
+   "name": "76 exactly",
+   "score": 0.76,
+   "bin": "76-79"
+  },
+  {
+   "name": "76 minus 1e-12",
+   "score": 0.75999999999999,
+   "bin": "76-79"
+  },
+  {
+   "name": "76 minus 0.01",
+   "score": 0.7598999999999999,
+   "bin": "72-75"
+  },
+  {
+   "name": "80 exactly",
+   "score": 0.8,
+   "bin": "80-84"
+  },
+  {
+   "name": "80 minus 1e-12",
+   "score": 0.79999999999999,
+   "bin": "80-84"
+  },
+  {
+   "name": "80 minus 0.01",
+   "score": 0.7998999999999999,
+   "bin": "76-79"
+  },
+  {
+   "name": "85 exactly",
+   "score": 0.85,
+   "bin": "85-89"
+  },
+  {
+   "name": "85 minus 1e-12",
+   "score": 0.8499999999999901,
+   "bin": "85-89"
+  },
+  {
+   "name": "85 minus 0.01",
+   "score": 0.8499,
+   "bin": "80-84"
+  },
+  {
+   "name": "90 exactly",
+   "score": 0.9,
+   "bin": "90-100"
+  },
+  {
+   "name": "90 minus 1e-12",
+   "score": 0.89999999999999,
+   "bin": "90-100"
+  },
+  {
+   "name": "90 minus 0.01",
+   "score": 0.8998999999999999,
+   "bin": "85-89"
+  },
+  {
+   "name": "0",
+   "score": 0.0,
+   "bin": "<50"
+  },
+  {
+   "name": "49.999",
+   "score": 0.49999000000000005,
+   "bin": "<50"
+  },
+  {
+   "name": "100",
+   "score": 1.0,
+   "bin": "90-100"
+  }
+ ]
+}

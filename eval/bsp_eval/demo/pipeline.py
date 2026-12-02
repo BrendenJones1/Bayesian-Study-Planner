@@ -30,6 +30,7 @@ from bsp_eval.decision import (
     apply_bounds,
     compare,
     format_eu_table,
+    snap,
 )
 from bsp_eval.demo.calendar import (
     DEFAULT_TZ,
@@ -59,8 +60,13 @@ def days_left_state(days: int) -> str:
 
 
 def pct_bin(score: float) -> str:
-    """The UBC percent bin holding a score given as a fraction (0.62 -> '60-63')."""
-    pct = min(score, 1.0) * 100
+    """The UBC percent bin holding a score given as a fraction (0.62 -> '60-63').
+
+    Bins are half-open, [lo, hi), the last closed at 100. The percent is snapped (``decision.snap``, 9
+    decimals) before it meets an edge, so a grade on an edge lands in the bin above it whatever the
+    float sum: 71.99999999999999 is 72. ``pctBin`` in extension/src/model/v3/evidence.ts does the same.
+    """
+    pct = snap(min(score, 1.0) * 100)
     return next(b for b, hi in zip(PCT_BINS, PCT_EDGES[1:]) if pct < hi or hi == PCT_EDGES[-1])
 
 
