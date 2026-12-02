@@ -69,7 +69,9 @@ describe("issue 194 criteria", () => {
     const body = sent(f);
     expect(body.timeMin).toBe(iso(12, 15)); // now, not the 08:00 window start
     expect(body.timeMax).toBe(iso(12, 22));
-    expect(today).toEqual({ hours: 4, source: "free/busy" }); // 15-16 and 19-22
+    // 15-16 and 19-22; issue 205: the free blocks themselves come back from the same single request.
+    expect(today).toEqual({ hours: 4, source: "free/busy", free: [[at(12, 15), at(12, 16)], [at(12, 19), at(12, 22)]] });
+    expect(f).toHaveBeenCalledTimes(1);
     // Tomorrow is the whole window.
     const g = mockFetch([]);
     await dayBudget("t", thu3h, "tomorrow", new Date(), [], asFetch(g));

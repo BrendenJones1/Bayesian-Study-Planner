@@ -6,7 +6,7 @@ export const FREEBUSY_SCOPE = "https://www.googleapis.com/auth/calendar.freebusy
 export const FREEBUSY_URL ="https://www.googleapis.com/calendar/v3/freeBusy";
 const HOUR = 3_600_000;
 
-interface Identity {
+export interface Identity {
   getAuthToken(o: { interactive: boolean; scopes: string[] }): Promise<{ token?: string } | string>;
 }
 
@@ -18,6 +18,21 @@ export async function connectCalendar(
   const token = typeof r === "string" ? r : r.token;
   if (!token) throw new Error("Google sign-in did not return a token");
   return token;
+}
+
+/**
+ * A token for the nightly job, without any prompt (`interactive: false`): Chrome returns it only while the grant the
+ * student gave by clicking Connect still stands, refreshing it silently when it expires. null when there is none.
+ */
+export async function silentToken(
+  identity: Identity = (globalThis as unknown as { chrome: { identity: Identity } }).chrome.identity,
+): Promise<string | null> {
+  try {
+    const r = await identity.getAuthToken({ interactive: false, scopes: [FREEBUSY_SCOPE, EVENTS_SCOPE] });
+    return (typeof r === "string" ? r : r.token) || null;
+  } catch {
+    return null;
+  }
 }
 
 /** Busy intervals [start, end) in ms inside [lo, hi]. The query asks for free/busy only, so no titles or details come back. */
@@ -62,7 +77,13 @@ export function budgetHours(free: readonly Interval[], cap: number = DEFAULTS.ma
   return Math.min(free.reduce((n, [s, e]) => n + Math.floor((e - s) / HOUR), 0), cap);
 }
 
-export type Hours = { hours: number; source: "free/busy" | "manual"; note?: string };
+export type Hours = {
+  hours: number;
+  source: "free/busy" | "manual";
+  note?: string;
+  /** The free blocks (ms) behind a free/busy H, from the same single query; absent for manual hours or a closed window (none). */
+  free?: Interval[];
+};
 
 /**
  * The hours budget H for `day`. Today counts from `now` to the end of the study window, tomorrow the whole window.
@@ -85,7 +106,7 @@ export async function dayBudget(
   if (lo >= hi) return { hours: 0, source: "free/busy" };
   try {
     const free = freeBlocks(await busyIntervals(token, lo, hi, fetchFn), [lo, hi], ownBlocks);
-    return { hours: budgetHours(free, a.max_hours ?? DEFAULTS.max_hours), source: "free/busy" };
+    return { hours: budgetHours(free, a.max_hours ?? DEFAULTS.max_hours), source: "free/busy", free };
   } catch {
     return { ...manual, note: "Could not reach Google Calendar; using your manual hours." };
   }
