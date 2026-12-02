@@ -396,7 +396,7 @@ def test_q24_wording_is_a_probability_and_non_causal():
 
 def test_q35_dip_carries_a_sampling_noise_note_and_the_tap_consequence_matches_the_committed_test():
     text = flat(read("limitations.md"))
-    assert "by up to 0.0179 (source: docs/v3-data-counts.md). The StudentLife data are small (48 students), so a difference of this size may be within sampling noise." in text
+    assert "by up to 0.0179 (source: docs/v3-data-counts.md). The StudentLife data are small, 48 students (source: docs/design-v3.md), so a difference of this size may be within sampling noise." in text
     tap = (REPO / "extension/src/ui/stressTap.test.tsx").read_text()
     none_h = re.search(r'expect\(day\(null\)\.courses\[0\]\.hours\)\.toBe\((\d)\)', tap).group(1)
     high_h = re.search(r'expect\(day\("high"\)\.courses\[0\]\.hours\)\.toBe\((\d)\)', tap).group(1)
@@ -426,8 +426,12 @@ def test_live_run_status_says_one_live_run_wrote_blocks_and_the_extension_never_
         assert "#212" in text, name
         assert "run only in dry-run mode" not in text and "No event has been written to a live Google Calendar" not in text
         assert "has not been done" not in text
-    assert "extension itself has not sent a request to Google" in flat(read("actions-and-utility.md"))
-    assert "extension itself has never sent a request to Google" in flat(section(read("limitations.md"), "Live Google Calendar run"))
+    assert "No live run of the extension against Google has been reported yet; its tests mock the requests." in flat(read("actions-and-utility.md"))
+    assert "at commit eff4268, before the λ-preset and table changes" in flat(read("actions-and-utility.md"))
+    live_section = flat(section(read("limitations.md"), "Live Google Calendar run"))
+    assert "No live run of the extension against Google has been reported yet; its tests mock the requests." in live_section
+    assert "at commit eff4268, before the λ-preset and table changes" in live_section
+    assert "never sent a request" not in live_section
     assert "needs the project owner's Google OAuth client" not in read("limitations.md")
 
 
@@ -439,8 +443,8 @@ def test_dec2_kept_as_built_answers_replace_pending_for_q4_q5_q13_q26_and_instru
     for answer in ("issue #218, Q4, Dec 2", "issue #218, Q5, Dec 2", "issue #218, Q13, Dec 2"):
         assert answer in design, answer
     assert "issue #218, Q26, Dec 2" in read("limitations.md")
-    assert "Pending questions" not in design  # Q7 (timer cut points) is the one design question still marked pending
-    assert "Decided by Brenden (issue #218, Dec 2): six hour-level actions per course are acceptable" in design
+    assert "Pending questions" not in design
+    assert "Decided by Brenden (issue #218, instructor question 3, Dec 2):** six hour-level actions per course are acceptable" in design
     assert "Brenden decided that six hour-level actions per course are acceptable" in flat(read("actions-and-utility.md"))
     assert "questions put to the instructor (issue #218, instructor question 3)" not in flat(read("actions-and-utility.md"))
     assert "Brenden decided to delete the parked code after the video" in design and "issue #267" in design
@@ -466,3 +470,21 @@ def test_limitations_lists_the_days_left_advanced_rest_day_and_eval_readme_has_n
     readme = (REPO / "eval/README.md").read_text()
     assert "quiz validation" not in readme and "LOO comparison" not in readme
     assert "bsp_eval/network_v3.py" in readme.splitlines()[0]
+
+
+def test_q7_is_decided_in_design_v3_and_instructor_question_3_is_not_listed_as_open():
+    design = flat(DESIGN.read_text())
+    assert "kept as built, issue #218 Q7, Dec 2" in design and "weeks elapsed fractional" in design
+    for m in re.finditer(r"Q7", design):
+        near = design[max(0, m.start() - 120): m.end() + 120].lower()
+        assert "pending" not in near, near
+    overview_open = section(OVERVIEW.read_text(), "Open questions")
+    assert "six hour-level actions" not in overview_open.split("Decided by Brenden")[0]
+    assert "six hour-level actions per course are acceptable" in overview_open
+    design_open = next(ln for ln in DESIGN.read_text().splitlines() if ln.startswith("- **Open questions for the instructor.**"))
+    block = DESIGN.read_text().split(design_open)[1].split("\n- **Apple Calendar")[0]
+    assert "  3. " not in block and "Decided by Brenden (issue #218, instructor question 3, Dec 2)" in block
+
+
+def test_limitations_second_difficulty_pointer_names_the_class_means_bullet():
+    assert "the limitation \"Difficulty labels use the whole presentation's class means\" above applies" in flat(read("limitations.md"))

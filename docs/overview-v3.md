@@ -142,14 +142,13 @@ For the instructor (v3 builds the simpler version of each; each is a contained c
 
 1. Mastery as an unobserved node with the module score as a separate measurement node (Bayesian Knowledge Tracing style)?
 2. The stress tap as a noisy self-report node rather than direct evidence?
-3. Whether six hour-level actions per course, A = {0, 1, 2, 3, 4, 5}, meet "three or more specific actions" (the spec's three examples are 5, 1 and 0 h). Decided by Brenden (issue #218, Dec 2): six hour-level actions per course are acceptable. Built.
 
 Decided by Brenden (Dec 1, 2026):
 
 - **K is variable** (one Dᵢ, Mᵢ pair per module on the exam, minimum 3, cap 8).
 - **A rest day writes nothing.** It deletes the planner's blocks for that day; no marker event, and privacy rule 1 is unchanged.
 - **Brenden will set up Google OAuth** and a dedicated test calendar for the live Python demo; until then the pipeline runs in dry-run mode. He uses Apple Calendar and will view the blocks there through his Google account (see Decision layer).
-- **The action set is A = {0, 1, 2, 3, 4, 5} hours per course.**
+- **The action set is A = {0, 1, 2, 3, 4, 5} hours per course.** On Dec 2 (issue #218, instructor question 3) Brenden decided that six hour-level actions per course are acceptable as "three or more specific actions" (the spec's three examples are 5, 1 and 0 h).
 
 The network size (22 random variables at K = 3) follows the 2-person option's "expanded network". The 1-person cap of about 10 variables does not apply; say so in the report.
 
