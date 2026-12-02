@@ -14,7 +14,7 @@ FILES = {"info": "studentInfo", "courses": "courses", "assessments": "assessment
          "student_assessment": "studentAssessment", "student_vle": "studentVle"}
 V3 = Path(v.__file__).resolve().parents[1] / "tables" / "v3"
 RANKS = {"oulad_mastery": ["mastery", "mastery_course", "study_so_far"],
-         "oulad_exam_standing": ["exam_standing", "overall_mastery", "preparation"],
+         "oulad_exam_standing": ["exam_standing", "overall_mastery", "preparation", "overall_mastery_course"],
          "oulad_exam_standing_proxy": ["exam_standing", "overall_mastery", "preparation"]}
 
 
@@ -214,6 +214,8 @@ def test_no_leakage_event_on_or_after_the_assessment_changes_no_parent_column():
     for t, names in ((40, ["oulad_mastery", "oulad_exam_standing_proxy"]), (100, list(RANKS))):
         for name in names:
             b, a, parents = base[name], after[t][name], v.PARENTS[name]
+            if name == "oulad_exam_standing":  # the held-out evidence column (#270) obeys 5b like a parent
+                parents = [*parents, "overall_mastery_course"]
             assert b[key].equals(a[key])
             upto = b.date <= t
             assert upto.any() and b[upto][parents].equals(a[upto][parents]), (name, t)
