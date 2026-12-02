@@ -1,0 +1,147 @@
+/**
+ * Re-plan one day and keep the student's Google Calendar in step (docs/design-v3.md, Calendar: "When: nightly for
+ * tomorrow, and on demand for today using today's remaining free time"). The TypeScript mirror of the demo's
+ * decide -> budget -> sync_requests -> execute (eval/bsp_eval/demo/pipeline.py). Orchestration only: every number comes
+ * from planDay, every request from calendar/events.ts, and only calendar/ talks to Google.
+ *
+ * Order: Canvas (GET only) into the stores -> one free/busy query for the day -> planDay -> syncRequests against the
+ * planner's own stored blocks -> applySync -> the run is stored for the popup. Without a token nothing goes to Google.
+ */
+import { applySync, InsufficientFreeTime, syncRequests, type OwnBlockStore, type Plan } from "../calendar/events";
+import { dayBudget } from "../calendar/freebusy";
+import type { StressTap } from "../model/v3/evidence";
+import { bundledCptsV3, type CptsV3File } from "../model/v3/loadCpts";
+import { stores, type Availability, type PlanRun, type Settings } from "../storage/db";
+import { loadCanvasToDb } from "../ui/open";
+import { visibleCourses } from "../ui/visibleCourses";
+import { planDay, type DayInput } from "./planDay";
+
+export type Day = "today" | "tomorrow";
+
+export interface ReplanDeps {
+  db: IDBDatabase;
+  /** Used for Canvas (through the GET-only client) and for Google (through calendar/ only). */
+  fetchFn?: typeof fetch;
+  cpts?: CptsV3File;
+  /** Study so far per canvas_course_id. Nothing derives it from the timer yet (#198), so the default is none. */
+  studySoFar?: () => Promise<DayInput["studySoFar"]>;
+  /** Today's stress tap. Nothing stores taps yet (#199), so the default is none. */
+  tap?: () => Promise<StressTap | null>;
+}
+
+const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
+const pad = (n: number) => String(n).padStart(2, "0");
+const ymd = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const NO_AVAILABILITY: Availability = { id: "default", weekly_defaults: [], busy_blocks: [] };
+const NO_SETTINGS: Settings = { id: "default", lambda_preset: "balanced" };
+
+/**
+ * Plans `day` and, with a token, writes it to Google Calendar. `why` says why there is no token (shown when nothing is
+ * written). Blocks that have already started are left as they are: only the planner's blocks for that day that start
+ * after `now` are moved, patched or deleted, and the started ones stay busy in free/busy. The returned run is stored.
+ */
+export async function replanDay({ day, now, token, why, deps }: {
+  day: Day;
+  now: Date;
+  token: string | null;
+  why?: string;
+  deps: ReplanDeps;
+}): Promise<PlanRun> {
+  const s = stores(deps.db);
+  const errors: string[] = [];
+  try {
+    errors.push(...(await loadCanvasToDb(deps.db, deps.fetchFn)));
+  } catch (e) {
+    errors.push(`Canvas did not load (${msg(e)}); the last saved copy was used.`);
+  }
+  const settings = (await s.settings.get("default")) ?? NO_SETTINGS;
+  const availability = (await s.availability.get("default")) ?? NO_AVAILABILITY;
+  const planned = day === "today" ? now : new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  const date = ymd(planned);
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone; // dayBudget's study window is in this same local time
+  const stored = (await s.own_block.getAll()).filter((b) => b.date === date && Date.parse(b.start) >= now.getTime());
+
+  const budget = await dayBudget(token, availability, day, now, stored, deps.fetchFn);
+  const plan = planDay({
+    cpts: deps.cpts ?? bundledCptsV3(),
+    courses: visibleCourses(await s.course_cache.getAll(), settings, now),
+    submissions: await s.submission_history.getAll(),
+    now,
+    planned,
+    targets: settings.targets ?? {},
+    lambda: settings.lambda_preset,
+    budget: { hours: budget.hours, source: budget.source },
+    studySoFar: (await deps.studySoFar?.()) ?? null,
+    tap: (await deps.tap?.()) ?? null,
+  });
+  // Plan order (exam date, then code), as the event writer expects; a day with no plannable course is a rest day.
+  const hours: Plan = Object.fromEntries(plan.courses.filter((c) => c.rows).map((c) => [c.course.course_code, c.hours]));
+
+  let written: PlanRun["written"] = null;
+  let message: string;
+  if (!token) {
+    message = `The plan is shown here, but nothing was written to a calendar: ${why ?? "Google Calendar is not connected. Choose Connect Google Calendar first"}.`;
+  } else if (budget.source !== "free/busy") {
+    message = `${budget.note ?? "Free/busy was not available."} Nothing was written to Google Calendar, so it still shows the earlier blocks.`;
+  } else {
+    written = { created: 0, updated: 0, removed: 0 };
+    const count = written;
+    // The real store, counting only what went through, so the run reports what Google actually has.
+    const own: OwnBlockStore = {
+      get: (k) => s.own_block.get(k),
+      put: async (r) => {
+        const had = await s.own_block.get(r.eventId);
+        await s.own_block.put(r);
+        if (had) count.updated++;
+        else count.created++;
+      },
+      delete: async (k) => {
+        await s.own_block.delete(k);
+        count.removed++;
+      },
+    };
+    try {
+      const requests = syncRequests(hours, budget.free ?? [], date, stored, tz);
+      await applySync(token, requests, own, deps.fetchFn);
+      message = !requests.length
+        ? "Google Calendar already matched this plan, so nothing was sent."
+        : `Google Calendar updated: ${count.created} created, ${count.updated} updated, ${count.removed} removed.`;
+    } catch (e) {
+      // syncRequests throws before anything is sent, applySync after the requests that went through (kept in `own`).
+      message =
+        e instanceof InsufficientFreeTime
+          ? "Nothing was written: the plan needs more whole hours than your free time holds."
+          : `Google Calendar stopped with an error (${msg(e)}) after ${count.created} created, ${count.updated} updated, ` +
+            `${count.removed} removed. Those changes were kept and recorded; the next plan sends the rest.`;
+    }
+  }
+  // With H = 0 the zeros come from the budget, not the plan, so it is not called a rest day.
+  if (plan.H > 0 && !Object.values(hours).some((h) => h > 0)) message = `Rest day: no study blocks. ${message}`;
+
+  const run: PlanRun = {
+    id: "last",
+    ran_at: now.toISOString(),
+    day,
+    date,
+    H: plan.H,
+    source: plan.source,
+    lambda: plan.lambda,
+    eu: plan.plan?.eu ?? null,
+    total: plan.plan?.total ?? null,
+    courses: plan.courses.map((c) => ({
+      code: c.course.course_code,
+      exam_date: c.exam.due_at!,
+      days_to_exam: c.daysToExam,
+      target: c.target,
+      hours: c.hours,
+      rows: c.rows,
+      bound: c.bound?.reason ?? null,
+      notes: c.notes,
+    })),
+    written,
+    message,
+    errors,
+  };
+  await s.plan_run.put(run);
+  return run;
+}
