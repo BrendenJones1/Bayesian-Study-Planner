@@ -19,12 +19,8 @@ export function LastRun({ run }: { run: PlanRun }) {
           Budget H = {run.H} h, from {SOURCE[run.source]}.
         </p>
       )}
+      {/* The message carries the written counts (or why nothing was written), so they are shown once. */}
       <p role="status">{run.message}</p>
-      {run.written && (
-        <p>
-          Written to Google Calendar: {run.written.created} created, {run.written.updated} updated, {run.written.removed} removed.
-        </p>
-      )}
       {run.errors.map((e) => <p role="alert" key={e}>{e}</p>)}
       {planned.length > 0 && (
         <details>

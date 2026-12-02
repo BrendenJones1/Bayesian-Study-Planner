@@ -125,7 +125,9 @@ describe("issue 205: Plan today in the popup", () => {
     const last = screen.getByRole("region", { name: "Last plan" });
     expect(within(last).getByText(`Worked out ${new Date(2026, 11, 3, 21).toLocaleString()} for tomorrow (2026-12-04).`)).toBeTruthy();
     expect(within(last).getByText(new RegExp(`^Plan: MATH 100 ${run.courses[0].hours} h\\. Total ${run.total} h, plan EU ${run.eu!.toFixed(4)}\\.`))).toBeTruthy();
-    expect(within(last).getByText(/^Written to Google Calendar: 1 created, 0 updated, 0 removed\.$/)).toBeTruthy();
+    // What was written is shown once, in the run message.
+    expect(within(last).getByRole("status").textContent).toBe("Google Calendar updated: 1 created, 0 updated, 0 removed.");
+    expect(last.textContent!.match(/1 created, 0 updated, 0 removed/g)).toHaveLength(1);
     const table = within(last).getByRole("table", { name: "MATH 100: each action taken alone" });
     const rows = within(table).getAllByRole("row").slice(1);
     expect(rows.map((r) => within(r).getByRole("rowheader").textContent)).toEqual(["0 h", "1 h", "2 h", "3 h", "4 h", "5 h"]);
