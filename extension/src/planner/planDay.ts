@@ -20,7 +20,7 @@ import type { Bound } from "../model/bounds";
 import { checkExamModules, MIN_MODULES } from "../model/v3/examModules";
 import { LAMBDA_PRESETS } from "../model/v3/constants";
 import { wholeDaysBetween } from "../model/v3/daysLeft";
-import { buildGradeQuery, buildStressEvidence, type Level3 } from "../model/v3/evidence";
+import { buildGradeQuery, buildStressEvidence, type Level3, type StressTap } from "../model/v3/evidence";
 import { expectedStressNext, pFinalAtLeast } from "../model/v3/infer";
 import type { CptsV3File } from "../model/v3/loadCpts";
 import { ACTIONS, euTable, solveDp, type EuRow, type Plan } from "./dp";
@@ -47,6 +47,8 @@ export interface DayInput {
   budget: { hours: number; source: BudgetSource };
   /** Study so far per canvas_course_id; null or absent leaves it unobserved (inferred from graded work). The evidence order is #198. */
   studySoFar: Readonly<Record<number, Level3 | null>> | null;
+  /** The student's stress tap; only one dated today is evidence on Stress now (buildStressEvidence). Absent: none. Storing taps is #199. */
+  tap?: StressTap | null;
 }
 
 export interface CoursePlan {
@@ -132,7 +134,7 @@ export function planDay(input: DayInput): DayPlan {
   const fixed = solved.map((c) => c.bound !== null);
   const top = Math.max(MAX_HOURS, Math.min(H, MAX_HOURS * fixed.filter((f) => !f).length));
   // Non-null: every solved course has an exam 1 to 14 days after the planned day.
-  const sev = buildStressEvidence(input.courses, solved.map((c) => c.exam.due_at!), now, cpts, null, planned)!;
+  const sev = buildStressEvidence(input.courses, solved.map((c) => c.exam.due_at!), now, cpts, input.tap ?? null, planned)!;
   const s = Array.from({ length: top + 1 }, (_, h) => expectedStressNext(cpts, sev, h));
   const table = euTable(p, s, lambda);
   const plan = solveDp(p, s, lambda, H, fixed);
