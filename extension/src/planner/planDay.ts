@@ -13,6 +13,9 @@
  * - Stress (5e): one curve S(h) for the day, from buildStressEvidence over every course's deadlines and the
  *   nearest planned exam, h = 0..max(5, min(H, 5 x courses not fixed)), evaluated at min(h, 5) by the model.
  * - The plan is solveDp's (5k); the EU table is euTable's: six rows per course (5i).
+ * - Hours already studied today (`done`): an action is the course's total hours for the day, so a course with d h
+ *   already studied has options d..5, both networks are evaluated at those totals, the stress query is at the sum of
+ *   totals, and H budgets only the extra hours (the DP budget is H + the sum of d).
  */
 import type { CourseCache, Item, Submission } from "../canvas/load";
 import { coverage } from "../canvas/coverage";
@@ -49,6 +52,8 @@ export interface DayInput {
   studySoFar: Readonly<Record<number, Level3 | null>> | null;
   /** The student's stress tap; only one dated today is evidence on Stress now (buildStressEvidence). Absent: none. Stored by planner/stressTap.ts. */
   tap?: StressTap | null;
+  /** Hours already studied today per canvas_course_id (replan.ts: the planner's own blocks that started before now); absent means 0. Capped at 5. */
+  done?: Readonly<Record<number, number>>;
 }
 
 export interface CoursePlan {
@@ -59,8 +64,10 @@ export interface CoursePlan {
   target: number;
   /** Six rows, hours 0 to 5 (a bounded course's rows carry the bound's P); null when no query could be built. */
   rows: EuRow[] | null;
-  /** The hours the plan gives this course. */
+  /** The course's total hours for the day, the hours already studied (done) included. */
   hours: number;
+  /** Hours already studied today, 0 to 5: the floor of this course's options. */
+  done: number;
   /** Set when bounds settled the target before inference. */
   bound: Bound | null;
   /** From the evidence builder, in plain words. */
@@ -83,15 +90,17 @@ export interface DayPlan {
 const isExam = (i: Item) => i.type === "exam" || i.type === "midterm";
 const byCode = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0); // code-point order, as Python sorts
 
-/** The plan for one day: per planned course the six EU rows and its hours, and the plan's total, EU and budget. */
-export function planDay(input: DayInput): DayPlan {
-  const { cpts, now, planned } = input;
-  const H = Math.max(0, Math.floor(input.budget.hours));
-  const lambda = LAMBDA_PRESETS[input.lambda];
-
+/**
+ * The courses planned on `planned`, each with its nearest exam 1 to 14 days away, in plan order (days to the exam, then
+ * course code), and the courses whose only exams have no date yet.
+ */
+export function plannedExams(
+  courses: readonly CourseCache[],
+  planned: Date,
+): { picked: { course: CourseCache; exam: Item; days: number }[]; unconfirmed: CourseCache[] } {
   const unconfirmed: CourseCache[] = [];
   const picked: { course: CourseCache; exam: Item; days: number }[] = [];
-  for (const course of input.courses) {
+  for (const course of courses) {
     const exams = course.items.filter(isExam);
     const next = exams
       .flatMap((exam) => (exam.due_at ? [{ exam, days: wholeDaysBetween(planned, exam.due_at) }] : []))
@@ -101,6 +110,15 @@ export function planDay(input: DayInput): DayPlan {
     else if (exams.some((i) => !i.due_at)) unconfirmed.push(course);
   }
   picked.sort((a, b) => a.days - b.days || byCode(a.course.course_code, b.course.course_code));
+  return { picked, unconfirmed };
+}
+
+/** The plan for one day: per planned course the six EU rows and its hours, and the plan's total, EU and budget. */
+export function planDay(input: DayInput): DayPlan {
+  const { cpts, now, planned } = input;
+  const H = Math.max(0, Math.floor(input.budget.hours));
+  const lambda = LAMBDA_PRESETS[input.lambda];
+  const { picked, unconfirmed } = plannedExams(input.courses, planned);
 
   const courses: CoursePlan[] = [];
   const solved: CoursePlan[] = []; // the courses with a row of P, in course order: the rows of p
@@ -121,7 +139,8 @@ export function planDay(input: DayInput): DayPlan {
         `Fewer than ${MIN_MODULES} modules are linked to this exam, and the planner needs at least ${MIN_MODULES}.`,
         ...(exam.added_by_you ? [`You added this exam: under Courses, choose Edit next to it and tick at least ${MIN_MODULES} covered modules.`] : []),
       ];
-    const cp: CoursePlan = { course, exam, daysToExam: days, target, rows: null, hours: 0, bound, notes };
+    const done = Math.min(MAX_HOURS, Math.max(0, Math.floor(input.done?.[id] ?? 0)));
+    const cp: CoursePlan = { course, exam, daysToExam: days, target, rows: null, hours: 0, done, bound, notes };
     courses.push(cp);
     // Bounds first (5g): a settled course is never queried.
     const row = bound ? ACTIONS.map(() => bound.p) : query ? ACTIONS.map((h) => pFinalAtLeast(cpts, query, h, target)) : null;
@@ -132,12 +151,14 @@ export function planDay(input: DayInput): DayPlan {
   if (!solved.length) return { courses, unconfirmed, plan: null, H, source: input.budget.source, lambda };
 
   const fixed = solved.map((c) => c.bound !== null);
-  const top = Math.max(MAX_HOURS, Math.min(H, MAX_HOURS * fixed.filter((f) => !f).length));
+  const lo = solved.map((c) => c.done);
+  const total = H + lo.reduce((a, d) => a + d, 0); // H budgets only the extra hours; the solve budgets totals
+  const top = Math.max(MAX_HOURS, Math.min(total, lo.reduce((a, d, i) => a + (fixed[i] ? d : MAX_HOURS), 0)));
   // Non-null: every solved course has an exam 1 to 14 days after the planned day.
   const sev = buildStressEvidence(input.courses, solved.map((c) => c.exam.due_at!), now, cpts, input.tap ?? null, planned)!;
   const s = Array.from({ length: top + 1 }, (_, h) => expectedStressNext(cpts, sev, h));
   const table = euTable(p, s, lambda);
-  const plan = solveDp(p, s, lambda, H, fixed);
+  const plan = solveDp(p, s, lambda, total, fixed, lo);
   solved.forEach((c, i) => {
     c.rows = table[i];
     c.hours = plan.hours[i];

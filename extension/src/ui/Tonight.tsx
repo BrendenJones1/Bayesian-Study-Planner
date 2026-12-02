@@ -71,6 +71,7 @@ export function Tonight({
   now = new Date(),
   calendarHours,
   hoursSource = "manual",
+  windowClosed = false,
   onPlanToday,
   planning = false,
   studyEvidence,
@@ -92,6 +93,8 @@ export function Tonight({
   /** H already worked out from Google free/busy, or from the manual hours when Google failed; unset means manual. */
   calendarHours?: number;
   hoursSource?: "free/busy" | "manual";
+  /** Today's study window has closed, so Google was not asked and H is 0 (dayBudget's `closed`). The popup says so instead of naming a source. */
+  windowClosed?: boolean;
   courses: CourseCache[];
   submissions: Submission[];
   availability: Availability;
@@ -141,7 +144,7 @@ export function Tonight({
       {calendarHours !== undefined || availability.weekly_defaults.length ? (
         <>
           <p>Hours available today: {hours.toFixed(1)}</p>
-          <p>Source: {source}</p>
+          <p>{windowClosed ? "Today's study window is closed, so no study time is left today." : `Source: ${source}`}</p>
         </>
       ) : (
         <p>
@@ -157,7 +160,7 @@ export function Tonight({
             it is not a probability and can exceed 1).{" "}
           </>
         )}
-        Budget H = {day.H} h, from {source}.
+        Budget H = {day.H} h, {windowClosed ? "because the study window is closed" : `from ${source}`}.
       </p>
       {day.plan && <p>This is today&apos;s plan. It is worked out again each time you open this popup.</p>}
       {day.plan && onPlanToday && (

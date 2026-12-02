@@ -111,7 +111,10 @@ export interface PlanRunCourse {
   exam_date: string;
   days_to_exam: number;
   target: number;
+  /** The course's total hours for the day, including `done`. */
   hours: number;
+  /** Hours the planner's own blocks that started before the run already covered today; absent or 0 when none (older runs). */
+  done?: number;
   rows: EuRow[] | null;
   /** "locked in" or "out of reach" when bounds settled the course before inference. */
   bound: string | null;
@@ -128,6 +131,8 @@ export interface PlanRun {
   date: string;
   H: number;
   source: "free/busy" | "manual";
+  /** True when today's study window had already closed at the run, so Google was not asked and H is 0 (Q28 in #218). */
+  window_closed?: true;
   lambda: number;
   /** The DP plan's EU and total hours; null when no course could be planned. */
   eu: number | null;

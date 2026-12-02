@@ -16,7 +16,7 @@ export function LastRun({ run }: { run: PlanRun }) {
       {run.total !== null && (
         <p>
           Plan: {planned.map((c) => `${c.code} ${c.hours} h`).join(", ")}. Total {run.total} h, plan EU {run.eu!.toFixed(4)}.
-          Budget H = {run.H} h, from {SOURCE[run.source]}.
+          Budget H = {run.H} h, {run.window_closed ? "because the study window is closed" : `from ${SOURCE[run.source]}`}.
         </p>
       )}
       {/* The message carries the written counts (or why nothing was written), so they are shown once. */}

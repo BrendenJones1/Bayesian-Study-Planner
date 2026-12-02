@@ -31,7 +31,7 @@ describe("issue 61 criteria", () => {
     expect(connect).toHaveBeenCalledTimes(1);
   });
 
-  it("after the study window closes, signing in makes no Google request and the popup shows the budget and its source", async () => {
+  it("after the study window closes, signing in makes no Google request and the popup says the study window is closed, not a source (Q28)", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date(2026, 10, 12, 22, 30));
     const connect = vi.fn().mockResolvedValue("tok");
@@ -46,7 +46,8 @@ describe("issue 61 criteria", () => {
     render(<App connect={connect} calendarFetch={calendarFetch} save={async () => {}} initial={courses} />);
     fireEvent.click(screen.getByText("Connect Google Calendar"));
     expect(await screen.findByText("Hours available today: 0.0")).toBeTruthy();
-    expect(screen.getByText("Source: Google Calendar free/busy")).toBeTruthy();
+    expect(screen.getByText("Today's study window is closed, so no study time is left today.")).toBeTruthy();
+    expect(screen.queryByText(/^Source:/)).toBeNull();
     expect(connect).toHaveBeenCalledTimes(1);
     expect(calendarFetch).not.toHaveBeenCalled();
   });

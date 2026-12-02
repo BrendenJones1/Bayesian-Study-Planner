@@ -197,6 +197,7 @@ export function App({
       <Tonight
         calendarHours={cal?.hours}
         hoursSource={cal?.source}
+        windowClosed={cal?.closed}
         courses={courses}
         submissions={submissions}
         availability={availability}

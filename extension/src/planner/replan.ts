@@ -11,10 +11,10 @@ import { applySync, InsufficientFreeTime, syncRequests, type OwnBlockStore, type
 import { dayBudget, dropToken, SIGNED_OUT, type Identity } from "../calendar/freebusy";
 import { courseKey, type StressTap } from "../model/v3/evidence";
 import { bundledCptsV3, type CptsV3File } from "../model/v3/loadCpts";
-import { stores, type Availability, type PlanRun, type Settings } from "../storage/db";
+import { stores, type Availability, type OwnBlock, type PlanRun, type Settings } from "../storage/db";
 import { loadCanvasToDb } from "../ui/open";
 import { visibleCourses } from "../ui/visibleCourses";
-import { planDay, type DayInput } from "./planDay";
+import { planDay, plannedExams, type DayInput } from "./planDay";
 
 export type Day = "today" | "tomorrow";
 
@@ -35,6 +35,7 @@ const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const pad = (n: number) => String(n).padStart(2, "0");
 const ymd = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const NO_AVAILABILITY: Availability = { id: "default", weekly_defaults: [], busy_blocks: [] };
+const HOUR = 3_600_000;
 const NO_SETTINGS: Settings = { id: "default", lambda_preset: "balanced" };
 
 /**
@@ -49,9 +50,20 @@ export function calendarKeys(codes: readonly string[]): string[] {
 }
 
 /**
+ * Hours already studied today per canvas_course_id: the whole length of the planner's own blocks (matched by course key)
+ * that started before `now`, a block in progress included, capped at 5. Pure; reads nothing from Google.
+ */
+export function doneHours(started: readonly OwnBlock[], ids: readonly { id: number; key: string }[]): Record<number, number> {
+  const hours = (key: string) => started.filter((b) => b.course === key).reduce((a, b) => a + (Date.parse(b.end) - Date.parse(b.start)) / HOUR, 0);
+  return Object.fromEntries(ids.map(({ id, key }) => [id, Math.min(5, Math.max(0, Math.floor(hours(key))))]));
+}
+
+/**
  * Plans `day` and, with a token, writes it to Google Calendar. `why` says why there is no token (shown when nothing is
  * written). Blocks that have already started are left as they are: only the planner's blocks for that day that start
- * after `now` are moved, patched or deleted, and the started ones stay busy in free/busy. The returned run is stored.
+ * after `now` are moved, patched or deleted, and the started ones stay busy in free/busy. The hours of the started
+ * blocks count as done: a course's options today are its totals from those hours to 5, and only the extra hours are
+ * written, from now (design-v3, Decision layer, "Hours already studied today"). The returned run is stored.
  */
 export async function replanDay(args: ReplanArgs): Promise<PlanRun> {
   // One run at a time across the popup and the worker (same extension origin), so two runs for a day cannot both
@@ -82,12 +94,19 @@ async function replanUnlocked({ day, now, token, why, deps }: ReplanArgs): Promi
   const planned = day === "today" ? now : new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
   const date = ymd(planned);
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone; // dayBudget's study window is in this same local time
-  const stored = (await s.own_block.getAll()).filter((b) => b.date === date && Date.parse(b.start) >= now.getTime());
+  const own = (await s.own_block.getAll()).filter((b) => b.date === date);
+  const stored = own.filter((b) => Date.parse(b.start) >= now.getTime());
+  const started = own.filter((b) => Date.parse(b.start) < now.getTime()); // kept as they are; never patched or deleted
+  const visible = visibleCourses(await s.course_cache.getAll(), settings, now);
+  // The same keys the plan will carry: one per planned course, in plan order (calendarKeys checks the day's courses against each other).
+  const picked = plannedExams(visible, planned).picked;
+  const keys = calendarKeys(picked.map((x) => x.course.course_code));
+  const done = doneHours(started, picked.map((x, i) => ({ id: x.course.canvas_course_id, key: keys[i] })));
 
   const budget = await dayBudget(token, availability, day, now, stored, deps.fetchFn);
   const plan = planDay({
     cpts: deps.cpts ?? bundledCptsV3(),
-    courses: visibleCourses(await s.course_cache.getAll(), settings, now),
+    courses: visible,
     submissions: await s.submission_history.getAll(),
     now,
     planned,
@@ -96,10 +115,10 @@ async function replanUnlocked({ day, now, token, why, deps }: ReplanArgs): Promi
     budget: { hours: budget.hours, source: budget.source },
     studySoFar: (await deps.studySoFar?.()) ?? null,
     tap: (await deps.tap?.()) ?? null,
+    done,
   });
-  const keys = calendarKeys(plan.courses.map((c) => c.course.course_code));
   // Plan order (exam date, then code), as the event writer expects; a day with no plannable course is a rest day.
-  const hours: Plan = Object.fromEntries(plan.courses.flatMap((c, i) => (c.rows ? [[keys[i], c.hours]] : [])));
+  const hours: Plan = Object.fromEntries(plan.courses.flatMap((c, i) => (c.rows ? [[keys[i], c.hours - c.done]] : [])));
 
   let written: PlanRun["written"] = null;
   let message: string;
@@ -142,7 +161,8 @@ async function replanUnlocked({ day, now, token, why, deps }: ReplanArgs): Promi
   }
   if (budget.expired && token) await dropToken(token, deps.identity);
   // With H = 0 the zeros come from the budget, not the plan, so it is not called a rest day.
-  if (plan.H > 0 && !Object.values(hours).some((h) => h > 0)) message = `Rest day: no study blocks. ${message}`;
+  if (plan.H > 0 && !plan.courses.some((c) => c.rows && c.hours > 0)) message = `Rest day: no study blocks. ${message}`;
+  if (budget.closed) message = `Today's study window is closed, so no more study time is planned today. ${message}`;
 
   const run: PlanRun = {
     id: "last",
@@ -151,6 +171,7 @@ async function replanUnlocked({ day, now, token, why, deps }: ReplanArgs): Promi
     date,
     H: plan.H,
     source: plan.source,
+    ...(budget.closed && { window_closed: true as const }),
     lambda: plan.lambda,
     eu: plan.plan?.eu ?? null,
     total: plan.plan?.total ?? null,
@@ -160,6 +181,7 @@ async function replanUnlocked({ day, now, token, why, deps }: ReplanArgs): Promi
       days_to_exam: c.daysToExam,
       target: c.target,
       hours: c.hours,
+      done: c.done,
       rows: c.rows,
       bound: c.bound?.reason ?? null,
       notes: c.notes,

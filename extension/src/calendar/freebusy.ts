@@ -101,6 +101,8 @@ export type Hours = {
   note?: string;
   /** The free blocks (ms) behind a free/busy H, from the same single query; absent for manual hours or a closed window (none). */
   free?: Interval[];
+  /** Today's study window had already closed (or had no time left), so Google was not asked and the budget is 0 h. */
+  closed?: true;
   /** Google rejected the token (401): the caller drops it (dropToken) and asks the student to Connect again. */
   expired?: true;
 };
@@ -131,7 +133,7 @@ export async function dayBudget(
   const manual: Hours = { hours: availableHours(a, date), source: "manual" };
   if (!token) return manual;
   const [lo, hi] = studyWindow(a, date, day === "today" ? now : null);
-  if (lo >= hi) return { hours: 0, source: "free/busy" };
+  if (lo >= hi) return { hours: 0, source: "free/busy", ...(day === "today" && { closed: true as const }) };
   try {
     const free = freeBlocks(await busyIntervals(token, lo, hi, fetchFn), [lo, hi], ownBlocks);
     return { hours: budgetHours(free, a.max_hours ?? DEFAULTS.max_hours), source: "free/busy", free };
