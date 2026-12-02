@@ -38,7 +38,7 @@ Stress never changes P(grade): no edge joins the two networks, and the only node
 | Query | Always in the evidence | When available |
 | --- | --- | --- |
 | Grade (per course) | Days left, Study hours (the action), Coursework % | Course difficulty (when the course is in the UBC Grades file); Mastery Mᵢ for graded modules; Difficulty Dᵢ for graded modules whose class statistics Canvas shows; Study so far (the model takes it as evidence when given; the extension supplies it from the student's override or the study timer, see below) |
-| Stress (per day) | Days left (the nearest exam), Study hours (the day's total, capped at 5), Load now, Base load tomorrow | Stress now (a tap the student made today; the planner accepts it, but the extension does not store taps yet, issue #199, see [limitations.md](limitations.md)) |
+| Stress (per day) | Days left (the nearest exam), Study hours (the day's total, capped at 5), Load now, Base load tomorrow | Stress now (a tap the student made today: the popup offers low, med or high for today's stress, stores the tap on the device with its local date, and the popup's plan, Plan today and the nightly plan all take a tap dated today as evidence; without one, Stress now is not observed and is inferred from Load now) |
 
 Each piece of evidence comes from Canvas (GET requests only) or the student's own input; for Study so far the extension uses the first of three sources that applies: the level the student set by hand (until their next timer session for that course, or until they clear it); else the timer, which gives study days per week over the course's counting period (since its last exam, else its start, else the day the timer was first used), cut into low, med and high at the cut points in `cpts-v3.json`; else none, and the node is inferred. The popup's plan, Plan today and the nightly plan all read it through one function (`extension/src/planner/studySoFar.ts`). An unobserved node is summed out. When Study so far is unobserved, graded modules' mastery updates it backward through table #6, and the updated Study so far predicts the mastery of the modules not yet graded. This is how the planner works for a student who never logs study time.
 
@@ -67,7 +67,7 @@ with the sum over every unobserved node. C is Course difficulty (#1), S Study so
 P(S' \mid e, h) = \sum_{s,\, l'} P(s \mid \text{load now})\; P(l' \mid \text{base load}, \min(h, 5), \text{days})\; P(S' \mid s, l')
 ```
 
-with s the Stress now state (#16), l' the Load tomorrow state (#17) and S' Stress next (#18). When the student taps a stress level today, s is fixed at it instead of summed.
+with s the Stress now state (#16), l' the Load tomorrow state (#17) and S' Stress next (#18). When the student has tapped a stress level today, s is fixed at it instead of summed; without a tap, s is summed with weight P(s | load now). The tap enters only this query, so it changes E[stress next] and never P(final ≥ t).
 
 **Bounds come before inference.** If arithmetic on the graded coursework already settles the target (out of reach even with full marks on everything left, or met even with zero on everything left), the course gets P = 0 or 1 for every action, with the reason shown, and is not queried.
 

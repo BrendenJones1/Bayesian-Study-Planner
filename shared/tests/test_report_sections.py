@@ -210,6 +210,17 @@ def test_limitations_md_states_each_evaluation_finding_and_the_live_run_status()
     assert live.lstrip().startswith("Not done.") and "#212" in live
 
 
+def test_report_does_not_call_the_stress_tap_or_the_extension_ics_export_open():
+    """#199 (stress tap) and #196 (extension .ics export) are built; no report passage may call either open."""
+    items = section(read("limitations.md"), "Other open items")
+    assert "#199" not in items and "#196" not in items
+    for name in FILES:
+        text = read(name)
+        assert "storing taps in the extension is open" not in text
+        assert "does not store taps" not in text
+        assert "extension's own `.ics` export is open" not in text
+
+
 # --- Criterion 5 -------------------------------------------------------------------------------------------
 
 
