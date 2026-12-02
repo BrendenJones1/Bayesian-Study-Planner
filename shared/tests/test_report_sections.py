@@ -274,7 +274,24 @@ def test_every_figure_with_a_source_marker_is_in_the_named_file(name):
         if not figures:
             continue
         figure, source = figures[-1], path.read_text()
-        assert figure in source or figure.replace(",", "") in source, (name, figure, m.group(1))
+        tokens = set(FIGURE.findall(source)) | {f.replace(",", "") for f in FIGURE.findall(source)}
+        assert figure in tokens or figure.replace(",", "") in tokens, (name, figure, m.group(1))
+
+
+@pytest.mark.parametrize("variant, hard_marker", [("default", "0.6656"), ("course_relative", "0.8740")])
+def test_difficulty_figures_in_limitations_are_the_source_values_in_the_right_sentence(variant, hard_marker):
+    """A figure that occurs elsewhere in the source file (0.6862 for 0.6861) must not pass: take both values from the
+    MATH 200 row of each scenario and require them in the sentence that says easy modules and hard modules."""
+    source = (REPO / "eval/results/personas_v3.md").read_text()
+
+    def p_at_0h(scenario):
+        m = re.search(rf"^\| {scenario} \| {variant} \| MATH 200 \| ([0-9.]+) \|", source, re.MULTILINE)
+        assert m, (scenario, variant)
+        return m.group(1)
+
+    easy, hard = p_at_0h("difficulty-typical-easy-all"), p_at_0h("difficulty-typical-hard-all")
+    assert easy == hard_marker
+    assert f"{easy} with easy modules and {hard} (source: eval/results/personas_v3.md) with hard ones" in read("limitations.md")
 
 
 @pytest.mark.parametrize("name", FILES)
