@@ -161,7 +161,8 @@ export function Tonight({
           ) : (
             <p>Not planned, so no table is shown:</p>
           )}
-          {c.notes.map((n) => <p key={n}>{n}</p>)}
+          {/* Notes are a fixed, ordered list per render; the position is a unique key even if two notes read the same. */}
+          {c.notes.map((n, i) => <p key={i}>{n}</p>)}
         </div>
       ))}
       {day.unconfirmed.map((c) => (

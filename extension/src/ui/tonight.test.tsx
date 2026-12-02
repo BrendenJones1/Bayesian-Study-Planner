@@ -346,11 +346,16 @@ describe("popup: tonight's plan", () => {
   });
 
   it("a card shows the exam date, a target picker limited to TARGETS defaulting to 72, and a bound reason when there is one", async () => {
-    await setupFx([math]);
+    await setupFx([math, phys]);
     const picker = (await screen.findByLabelText("Target for MATH_O 100 001 2026W1")) as HTMLSelectElement;
     expect(picker.value).toBe("72");
     expect(Array.from(picker.options).map((o) => o.value)).toEqual(["50", "55", "60", "64", "68", "72", "76", "80", "85", "90"]);
     expect(screen.getByText("Exam: 2026-12-10 (7 days away)")).toBeTruthy();
+    // No bound for MATH 100, so no reason on its card; PHYS 111 is out of reach and its card gives the reason.
+    const card = (code: string) => screen.getByRole("heading", { name: code }).parentElement!;
+    expect(within(card("MATH_O 100 001 2026W1")).queryByText(/Settled before any inference/)).toBeNull();
+    expect(within(card("PHYS_O 111 001 2026W1")).getByText("Settled before any inference (out of reach), so 0 h is planned and no table is shown.")).toBeTruthy();
+    expect(within(card("PHYS_O 111 001 2026W1")).getByText(/^Target 72% is out of reach: /)).toBeTruthy();
   });
 
   it("a target change re-queries and is stored per course", async () => {
