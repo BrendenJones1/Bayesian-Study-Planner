@@ -37,7 +37,7 @@ ROOT = Path(__file__).parents[2]
 CPTS = load_cpts(pipeline.CPTS_PATH)
 CALENDAR = "demo-test-calendar@group.calendar.google.com"
 EVENTS_URL = "https://www.googleapis.com/calendar/v3/calendars/"
-ROW = re.compile(r"^(.+?)\s+(\d)\s+(\d\.\d{4})\s+(\d\.\d{4})\s+(-?\d\.\d{4})(  <- chosen)?$")
+ROW = re.compile(r"^(.+?)\s+(\d)\s+(\d\.\d{4})\s+(\d\.\d{4})\s+(-?\d+\.\d{4})(  <- chosen)?$")
 
 
 @pytest.fixture(autouse=True)
@@ -115,7 +115,7 @@ def test_prints_the_eu_table_with_all_six_actions_for_every_course_from_pgmpy_ve
         ev = pipeline.grade_evidence(c, CPTS)
         for hours, p, s, eu, _ in rows[c.code]:
             assert p == pytest.approx(p_at_least(query_final(model, ev, hours), c.target * 100), abs=5e-5)
-            assert eu == pytest.approx(p - lam * s, abs=2e-4)
+            assert eu == pytest.approx(p - lam * s, abs=(1 + lam) * 5e-5 + 1e-6)  # p and s are printed to 4 decimals; lam scales s's rounding
     assert "P(final>=t)" in out and "E[stress next]" in out and "EU" in out
 
 
