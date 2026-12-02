@@ -46,6 +46,7 @@ V3_MODULES = [
     "bsp_eval.greedy_report",
     "bsp_eval.heldout_v3",
     "bsp_eval.grade_map_stability",
+    "bsp_eval.monotonicity_v3",
     "bsp_eval.demo",
     "bsp_eval.demo.calendar",
     "bsp_eval.demo.ics",
