@@ -31,7 +31,7 @@ export function StudySoFar({
         Level in use: {level ?? "none, left for the model to infer"}. Source: {SOURCE[source]}.
       </p>
       <p>{detail}</p>
-      <p>The chances below are for students like you at this level of study so far.</p>
+      <p>Any chance shown below is for students like you at this level of study so far.</p>
       <p>
         {LEVELS3.map((l) => (
           <button

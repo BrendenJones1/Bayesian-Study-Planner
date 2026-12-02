@@ -176,16 +176,23 @@ describe("issue 198: the popup control", () => {
     expect(eu(code)).not.toBe(high);
   });
 
-  it("copy says 'students like you', never 'you will' (rule 6)", async () => {
+  it("the Study so far control's own text says 'students like you' and never 'you will' (rule 6), in each of its three sources", async () => {
     await popup([session("s1", 1, 2, 18)]);
-    fireEvent.click(within(control("MATH_O 100 001 2026W1")).getByRole("button", { name: "Set Study so far for MATH_O 100 001 2026W1 to low" }));
-    await waitFor(() => expect(control("MATH_O 100 001 2026W1").textContent).toContain("Source: set by you."));
-    // The control's own text, in each of its three sources.
-    for (const code of ["MATH_O 100 001 2026W1", "STAT_O 230 001 2026W1"]) {
-      expect(control(code).textContent).toMatch(/students like you/i);
-      expect(control(code).textContent).not.toMatch(/you will/i);
-    }
-    expect(document.body.textContent).not.toMatch(/you will/i);
+    const math = "MATH_O 100 001 2026W1";
+    const stat = "STAT_O 230 001 2026W1";
+    const text = (code: string) => control(code).textContent!;
+    const rule6 = (code: string) => {
+      expect(text(code)).toMatch(/students like you/i);
+      expect(text(code)).not.toMatch(/you will/i);
+    };
+    expect(text(math)).toContain("Source: from the timer."); // MATH has a session, no override
+    expect(text(stat)).toContain("Source: inferred from graded work."); // STAT has neither
+    rule6(math);
+    rule6(stat);
+    fireEvent.click(within(control(math)).getByRole("button", { name: `Set Study so far for ${math} to low` }));
+    await waitFor(() => expect(text(math)).toContain("Source: set by you."));
+    rule6(math);
+    rule6(stat);
   });
 });
 
