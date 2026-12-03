@@ -98,6 +98,35 @@ describe("the popup's sections", () => {
   });
 });
 
+describe("the theme setting", () => {
+  afterEach(() => delete document.documentElement.dataset.theme);
+  const theme = (name: string) => screen.getByRole("radio", { name }) as HTMLInputElement;
+
+  it("follows the device by default: System is chosen and nothing is forced", () => {
+    open();
+    expect(theme("System").checked).toBe(true);
+    expect(document.documentElement.dataset.theme).toBeUndefined();
+  });
+
+  it("Light and Dark force the theme at once and are saved; System hands it back to the device", () => {
+    const saved: unknown[] = [];
+    render(<App save={async () => {}} saveSettings={async (s) => void saved.push(s.theme)} />);
+    fireEvent.click(theme("Light"));
+    expect(document.documentElement.dataset.theme).toBe("light");
+    fireEvent.click(theme("Dark"));
+    expect(document.documentElement.dataset.theme).toBe("dark");
+    fireEvent.click(theme("System"));
+    expect(document.documentElement.dataset.theme).toBeUndefined();
+    expect(saved).toEqual(["light", "dark", "system"]);
+  });
+
+  it("applies a saved theme when the popup opens", () => {
+    render(<App save={async () => {}} settings={{ id: "default", lambda_preset: "balanced", theme: "light" }} />);
+    expect(document.documentElement.dataset.theme).toBe("light");
+    expect(theme("Light").checked).toBe(true);
+  });
+});
+
 describe("the day strip", () => {
   const cells = () => Array.from(document.querySelectorAll(".strip > i")).map((c) => c.getAttribute("data-kind"));
   const legend = () => within(screen.getByRole("list", { name: "Hours by course" })).getAllByRole("listitem").map((li) => li.textContent);

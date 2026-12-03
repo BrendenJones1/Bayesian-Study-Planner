@@ -1,4 +1,4 @@
-import { useEffect, useState, type KeyboardEvent, type MouseEvent } from "react";
+import { useEffect, useLayoutEffect, useState, type KeyboardEvent, type MouseEvent } from "react";
 import type { LambdaPreset } from "../planner/planDay";
 import type { Availability, OwnBlock, PlanRun, Settings, StressTapRecord, StudyOverride } from "../storage/db";
 import { tapRecord } from "../planner/stressTap";
@@ -22,7 +22,7 @@ import { MyCourses } from "./MyCourses";
 import { isTicked, visibleCourses } from "./visibleCourses";
 import { Hours } from "./Hours";
 import { saveAvailability } from "../planner/availability";
-import { courseSlots } from "./display";
+import { applyTheme, courseSlots, type Theme } from "./display";
 import { Insights } from "./Insights";
 
 /** The Study so far cut points from the bundled tables; validated once by bundledCptsV3. */
@@ -38,6 +38,7 @@ const ALL_TABS = [
   { id: "settings", label: "Settings" },
 ] as const;
 type TabId = (typeof ALL_TABS)[number]["id"];
+const THEMES: Record<Theme, string> = { system: "System", light: "Light", dark: "Dark" };
 
 export function App({
   initial = [],
@@ -201,6 +202,8 @@ export function App({
     setPrefs(next);
     saveSettings(next).then(ok, fail);
   };
+  // Before the first paint, so a forced theme never flashes the other one.
+  useLayoutEffect(() => applyTheme(prefs.theme), [prefs.theme]);
   const TABS = ALL_TABS.filter((t) => wide || t.id !== "insights");
   const [tab, setTab] = useState<TabId>(wide ? "insights" : "today");
   const now = new Date();
@@ -350,6 +353,21 @@ export function App({
         </div>
         <div {...panel("settings")}>
           <Hours availability={availability} onSave={(a) => saveAvailability(putAvailability, a).then(() => setAvailability(a))} />
+          <section>
+            <h2>Appearance</h2>
+            <fieldset className="field">
+              <legend>Theme</legend>
+              <div className="seg">
+                {(Object.keys(THEMES) as Theme[]).map((t) => (
+                  <label key={t}>
+                    <input type="radio" name="theme" value={t} checked={(prefs.theme ?? "system") === t} onChange={() => savePrefs({ ...prefs, theme: t })} />
+                    {THEMES[t]}
+                  </label>
+                ))}
+              </div>
+              <p className="hint">System follows your device&apos;s light or dark setting.</p>
+            </fieldset>
+          </section>
           {onExport && (
             <section>
               <h2>Your data</h2>
