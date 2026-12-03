@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { CourseCache } from "../canvas/load";
 import type { StudySession } from "../storage/db";
+import { courseStyle } from "./display";
 
 /** Study sessions listed per course; each row can change minutes and module, or be deleted. */
 export function Sessions({
@@ -8,7 +9,10 @@ export function Sessions({
   sessions,
   onEdit,
   onDelete,
+  slots = {},
 }: {
+  /** The colour slot of each course by canvas_course_id (ui/display.ts courseSlots). */
+  slots?: Record<number, number>;
   courses: CourseCache[];
   sessions: StudySession[];
   onEdit: (id: string, change: { active_minutes: number; module_id: number }) => void;
@@ -21,8 +25,8 @@ export function Sessions({
     <section>
       <h2>Study sessions</h2>
       {shown.map((c) => (
-        <div key={c.canvas_course_id}>
-          <h3>{c.course_code}</h3>
+        <div key={c.canvas_course_id} className="session-course">
+          <h3><span className="swatch" style={courseStyle(slots[c.canvas_course_id])} />{c.course_code}</h3>
           <ul>
             {sessions
               .filter((s) => s.course_id === c.canvas_course_id)
@@ -34,8 +38,8 @@ export function Sessions({
                 const set = (p: Partial<typeof d>) =>
                   setDraft({ ...draft, [s.session_id]: { ...d, ...p } });
                 return (
-                  <li key={s.session_id}>
-                    {s.started_at.slice(0, 10)}{" "}
+                  <li key={s.session_id} className="session">
+                    <span>{s.started_at.slice(0, 10)}</span>
                     <input
                       type="number"
                       min={1}
@@ -43,6 +47,7 @@ export function Sessions({
                       value={d.minutes}
                       onChange={(e) => set({ minutes: e.target.value })}
                     />
+                    <span className="hint">min</span>
                     <select
                       aria-label="Module"
                       value={d.module}
@@ -65,7 +70,7 @@ export function Sessions({
                     >
                       Save
                     </button>
-                    <button onClick={() => onDelete(s.session_id)}>Delete</button>
+                    <button className="quiet danger" onClick={() => onDelete(s.session_id)}>Delete</button>
                   </li>
                 );
               })}

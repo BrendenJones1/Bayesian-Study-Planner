@@ -15,7 +15,7 @@ export function gradeRows(c: CourseCache, submissions: Submission[], now: Date) 
 export function Grades({ rows }: { rows: ReturnType<typeof gradeRows> }) {
   if (!rows.length) return null;
   return (
-    <ul>
+    <ul className="grades">
       {rows.map(({ it, s, reason }) => (
         <li key={it.item_id}>
           {it.name}: {reason ? `not counted (${reason})` : `${Math.round(s!.score! * 100)}%`}

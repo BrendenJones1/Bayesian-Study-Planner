@@ -21,18 +21,20 @@ export function IcsExport({ run, availability }: { run: PlanRun; availability: A
   return (
     <section aria-label="Calendar file">
       <h2>Calendar file</h2>
-      <p>
+      <div className="stack">
+      <p className="hint">
         Google Calendar is not connected. You can download the plan for {run.date} as an .ics file and import it into any
         calendar app. Blocks for today start no earlier than the moment you download. This is a one-time import, not a live sync: the file is not updated when the plan changes, so
         download a new one after planning again. Blocks keep the same ID for the same course and day, so a calendar that
         matches on IDs can replace them instead of adding copies.
       </p>
       {past ? (
-        <p>This plan is for {run.date}, which has passed, so there is nothing to download. Choose Plan today for a current one.</p>
+        <p className="callout">This plan is for {run.date}, which has passed, so there is nothing to download. Choose Plan today for a current one.</p>
       ) : (
-        <button onClick={download}>Download .ics</button>
+        <p><button onClick={download}>Download .ics</button></p>
       )}
       {error && <p role="alert">{error}</p>}
+      </div>
     </section>
   );
 }
