@@ -1,0 +1,911 @@
+/*
+ * The popup's one stylesheet, linked from popup.html (not imported from a script, so the import-graph tests that walk
+ * main.tsx see code only). The font files are bundled into dist/ by Vite; nothing is fetched at run time.
+ * Design notes:
+ * - One sheet of cool planner paper with navy ink; no cards. Sections are separated by space and a hairline.
+ * - Colour belongs to the courses. Each course keeps one hue (--series-N, handed down as --course by ui/display.ts);
+ *   the chrome stays ink and paper so the plan is the only thing in colour.
+ * - An hour is a block. The day strip, the swatches and the logo mark all use the same rounded hour block, because
+ *   the model plans in whole hours.
+ * - Atkinson Hyperlegible Next: course codes mix O and 0, I and 1, and the tables are small numbers.
+ * The course hues are a categorical set checked for colour-vision separation; several are below 3:1 on the paper,
+ * so a course colour is never the only signal: every block has a text label or a legend entry next to it.
+ */
+
+@import "@fontsource-variable/atkinson-hyperlegible-next/wght.css";
+
+:root {
+  color-scheme: light dark;
+  --paper: #f4f6f9;
+  --surface: #ffffff;
+  --well: #e6eaf0;
+  --ink: #15213b;
+  --ink-2: #55627a;
+  --ink-3: #8691a6;
+  --line: rgba(21, 33, 59, 0.12);
+  --line-strong: rgba(21, 33, 59, 0.26);
+  --focus: #2f5bea;
+  --danger: #b4232c;
+  --danger-wash: #fbe9ea;
+  --note-wash: #e9eef8;
+  --series-1: #257de0;
+  --series-2: #f47230;
+  --series-3: #00b894;
+  --series-4: #f2a600;
+  --series-5: #ee7fac;
+  --series-6: #008a17;
+  --series-7: #6a4ce2;
+  --series-8: #ec4647;
+  --series-other: #8691a6;
+  --shadow-raised: 0 0 0 1px rgba(21, 33, 59, 0.08), 0 1px 2px rgba(21, 33, 59, 0.12);
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #131926;
+    --surface: #1e2636;
+    --well: #0c111b;
+    --ink: #e8ecf4;
+    --ink-2: #a7b1c4;
+    --ink-3: #6f7a8f;
+    --line: rgba(232, 236, 244, 0.13);
+    --line-strong: rgba(232, 236, 244, 0.3);
+    --focus: #8aa6ff;
+    --danger: #ff8f94;
+    --danger-wash: #3a1b22;
+    --note-wash: #1c2740;
+    --series-1: #338ced;
+    --series-2: #e76624;
+    --series-3: #00a888;
+    --series-4: #d28e05;
+    --series-5: #e24d8b;
+    --series-6: #0aac23;
+    --series-7: #9887ef;
+    --series-8: #eb6263;
+    --series-other: #6f7a8f;
+    --shadow-raised: 0 0 0 1px rgba(232, 236, 244, 0.1), 0 1px 2px rgba(0, 0, 0, 0.5);
+  }
+}
+
+/* ---------- Base ---------- */
+
+html,
+body {
+  margin: 0;
+}
+body {
+  width: 420px;
+  height: 600px;
+  overflow: hidden;
+  background: var(--paper);
+  color: var(--ink);
+  font: 13px/1.45 "Atkinson Hyperlegible Next Variable", system-ui, -apple-system, "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+#root {
+  height: 100%;
+}
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+h1,
+h2,
+h3,
+p,
+ul,
+fieldset {
+  margin: 0;
+  padding: 0;
+}
+h2 {
+  font-size: 16px;
+  line-height: 1.25;
+  font-weight: 700;
+  text-wrap: balance;
+}
+h3 {
+  font-size: 13px;
+  line-height: 1.3;
+  font-weight: 700;
+}
+p {
+  text-wrap: pretty;
+}
+ul {
+  list-style: none;
+}
+a {
+  color: inherit;
+  font-weight: 600;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+}
+fieldset {
+  border: 0;
+  min-width: 0;
+}
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Small print: explanations, sources, the wording the numbers need. */
+.hint {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--ink-2);
+}
+/* Several short sentences set as one paragraph. */
+.run > p {
+  display: inline;
+}
+.run > p + p::before {
+  content: " ";
+}
+.row-gap {
+  margin-top: 10px;
+}
+
+/* ---------- Controls ---------- */
+
+:where(button) {
+  appearance: none;
+  font: inherit;
+  font-weight: 600;
+  color: var(--ink);
+  background: var(--surface);
+  border: 0;
+  border-radius: 7px;
+  box-shadow: var(--shadow-raised);
+  min-height: 30px;
+  padding: 4px 12px;
+  cursor: pointer;
+  transition: transform 120ms var(--ease), background-color 120ms var(--ease);
+}
+:where(button):active:not(:disabled) {
+  transform: scale(0.97);
+}
+:where(button):disabled {
+  color: var(--ink-3);
+  box-shadow: 0 0 0 1px var(--line);
+  background: transparent;
+  cursor: default;
+}
+.primary {
+  background: var(--ink);
+  color: var(--paper);
+  box-shadow: none;
+}
+.primary:disabled {
+  background: var(--well);
+  color: var(--ink-3);
+  box-shadow: none;
+}
+.quiet {
+  background: transparent;
+  box-shadow: none;
+  color: var(--ink-2);
+  padding-inline: 8px;
+}
+.quiet.danger {
+  color: var(--danger);
+}
+.wide {
+  width: 100%;
+  min-height: 36px;
+}
+
+:where(input:not([type="checkbox"], [type="radio"]), select) {
+  font: inherit;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+  height: 30px;
+  padding: 0 8px;
+  min-width: 0;
+}
+:where(input[type="checkbox"]) {
+  accent-color: var(--ink);
+  width: 15px;
+  height: 15px;
+  margin: 0;
+}
+
+/* A segmented control: a row of buttons (aria-pressed) or of labelled radios. Outer radius = inner radius + padding. */
+.seg {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 9px;
+  background: var(--well);
+}
+.seg > button,
+.seg > label {
+  min-height: 26px;
+  padding: 3px 11px;
+  border-radius: 7px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--ink-2);
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  transition: background-color 120ms var(--ease), color 120ms var(--ease), transform 120ms var(--ease);
+}
+.seg > button[aria-pressed="true"],
+.seg > label:has(input:checked) {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-raised);
+}
+.seg > label > input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.seg > label:has(input:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* A labelled setting: name on the left, control on the right, small print underneath. The legend is floated so it
+   takes part in the grid like any other child. */
+.field {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 6px 12px;
+}
+.field > legend,
+.field > .field-name {
+  float: left;
+  padding: 0;
+  font-weight: 600;
+}
+.field > .hint {
+  grid-column: 1 / -1;
+}
+.field > .field-control {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* ---------- Shell: header, tabs, panels ---------- */
+
+.app {
+  height: 100%;
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+}
+.top {
+  padding: 12px 16px 0;
+  border-bottom: 1px solid var(--line);
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.brand h1 {
+  font-size: 13px;
+  font-weight: 700;
+}
+/* Three hour blocks: the same block the day strip is built from. */
+.brand-mark {
+  display: grid;
+  grid-template-columns: repeat(3, 7px);
+  gap: 2px;
+}
+.brand-mark i {
+  height: 12px;
+  border-radius: 2px;
+  background: var(--series-1);
+}
+.brand-mark i:nth-child(2) {
+  background: var(--series-2);
+}
+.brand-mark i:nth-child(3) {
+  background: transparent;
+  border: 1px dashed var(--line-strong);
+}
+.tabs {
+  display: flex;
+  gap: 4px;
+  margin-top: 10px;
+}
+.tabs > [role="tab"] {
+  position: relative;
+  min-height: 32px;
+  padding: 4px 10px 8px;
+  background: transparent;
+  box-shadow: none;
+  border-radius: 6px 6px 0 0;
+  color: var(--ink-2);
+}
+.tabs > [role="tab"][aria-selected="true"] {
+  color: var(--ink);
+}
+.tabs > [role="tab"][aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  inset: auto 10px -1px;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: var(--ink);
+}
+/* The timer is running: a dot on its tab, so it shows from any section. */
+.tab-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-left: 6px;
+  border-radius: 50%;
+  background: var(--series-8);
+  vertical-align: 1px;
+}
+
+.notices:not(:empty) {
+  padding: 10px 16px 0;
+  display: grid;
+  gap: 6px;
+}
+[role="alert"],
+[role="note"],
+.callout,
+.status {
+  font-size: 12px;
+  padding: 7px 10px;
+  border-radius: 7px;
+}
+[role="alert"] {
+  background: var(--danger-wash);
+  color: var(--danger);
+}
+[role="note"],
+.callout,
+.status {
+  background: var(--note-wash);
+  color: var(--ink);
+}
+
+.panels {
+  min-height: 0;
+  display: grid;
+}
+.panel {
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px 16px 28px;
+  scrollbar-width: thin;
+}
+.panel[data-active="false"] {
+  display: none;
+}
+/* Sections stack with a hairline between them. */
+.panel > * + * {
+  margin-top: 20px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+.panel > section > h2,
+.panel > form > h2 {
+  margin-bottom: 10px;
+}
+.stack {
+  display: grid;
+  gap: 10px;
+}
+.empty {
+  color: var(--ink-2);
+}
+
+/* ---------- Today ---------- */
+
+.connect {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 4px 12px;
+}
+
+.hero {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+.hero-figure {
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.hero-figure strong {
+  font-size: 34px;
+  line-height: 1;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+  margin-right: 4px;
+}
+.hero-free {
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+/* The day strip: one block per whole hour of today's budget, filled course by course in plan order. */
+.strip {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 2px;
+  height: 40px;
+}
+.strip > i {
+  border-radius: 4px;
+  background: var(--course);
+  transition: background-color 220ms var(--ease);
+}
+.strip > i[data-kind="done"] {
+  background-image: repeating-linear-gradient(135deg, transparent 0 4px, color-mix(in srgb, var(--paper) 55%, transparent) 4px 6px);
+}
+.strip > i[data-kind="free"] {
+  background: transparent;
+  border: 1px dashed var(--line-strong);
+}
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-top: 10px;
+}
+.legend > li {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.legend strong {
+  font-weight: 700;
+}
+/* The hour block as a key: beside a course name, never in place of it. */
+.swatch {
+  flex: none;
+  align-self: center;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  background: var(--course, var(--series-other));
+}
+.swatch[data-kind="free"] {
+  background: transparent;
+  border: 1px dashed var(--line-strong);
+}
+.plan-actions {
+  margin-top: 12px;
+  display: grid;
+  gap: 6px;
+}
+.settings-block {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  display: grid;
+  gap: 14px;
+}
+.budget {
+  display: grid;
+  gap: 2px;
+}
+
+details > summary {
+  cursor: pointer;
+  font-weight: 600;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 4px;
+}
+details > summary::-webkit-details-marker {
+  display: none;
+}
+details > summary::before {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin: 0 3px 0 2px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform 140ms var(--ease);
+}
+details[open] > summary::before {
+  transform: rotate(45deg);
+}
+details > summary ~ * {
+  margin-top: 8px;
+}
+.howto {
+  margin-top: 16px;
+}
+.howto > summary {
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+/* One course of today's plan. Every child is a direct child of the block; the grid places them. */
+.course {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 12px;
+}
+.course > * {
+  grid-column: 1 / -1;
+}
+.course > h3 {
+  grid-column: 1;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 14px;
+}
+.course > h3::before {
+  content: "";
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  background: var(--course, var(--series-other));
+}
+.course > .exam {
+  grid-column: 1;
+  color: var(--ink-2);
+}
+.course > .course-hours {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: center;
+  text-align: right;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.course > .course-hours strong {
+  display: block;
+  font-size: 22px;
+  line-height: 1;
+  font-weight: 700;
+  color: var(--ink);
+}
+.course > .frequency {
+  margin-top: 4px;
+}
+.course > .field,
+.course > .eu {
+  margin-top: 8px;
+}
+.course > .settled {
+  margin-top: 6px;
+  padding: 8px 10px;
+  border-radius: 7px;
+  background: var(--well);
+}
+
+/* The six actions of one course. The chance cell carries a bar on a 0 to 1 scale behind its number. */
+.eu {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.eu caption {
+  caption-side: top;
+  text-align: left;
+  font-size: 12px;
+  color: var(--ink-2);
+  padding-bottom: 4px;
+}
+.eu th,
+.eu td {
+  padding: 5px 6px;
+  text-align: right;
+  vertical-align: middle;
+  border-top: 1px solid var(--line);
+}
+.eu thead th {
+  border-top: 0;
+  vertical-align: bottom;
+  font-size: 11px;
+  line-height: 1.25;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.eu th:first-child,
+.eu td:first-child {
+  text-align: left;
+  padding-left: 0;
+  white-space: nowrap;
+}
+.eu thead th:nth-child(2),
+.eu td.chance {
+  text-align: left;
+  width: 36%;
+}
+.eu tbody th {
+  font-weight: 600;
+}
+.eu td.chance {
+  position: relative;
+  isolation: isolate;
+}
+.eu td.chance::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 4px auto 4px 0;
+  width: calc(var(--p) * 100%);
+  border-radius: 0 4px 4px 0;
+  background: color-mix(in srgb, var(--course, var(--ink-3)) 26%, transparent);
+}
+.eu td.mark {
+  width: 84px;
+  padding-right: 0;
+  color: var(--ink-2);
+  font-size: 11px;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+/* The two long marks keep their full wording for a screen reader and show a short label; the empty alternative text
+   after the slash keeps the short label from being read out as well. */
+.eu tr[data-mark="over"] td.mark > span,
+.eu tr[data-mark="done"] td.mark > span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.eu tr[data-mark="over"] td.mark::after {
+  content: "Over budget" / "";
+}
+.eu tr[data-mark="done"] td.mark::after {
+  content: "Already studied" / "";
+}
+.eu tr[data-mark="planned"] > * {
+  font-weight: 700;
+}
+.eu tr[data-mark="planned"] td.chance::before {
+  background: color-mix(in srgb, var(--course, var(--ink-3)) 70%, transparent);
+}
+.eu tr[data-mark="planned"] td.mark strong {
+  display: inline-block;
+  padding: 1px 7px;
+  border-radius: 5px;
+  background: var(--ink);
+  color: var(--paper);
+  font-weight: 600;
+}
+.eu tr[data-mark="over"] > *,
+.eu tr[data-mark="done"] > * {
+  color: var(--ink-2);
+}
+.eu tr[data-mark="over"] td.chance::before,
+.eu tr[data-mark="done"] td.chance::before {
+  background: color-mix(in srgb, var(--ink-3) 18%, transparent);
+}
+
+.run-meta {
+  display: grid;
+  gap: 6px;
+}
+.run-meta + details,
+.run-meta + p {
+  margin-top: 10px;
+}
+
+/* ---------- Timer ---------- */
+
+.timer-form {
+  display: grid;
+  gap: 8px;
+}
+.timer-form select {
+  width: 100%;
+}
+.timer-live {
+  display: grid;
+  gap: 10px;
+}
+.timer-clock {
+  font-variant-numeric: tabular-nums;
+  font-size: 44px;
+  line-height: 1;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.timer-what {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--ink-2);
+}
+.button-row {
+  display: flex;
+  gap: 8px;
+}
+.button-row > * {
+  flex: 1;
+}
+
+.session-course + .session-course {
+  margin-top: 14px;
+}
+.session-course > h3 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 4px;
+}
+.session {
+  display: grid;
+  grid-template-columns: auto 52px auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 0;
+  border-top: 1px solid var(--line);
+}
+.session input,
+.session select {
+  width: 100%;
+}
+
+/* ---------- Courses ---------- */
+
+.checks {
+  display: grid;
+  gap: 2px;
+}
+.check,
+.add-exam fieldset label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+  cursor: pointer;
+}
+.undated > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 0;
+  border-top: 1px solid var(--line);
+}
+.course-list {
+  display: grid;
+  gap: 0;
+}
+.course-list > details {
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+.course-list > details:first-of-type {
+  border-top: 0;
+  padding-top: 0;
+}
+.course-list > details > summary {
+  align-items: baseline;
+  font-weight: 400;
+  color: var(--ink-2);
+}
+.course-list > details > summary strong {
+  color: var(--ink);
+  font-weight: 700;
+}
+.grades > li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 0;
+  border-top: 1px solid var(--line);
+}
+.grades > li > span:last-child {
+  text-align: right;
+  color: var(--ink-2);
+}
+.grades em {
+  font-style: normal;
+  font-size: 11px;
+}
+.add-exam {
+  margin-top: 12px;
+}
+.add-exam-form {
+  padding: 12px;
+  border-radius: 9px;
+  background: var(--well);
+  display: grid;
+  gap: 8px;
+}
+.add-exam-form + * {
+  margin-top: 10px;
+}
+.add-exam-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 124px 86px;
+  gap: 6px;
+}
+.add-exam fieldset > legend {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-2);
+  padding: 0;
+  margin-bottom: 2px;
+}
+.exam-items > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 0;
+  border-top: 1px solid var(--line);
+}
+.exam-items > li > .exam-name {
+  flex: 1 1 100%;
+}
+
+/* ---------- Settings ---------- */
+
+.week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+}
+.week > label,
+.hours-row > label {
+  display: grid;
+  gap: 3px;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.week input {
+  width: 100%;
+  padding: 0 4px;
+  text-align: center;
+  appearance: textfield;
+}
+.week input::-webkit-inner-spin-button {
+  display: none;
+}
+.hours-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.hours-row input {
+  width: 100%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
+}
