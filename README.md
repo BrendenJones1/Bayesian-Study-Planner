@@ -80,6 +80,8 @@ Then open `chrome://extensions`, turn on Developer mode, click **Load unpacked**
 
 The `key` field in `extension/public/manifest.json` fixes the extension ID to `cfinhkcojoecemeekoblphkdolbkicmi` wherever it is loaded from. Google Calendar Connect needs an OAuth client of type **Chrome Extension** registered to that ID, with its client ID in the manifest's `oauth2.client_id`. Changing the key changes the ID and breaks Connect.
 
+To see the popup with sample data and no Canvas sign-in, run `cd extension && npm run dev` and open `http://localhost:5173/preview.html`. The preview page is for development only and is not part of the build.
+
 Run the full checks (the same ones CI runs) from the repo root with `scripts/ci-local.sh`.
 
 ## Privacy model
@@ -150,5 +152,6 @@ The v3 tables are built the same way by `python -m bsp_priors.publish_v3 --out p
 - OULAD (CC BY 4.0, <https://creativecommons.org/licenses/by/4.0/>; modified: aggregated and discretised): Kuzilek J., Hlosta M., Zdrahal Z. Open University Learning Analytics dataset. Sci. Data 4:170171, doi: 10.1038/sdata.2017.171 (2017). Also: Kuzilek, J., Hlosta, M., & Zdrahal, Z. (2015). Open University Learning Analytics dataset [Dataset]. UCI Machine Learning Repository. https://doi.org/10.24432/C5KK69.
 - Grade distribution data: UBC PAIR.
 - StudentLife: Wang et al. 2014, StudentLife (UbiComp 2014).
+- Typeface: Atkinson Hyperlegible Next, Braille Institute of America, SIL Open Font License 1.1. The font files are bundled into the extension from `@fontsource-variable/atkinson-hyperlegible-next`; nothing is fetched at run time.
 
 See [`docs/data-licences.md`](docs/data-licences.md) for the licence status of each source.
