@@ -766,7 +766,7 @@ details > summary ~ * {
 }
 .session {
   display: grid;
-  grid-template-columns: auto 52px auto minmax(0, 1fr) auto auto;
+  grid-template-columns: 74px 52px auto minmax(0, 1fr) auto auto;
   align-items: center;
   gap: 6px;
   padding: 6px 0;

@@ -228,7 +228,12 @@ export function App({
           {TABS.map((t) => (
             <button key={t.id} role="tab" id={`tab-${t.id}`} aria-selected={tab === t.id} aria-controls={`panel-${t.id}`} tabIndex={tab === t.id ? 0 : -1} onClick={() => setTab(t.id)}>
               {t.label}
-              {t.id === "timer" && timing && <span className="tab-dot"><span className="sr-only"> (running)</span></span>}
+              {t.id === "timer" && timing && (
+                <>
+                  <span className="tab-dot" aria-hidden="true" />
+                  <span className="sr-only">, running</span>
+                </>
+              )}
             </button>
           ))}
         </div>
