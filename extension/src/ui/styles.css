@@ -904,6 +904,376 @@ details > summary ~ * {
   width: 100%;
 }
 
+/* ---------- Full page (page.html) and Insights ---------- */
+
+.tab-link {
+  margin-left: auto;
+  min-height: 26px;
+  align-self: center;
+  margin-bottom: 6px;
+  padding: 2px 10px;
+  font-size: 12px;
+}
+body.page {
+  width: auto;
+  height: 100vh;
+}
+.wide .top {
+  display: flex;
+  align-items: center;
+  gap: 40px;
+  padding: 0 36px;
+  height: 54px;
+}
+.wide .tabs {
+  margin-top: 0;
+  align-self: stretch;
+  gap: 10px;
+}
+.wide .tabs > [role="tab"] {
+  padding-block: 0;
+  border-radius: 0;
+}
+.wide .notices:not(:empty) {
+  padding-inline: 36px;
+}
+/* The popup's sections keep a reading width in the middle of the window; Insights uses all of it. */
+.wide .panel {
+  padding-inline: max(16px, calc(50% - 250px));
+}
+.wide .panel[data-panel="insights"] {
+  padding: 0 36px 40px;
+}
+.insights {
+  max-width: 1280px;
+  margin: 0 auto;
+}
+.insights h3 {
+  font-size: 15px;
+}
+.insights header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+}
+.in-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 24px;
+  padding: 26px 0 20px;
+}
+.in-title h2 {
+  font-size: 30px;
+  letter-spacing: -0.01em;
+  margin-bottom: 6px;
+}
+.in-title .hint {
+  font-size: 13px;
+}
+.in-land {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+.in-course {
+  padding: 18px 22px 14px;
+  border-left: 1px solid var(--line);
+  min-width: 0;
+}
+.in-course:first-child {
+  border-left: 0;
+  padding-left: 0;
+}
+.in-course h3 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 14px;
+}
+.in-course > .chart {
+  max-width: 250px;
+}
+.in-count {
+  margin-top: 8px;
+  font-size: 12.5px;
+  color: var(--ink-2);
+  min-height: 3.2em;
+}
+.in-count strong {
+  font-size: 26px;
+  line-height: 1.1;
+  font-weight: 700;
+  color: var(--ink);
+  margin-right: 3px;
+}
+.numbers {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.numbers > summary {
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.in-cols {
+  display: grid;
+  grid-template-columns: 5fr 4fr 3.6fr;
+}
+.in-cols > section {
+  padding: 20px 24px 0;
+  border-left: 1px solid var(--line);
+  min-width: 0;
+}
+.in-cols > section:first-child {
+  border-left: 0;
+  padding-left: 0;
+}
+.in-cols > section:last-child {
+  padding-right: 0;
+}
+.in-cols > section > .hint {
+  margin-top: 8px;
+}
+.in-gap {
+  margin-top: 24px;
+}
+@media (max-width: 980px) {
+  .in-cols {
+    grid-template-columns: 1fr;
+  }
+  .in-cols > section {
+    border-left: 0;
+    padding-inline: 0;
+    border-top: 1px solid var(--line);
+    margin-top: 20px;
+  }
+  .in-title {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
+.chart {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-top: 10px;
+  overflow: visible;
+}
+.chart text {
+  font-size: 11px;
+  fill: var(--ink-2);
+}
+.chart .name {
+  fill: var(--ink);
+  font-weight: 700;
+  font-size: 12px;
+}
+.chart .tick {
+  font-size: 10.5px;
+  fill: var(--ink-3);
+}
+/* A label that may cross a line gets a paper-coloured outline so it stays readable. */
+.chart .halo {
+  paint-order: stroke;
+  stroke: var(--paper);
+  stroke-width: 4px;
+  stroke-linejoin: round;
+}
+.chart .bar {
+  fill: var(--course);
+  opacity: 0.28;
+}
+.chart .bar[data-at-target="true"] {
+  opacity: 1;
+}
+.chart .target {
+  stroke: var(--ink);
+  stroke-dasharray: 2 3;
+}
+.chart .grid {
+  stroke: var(--line);
+}
+.map .trunk {
+  stroke: var(--course);
+  stroke-width: 1.6;
+  opacity: 0.7;
+}
+.map .leaf {
+  stroke: var(--course);
+  stroke-width: 1;
+  opacity: 0.4;
+}
+.map .leaf[data-state="off"] {
+  stroke: var(--ink-3);
+  opacity: 0.3;
+}
+.map .course-node {
+  fill: var(--course);
+  stroke: var(--paper);
+  stroke-width: 3;
+}
+.map .exam {
+  fill: var(--paper);
+  stroke: var(--course);
+  stroke-width: 2;
+}
+.map .today {
+  fill: var(--ink);
+  stroke: var(--paper);
+  stroke-width: 3;
+}
+.map .module[data-state="high"] {
+  fill: var(--course);
+}
+.map .module[data-state="med"] {
+  fill: color-mix(in srgb, var(--course) 55%, var(--paper));
+  stroke: var(--course);
+  stroke-width: 1.5;
+}
+.map .module[data-state="low"] {
+  fill: var(--paper);
+  stroke: var(--course);
+  stroke-width: 1.8;
+}
+.map .module[data-state="predicted"] {
+  fill: color-mix(in srgb, var(--course) 22%, var(--paper));
+}
+.map .module[data-state="off"] {
+  fill: var(--ink-3);
+  opacity: 0.45;
+}
+.key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-top: 6px;
+  font-size: 11.5px;
+  color: var(--ink-2);
+}
+.key span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.key i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--ink-2);
+}
+.key i[data-state="med"] {
+  background: color-mix(in srgb, var(--ink-2) 50%, var(--paper));
+  border: 1.5px solid var(--ink-2);
+}
+.key i[data-state="low"] {
+  background: none;
+  border: 1.8px solid var(--ink-2);
+}
+.key i[data-state="predicted"] {
+  background: color-mix(in srgb, var(--ink-2) 25%, var(--paper));
+}
+.key i[data-state="off"] {
+  width: 6px;
+  height: 6px;
+  background: var(--ink-3);
+}
+.key i[data-state="exam"] {
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  background: none;
+  border: 1.8px solid var(--ink-2);
+  transform: rotate(45deg);
+}
+.trade .curve {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+.trade .pt {
+  fill: var(--paper);
+  stroke: var(--ink-2);
+  stroke-width: 1.5;
+}
+.trade .pt[data-over="true"] {
+  stroke: var(--ink-3);
+  opacity: 0.6;
+}
+.trade .mark {
+  fill: var(--paper);
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+.trade .mark[data-on="true"] {
+  fill: var(--ink);
+}
+.steps {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+.steps > li {
+  display: grid;
+  grid-template-columns: 86px 44px minmax(0, 1fr) 40px;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0;
+  border-top: 1px solid var(--line);
+  font-size: 12.5px;
+}
+.steps > li:first-child {
+  border-top: 0;
+}
+.step-course {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 600;
+}
+.step-bar > i {
+  display: block;
+  height: 10px;
+  border-radius: 0 4px 4px 0;
+  background: var(--course);
+}
+.steps strong {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.rhythm {
+  margin-top: 6px;
+}
+.rhythm-row {
+  display: grid;
+  grid-template-columns: 74px minmax(0, 1fr) 48px;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 0;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.rhythm-row > .hint {
+  text-align: right;
+  font-weight: 400;
+}
+.rhythm-cells {
+  display: grid;
+  grid-template-columns: repeat(28, minmax(0, 1fr));
+  gap: 2px;
+}
+.rhythm-cells > i {
+  aspect-ratio: 1;
+  border-radius: 2px;
+  background: var(--well);
+}
+.rhythm-cells > i[data-on="true"] {
+  background: var(--course);
+}
+
 @media (prefers-reduced-motion: reduce) {
   * {
     transition: none !important;

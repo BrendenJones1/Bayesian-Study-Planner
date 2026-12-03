@@ -2,7 +2,7 @@
  * Development preview of the popup with sample data: `npm run dev`, then open /preview.html. It seeds its own
  * IndexedDB database (bsp-preview) with the test fixture courses and renders the same App as the extension, with no
  * Canvas and no Google. It is not a build input (vite.config.ts), so it never ships in dist/.
- * `?tab=timer|courses|settings` opens on that section.
+ * `?tab=timer|courses|settings` opens on that section; `?view=page` shows the full-page view with Insights.
  */
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
@@ -32,8 +32,12 @@ void (async () => {
   for (const [i, minutes] of [50, 35, 20].entries())
     await s.study_session.put({ session_id: `preview-${i}`, course_id: 1, module_id: 103 + i, started_at: ago(i + 1), ended_at: ago(i + 1), active_minutes: minutes });
 
+  const wide = new URLSearchParams(location.search).get("view") === "page";
+  document.body.classList.toggle("page", wide);
   createRoot(document.getElementById("root")!).render(
     <App
+      wide={wide}
+      onOpenInsights={wide ? undefined : () => void window.open("?view=page")}
       availability={await s.availability.get("default")}
       putAvailability={s.availability.put}
       settings={await s.settings.get("default")}

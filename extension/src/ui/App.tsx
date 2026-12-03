@@ -23,19 +23,21 @@ import { isTicked, visibleCourses } from "./visibleCourses";
 import { Hours } from "./Hours";
 import { saveAvailability } from "../planner/availability";
 import { courseSlots } from "./display";
+import { Insights } from "./Insights";
 
 /** The Study so far cut points from the bundled tables; validated once by bundledCptsV3. */
 let cuts: ReturnType<typeof bundledCptsV3>["cut_points"]["study_spacing_days_per_week"] | undefined;
 const cptsCuts = () => (cuts ??= bundledCptsV3().cut_points.study_spacing_days_per_week);
 
 /** The popup's sections. Every panel stays mounted (a running timer and half-filled forms survive a switch); the stylesheet hides the inactive ones. */
-const TABS = [
+const ALL_TABS = [
   { id: "today", label: "Today" },
+  { id: "insights", label: "Insights" }, // full page only: it needs the width
   { id: "timer", label: "Timer" },
   { id: "courses", label: "Courses" },
   { id: "settings", label: "Settings" },
 ] as const;
-type TabId = (typeof TABS)[number]["id"];
+type TabId = (typeof ALL_TABS)[number]["id"];
 
 export function App({
   initial = [],
@@ -63,7 +65,13 @@ export function App({
   firstUse = null,
   stressTaps: initialTaps = [],
   putStressTap,
+  wide = false,
+  onOpenInsights,
 }: {
+  /** The full-page view (page.html): the same sections in a wide window, plus Insights, which opens first. */
+  wide?: boolean;
+  /** Opens the full-page view on Insights. Given to the popup only; omit to hide the button. */
+  onOpenInsights?: () => void;
   /** Stress taps stored so far (stress_tap store). */
   stressTaps?: StressTapRecord[];
   /** Stores a tap. Omit to hide the stress control. */
@@ -193,7 +201,13 @@ export function App({
     setPrefs(next);
     saveSettings(next).then(ok, fail);
   };
-  const [tab, setTab] = useState<TabId>("today");
+  const TABS = ALL_TABS.filter((t) => wide || t.id !== "insights");
+  const [tab, setTab] = useState<TabId>(wide ? "insights" : "today");
+  const now = new Date();
+  const live = {
+    courses, submissions, availability, preset: prefs.lambda_preset, targets: prefs.targets ?? {}, now,
+    calendarHours: cal?.hours, hoursSource: cal?.source, ownBlocks, studyEvidence, taps,
+  };
   const [timing, setTiming] = useState(false);
   /** Left and right arrows move between tabs, as in any tab list. */
   const onTabKey = (e: KeyboardEvent) => {
@@ -218,7 +232,7 @@ export function App({
     role: "tabpanel", id: `panel-${id}`, "aria-labelledby": `tab-${id}`, className: "panel", "data-panel": id, "data-active": tab === id,
   });
   return (
-    <div className="app" onClick={followLink}>
+    <div className={wide ? "app wide" : "app"} onClick={followLink}>
       <header className="top">
         <div className="brand">
           <span className="brand-mark" aria-hidden="true"><i /><i /><i /></span>
@@ -236,6 +250,7 @@ export function App({
               )}
             </button>
           ))}
+          {onOpenInsights && <button className="tab-link" onClick={onOpenInsights} title="Charts of today's plan, in a full tab">Insights</button>}
         </div>
       </header>
       <div className="notices">
@@ -276,6 +291,11 @@ export function App({
           {run && <LastRun run={run} />}
           {run && !token && <IcsExport run={run} availability={availability} />}
         </div>
+        {wide && (
+          <div {...panel("insights")}>
+            <Insights {...live} sessions={sessions} slots={slots} onPreset={(p: LambdaPreset) => savePrefs({ ...prefs, lambda_preset: p })} />
+          </div>
+        )}
         <div {...panel("timer")}>
           <Timer courses={courses} save={addSession} slots={slots} onRunning={setTiming} />
           <Sessions

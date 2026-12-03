@@ -80,7 +80,9 @@ Then open `chrome://extensions`, turn on Developer mode, click **Load unpacked**
 
 The `key` field in `extension/public/manifest.json` fixes the extension ID to `cfinhkcojoecemeekoblphkdolbkicmi` wherever it is loaded from. Google Calendar Connect needs an OAuth client of type **Chrome Extension** registered to that ID, with its client ID in the manifest's `oauth2.client_id`. Changing the key changes the ID and breaks Connect.
 
-To see the popup with sample data and no Canvas sign-in, run `cd extension && npm run dev` and open `http://localhost:5173/preview.html`. The preview page is for development only and is not part of the build.
+The popup's **Insights** button opens the same app in a full tab (`page.html`) with an Insights view: each course's final-grade distribution at today's planned hours, a map of the modules each exam covers, the chance and stress trade-off across hours, what each planned hour adds, and the timer's study rhythm. It reads the same plan the popup shows and contacts no host.
+
+To see the popup with sample data and no Canvas sign-in, run `cd extension && npm run dev` and open `http://localhost:5173/preview.html` (add `?view=page` for the full-tab view). The preview page is for development only and is not part of the build.
 
 Run the full checks (the same ones CI runs) from the repo root with `scripts/ci-local.sh`.
 

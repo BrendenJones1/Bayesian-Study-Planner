@@ -20,8 +20,12 @@ void openDb().then(async (db) => {
     await sessions.put(x);
     if (!(await meta.get("default"))) await meta.put({ id: "default", first_use: localDay(x.started_at) });
   };
+  // page.html is the same app in a full tab (its body carries the class); the popup gets a button that opens it.
+  const wide = document.body.classList.contains("page");
   root.render(
     <App
+      wide={wide}
+      onOpenInsights={wide ? undefined : () => void chrome.tabs.create({ url: chrome.runtime.getURL("page.html") })}
       load={(progress) => loadOnOpen(db, {}, progress)}
       availability={await stores(db).availability.get("default")}
       putAvailability={stores(db).availability.put}
