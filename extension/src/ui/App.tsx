@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type KeyboardEvent, type MouseEvent } from "react";
 import type { LambdaPreset } from "../planner/planDay";
 import type { Availability, OwnBlock, PlanRun, Settings, StressTapRecord, StudyOverride } from "../storage/db";
 import { tapRecord } from "../planner/stressTap";
@@ -22,10 +22,20 @@ import { MyCourses } from "./MyCourses";
 import { isTicked, visibleCourses } from "./visibleCourses";
 import { Hours } from "./Hours";
 import { saveAvailability } from "../planner/availability";
+import { courseSlots } from "./display";
 
 /** The Study so far cut points from the bundled tables; validated once by bundledCptsV3. */
 let cuts: ReturnType<typeof bundledCptsV3>["cut_points"]["study_spacing_days_per_week"] | undefined;
 const cptsCuts = () => (cuts ??= bundledCptsV3().cut_points.study_spacing_days_per_week);
+
+/** The popup's sections. Every panel stays mounted (a running timer and half-filled forms survive a switch); the stylesheet hides the inactive ones. */
+const TABS = [
+  { id: "today", label: "Today" },
+  { id: "timer", label: "Timer" },
+  { id: "courses", label: "Courses" },
+  { id: "settings", label: "Settings" },
+] as const;
+type TabId = (typeof TABS)[number]["id"];
 
 export function App({
   initial = [],
@@ -183,81 +193,147 @@ export function App({
     setPrefs(next);
     saveSettings(next).then(ok, fail);
   };
+  const [tab, setTab] = useState<TabId>("today");
+  const [timing, setTiming] = useState(false);
+  /** Left and right arrows move between tabs, as in any tab list. */
+  const onTabKey = (e: KeyboardEvent) => {
+    const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+    if (!step) return;
+    const next = TABS[(TABS.findIndex((t) => t.id === tab) + step + TABS.length) % TABS.length].id;
+    setTab(next);
+    document.getElementById(`tab-${next}`)?.focus();
+  };
+  /** An in-page link ("Set your study hours") opens the section its target is in, then scrolls to it. */
+  const followLink = (e: MouseEvent) => {
+    const href = (e.target as Element).closest?.("a")?.getAttribute("href");
+    const target = href?.startsWith("#") ? document.getElementById(href.slice(1)) : null;
+    const panel = target?.closest<HTMLElement>("[data-panel]")?.dataset.panel as TabId | undefined;
+    if (!target || !panel) return;
+    e.preventDefault();
+    setTab(panel);
+    requestAnimationFrame(() => target.scrollIntoView?.({ block: "start" }));
+  };
+  const slots = courseSlots(allCourses);
+  const panel = (id: TabId) => ({
+    role: "tabpanel", id: `panel-${id}`, "aria-labelledby": `tab-${id}`, className: "panel", "data-panel": id, "data-active": tab === id,
+  });
   return (
-    <>
-      <h1>Bayesian Study Planner</h1>
-      {failed && <p role="alert">Could not save the change.</p>}
-      {step && <p role="status">{step}</p>}
-      {errors.map((m) => <p role="alert" key={m}>{m}</p>)}
-      {connect && (!cal || signedOut) && <button onClick={connectCal}>Connect Google Calendar</button>}
-      {cal?.note && <p role="note">{cal.note}</p>}
-      <MyCourses
-        courses={allCourses}
-        isTicked={(c) => isTicked(c, prefs, new Date())}
-        onToggle={(id, t) => savePrefs({ ...prefs, ticked: { ...prefs.ticked, [id]: t } })}
-      />
-      <Tonight
-        calendarHours={cal?.hours}
-        hoursSource={cal?.source}
-        windowClosed={cal?.closed}
-        ownBlocks={ownBlocks}
-        courses={courses}
-        submissions={submissions}
-        availability={availability}
-        preset={prefs.lambda_preset}
-        targets={prefs.targets ?? {}}
-        onTarget={(id, t) => savePrefs({ ...prefs, targets: { ...prefs.targets, [id]: t } })}
-        onPreset={(p: LambdaPreset) => savePrefs({ ...prefs, lambda_preset: p })}
-        onPlanToday={planToday && runPlanToday}
-        planning={planning}
-        studyEvidence={studyEvidence}
-        onStudyLevel={setStudyLevel}
-        taps={taps}
-        onStressTap={putStressTap && tapStress}
-      />
-      {planError && <p role="alert">{planError}</p>}
-      {run && <LastRun run={run} />}
-      {run && !token && <IcsExport run={run} availability={availability} />}
-      <Hours availability={availability} onSave={(a) => saveAvailability(putAvailability, a).then(() => setAvailability(a))} />
-      <Timer courses={courses} save={addSession} />
-      <Undated
-        courses={courses}
-        submissions={submissions}
-        onSet={(c, i, d) =>
-          confirmDueAt(allCourses, c, i, d, save).then((next) => {
-            ok();
-            setCourses(next);
-          }, fail)
-        }
-      />
-      <Courses
-        courses={courses}
-        submissions={submissions}
-        onChange={(c) =>
-          save(c).then(() => {
-            ok();
-            setCourses(allCourses.map((x) => (x.canvas_course_id === c.canvas_course_id ? c : x)));
-          }, fail)
-        }
-      />
-      <Sessions
-        courses={courses}
-        sessions={sessions}
-        onEdit={(id, change) => {
-          const next = editSession(sessions, id, change);
-          return putSession(next.find((s) => s.session_id === id)!).then(() => {
-            ok();
-            setSessions(next);
-          }, fail);
-        }}
-        onDelete={(id) =>
-          removeSession(id).then(() => {
-            ok();
-            setSessions(deleteSession(sessions, id));
-          }, fail)
-        }
-      />
-      {onExport && <button onClick={() => onExport().then(ok, fail)}>Export my data</button>}
-    </>
+    <div className="app" onClick={followLink}>
+      <header className="top">
+        <div className="brand">
+          <span className="brand-mark" aria-hidden="true"><i /><i /><i /></span>
+          <h1>Bayesian Study Planner</h1>
+        </div>
+        <div className="tabs" role="tablist" aria-label="Sections" onKeyDown={onTabKey}>
+          {TABS.map((t) => (
+            <button key={t.id} role="tab" id={`tab-${t.id}`} aria-selected={tab === t.id} aria-controls={`panel-${t.id}`} tabIndex={tab === t.id ? 0 : -1} onClick={() => setTab(t.id)}>
+              {t.label}
+              {t.id === "timer" && timing && <span className="tab-dot"><span className="sr-only"> (running)</span></span>}
+            </button>
+          ))}
+        </div>
+      </header>
+      <div className="notices">
+        {failed && <p role="alert">Could not save the change.</p>}
+        {step && <p role="status" className="status">{step}</p>}
+        {errors.map((m) => <p role="alert" key={m}>{m}</p>)}
+      </div>
+      <div className="panels">
+        <div {...panel("today")}>
+          {connect && (!cal || signedOut) && (
+            <section className="connect">
+              <p className="hint">Plan around your calendar. Only free and busy times are read.</p>
+              <button onClick={connectCal}>Connect Google Calendar</button>
+            </section>
+          )}
+          {cal?.note && <p role="note">{cal.note}</p>}
+          <Tonight
+            calendarHours={cal?.hours}
+            hoursSource={cal?.source}
+            windowClosed={cal?.closed}
+            ownBlocks={ownBlocks}
+            courses={courses}
+            submissions={submissions}
+            availability={availability}
+            preset={prefs.lambda_preset}
+            targets={prefs.targets ?? {}}
+            onTarget={(id, t) => savePrefs({ ...prefs, targets: { ...prefs.targets, [id]: t } })}
+            onPreset={(p: LambdaPreset) => savePrefs({ ...prefs, lambda_preset: p })}
+            onPlanToday={planToday && runPlanToday}
+            planning={planning}
+            studyEvidence={studyEvidence}
+            onStudyLevel={setStudyLevel}
+            taps={taps}
+            onStressTap={putStressTap && tapStress}
+            slots={slots}
+          />
+          {planError && <p role="alert">{planError}</p>}
+          {run && <LastRun run={run} />}
+          {run && !token && <IcsExport run={run} availability={availability} />}
+        </div>
+        <div {...panel("timer")}>
+          <Timer courses={courses} save={addSession} slots={slots} onRunning={setTiming} />
+          <Sessions
+            courses={courses}
+            sessions={sessions}
+            slots={slots}
+            onEdit={(id, change) => {
+              const next = editSession(sessions, id, change);
+              return putSession(next.find((s) => s.session_id === id)!).then(() => {
+                ok();
+                setSessions(next);
+              }, fail);
+            }}
+            onDelete={(id) =>
+              removeSession(id).then(() => {
+                ok();
+                setSessions(deleteSession(sessions, id));
+              }, fail)
+            }
+          />
+        </div>
+        <div {...panel("courses")}>
+          {!allCourses.length && !step && (
+            <p className="empty">No courses loaded yet. Sign in to Canvas at canvas.ubc.ca in this browser, then open the planner again.</p>
+          )}
+          <MyCourses
+            courses={allCourses}
+            slots={slots}
+            isTicked={(c) => isTicked(c, prefs, new Date())}
+            onToggle={(id, t) => savePrefs({ ...prefs, ticked: { ...prefs.ticked, [id]: t } })}
+          />
+          <Undated
+            courses={courses}
+            submissions={submissions}
+            onSet={(c, i, d) =>
+              confirmDueAt(allCourses, c, i, d, save).then((next) => {
+                ok();
+                setCourses(next);
+              }, fail)
+            }
+          />
+          <Courses
+            courses={courses}
+            submissions={submissions}
+            onChange={(c) =>
+              save(c).then(() => {
+                ok();
+                setCourses(allCourses.map((x) => (x.canvas_course_id === c.canvas_course_id ? c : x)));
+              }, fail)
+            }
+          />
+        </div>
+        <div {...panel("settings")}>
+          <Hours availability={availability} onSave={(a) => saveAvailability(putAvailability, a).then(() => setAvailability(a))} />
+          {onExport && (
+            <section>
+              <h2>Your data</h2>
+              <p className="hint">Everything the planner stores stays on this device. Export saves a copy as a JSON file.</p>
+              <p className="row-gap"><button onClick={() => onExport().then(ok, fail)}>Export my data</button></p>
+            </section>
+          )}
+        </div>
+      </div>
+    </div>
   );
 }
