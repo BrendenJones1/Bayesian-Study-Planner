@@ -19,21 +19,23 @@ export function StressToday({
   onTap: (level: Level3) => void;
 }) {
   return (
-    <fieldset>
+    <fieldset className="field">
       <legend>Stress today</legend>
-      <p>
-        {today
-          ? `Level in use: ${today.level}, tapped on ${today.day}.`
-          : `No tap on ${day}, so stress today is inferred from your upcoming deadlines.`}
-      </p>
-      <p>The tap changes which hours are chosen. The chance shown for each action is for students like you and does not depend on it.</p>
-      <p>
+      <p className="seg">
         {LEVELS3.map((l) => (
           <button key={l} aria-label={`Set stress today to ${l}`} aria-pressed={today?.level === l} onClick={() => onTap(l)}>
             {l}
           </button>
         ))}
       </p>
+      <div className="hint run">
+        <p>
+          {today
+            ? `Level in use: ${today.level}, tapped on ${today.day}.`
+            : `No tap on ${day}, so stress today is inferred from your upcoming deadlines.`}
+        </p>
+        <p>The tap changes which hours are chosen. The chance shown for each action is for students like you and does not depend on it.</p>
+      </div>
     </fieldset>
   );
 }

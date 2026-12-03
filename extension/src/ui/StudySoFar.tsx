@@ -25,28 +25,33 @@ export function StudySoFar({
 }) {
   const { level, source, detail } = evidence;
   return (
-    <fieldset>
-      <legend>Study so far, {code}</legend>
-      <p>
-        Level in use: {level ?? "none, left for the model to infer"}. Source: {SOURCE[source]}.
-      </p>
-      <p>{detail}</p>
-      <p>Any chance shown below is for students like you at this level of study so far.</p>
-      <p>
-        {LEVELS3.map((l) => (
-          <button
-            key={l}
-            aria-label={`Set Study so far for ${code} to ${l}`}
-            aria-pressed={source === "override" && level === l}
-            onClick={() => onSet(l)}
-          >
-            {l}
-          </button>
-        ))}{" "}
-        <button aria-label={`Clear the Study so far level you set for ${code}`} disabled={source !== "override"} onClick={() => onSet(null)}>
+    <fieldset className="field">
+      {/* The course code is part of the group's name for a screen reader; on screen the block's heading already gives it. */}
+      <legend>Study so far<span className="sr-only">, {code}</span></legend>
+      <p className="field-control">
+        <span className="seg">
+          {LEVELS3.map((l) => (
+            <button
+              key={l}
+              aria-label={`Set Study so far for ${code} to ${l}`}
+              aria-pressed={source === "override" && level === l}
+              onClick={() => onSet(l)}
+            >
+              {l}
+            </button>
+          ))}
+        </span>
+        <button className="quiet" aria-label={`Clear the Study so far level you set for ${code}`} disabled={source !== "override"} onClick={() => onSet(null)}>
           Clear
         </button>
       </p>
+      <div className="hint run">
+        <p>
+          Level in use: {level ?? "none, left for the model to infer"}. Source: {SOURCE[source]}.
+        </p>
+        <p>{detail}</p>
+        <p>Any chance shown below is for students like you at this level of study so far.</p>
+      </div>
     </fieldset>
   );
 }
