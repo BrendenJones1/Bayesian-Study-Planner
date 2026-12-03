@@ -45,7 +45,8 @@ async function start(o: { connected: boolean; token: string | null }) {
   vi.stubGlobal("chrome", fake.chrome);
   vi.stubGlobal("fetch", world.fetch);
   const db = await openDb();
-  // Grades first (lambda 1): with the presets 1 / 5 / 20 (#269) the fixture's MATH 100 student gets hours only here.
+  // Grades first (lambda 0.5). At the presets 0.5 / 1 / 2 (#286) the fixture's MATH 100 student studies at every
+  // preset; the expected blocks below are measured at Grades first.
   await stores(db).settings.put({ id: "default", lambda_preset: "grades", calendar_connected: o.connected });
   vi.resetModules();
   await import("./background");

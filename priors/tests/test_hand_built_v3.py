@@ -42,7 +42,7 @@ def test_criterion_1_constants_hold_every_assumed_number_each_with_a_sensitivity
         "PREP_GAIN": 1.5,
         "PREP_DIMINISH": 0.7,
         "PREP_SPACING": {"le2": 0.6, "d3_7": 1.0, "gt7": 1.2},
-        "LAMBDA_PRESETS": {"grades": 1.0, "balanced": 5.0, "wellbeing": 20.0},
+        "LAMBDA_PRESETS": {"grades": 0.5, "balanced": 1.0, "wellbeing": 2.0},
         "DAILY_CAP_HOURS": 6,
         "LOAD_WINDOW_DAYS": 3,
         "STRESS_WEIGHTS": [0.0, 0.5, 1.0],
@@ -76,10 +76,10 @@ def test_criterion_1_constants_hold_every_assumed_number_each_with_a_sensitivity
         assert any("Sensitivity check (#210)" in line for line in block), name
 
 
-def test_issue_269_lambda_presets_are_1_5_and_20_and_the_published_files_carry_the_same_values():
+def test_issue_286_lambda_presets_are_0p5_1_and_2_and_the_published_files_carry_the_same_values():
     """The TypeScript constants test (extension/src/model/v3/constants.test.ts) pins the same literals and files."""
     root = Path(__file__).parents[2]
-    want = {"grades": 1.0, "balanced": 5.0, "wellbeing": 20.0}
+    want = {"grades": 0.5, "balanced": 1.0, "wellbeing": 2.0}
     assert c.LAMBDA_PRESETS == want and list(c.LAMBDA_PRESETS) == ["grades", "balanced", "wellbeing"]
     assert json.loads((root / "priors" / "tables" / "cpts-v3.json").read_text())["constants"]["LAMBDA_PRESETS"] == want
     assert json.loads((root / "shared" / "fixtures" / "decision-v3.json").read_text())["lambda_presets"] == want

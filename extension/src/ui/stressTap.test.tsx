@@ -41,8 +41,8 @@ async function setup(minutes = 240) {
   const world = new World([course(1, "MATH_O 100 001 2026W1", "2026-12-10")]);
   await loadCanvasToDb(db, world.fetch);
   await stores(db).availability.put({ id: "default", weekly_defaults: [{ day: 4, minutes }], busy_blocks: [] });
-  // Grades first (lambda 1): the preset at which this student gets study hours since the presets became 1 / 5 / 20 (#269).
-  await stores(db).settings.put({ id: "default", lambda_preset: "grades" });
+  // Balanced (lambda 1), the default preset: at 0.5 / 1 / 2 (#286) this student studies at every preset.
+  await stores(db).settings.put({ id: "default", lambda_preset: "balanced" });
   return { db, world };
 }
 const row = (run: PlanRun, key: "p" | "eStress") => run.courses[0].rows!.map((r) => r[key]);
@@ -175,7 +175,7 @@ describe("issue 199: the tap and the chance of reaching the target (invariant 5e
   const now = new Date(NOW);
   const day = (tap: "low" | "med" | "high" | null, H = 4) =>
     planDay({
-      cpts: bundledCptsV3(), courses: [c], submissions, now, planned: now, targets: {}, lambda: "grades",
+      cpts: bundledCptsV3(), courses: [c], submissions, now, planned: now, targets: {}, lambda: "balanced",
       budget: { hours: H, source: "manual" }, studySoFar: null, tap: tap && { level: tap, at: NOW },
     });
 
@@ -191,9 +191,9 @@ describe("issue 199: the tap and the chance of reaching the target (invariant 5e
 
   /**
    * Measured, not tuned: this is the repo's MATH 100 fixture (final in 7 days, grades as in planDay.fixture.ts), the
-   * default target (72) and Grades first (lambda 1, the only preset at which this student studies at all since the
-   * presets became 1 / 5 / 20, #269), with 4 free hours. On the committed course_relative tables (#270): no tap 2 h,
-   * tap low 2 h, tap med 2 h, tap high 3 h.
+   * default target (72) and the default preset Balanced (lambda 1 since #286), with 4 free hours. On the committed
+   * course_relative tables: no tap 2 h, tap low 2 h, tap med 2 h, tap high 3 h (at Grades first, 0.5: 3 h and 4 h; at
+   * Well-being first, 2: 1 h and 2 h).
    * The scenario was found by scanning, so the PR also reports how rare it is.
    */
   it("the tap can change the chosen hours: with 4 free hours, no tap plans 2 h and a high tap plans 3 h", () => {

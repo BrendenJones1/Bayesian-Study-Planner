@@ -1,4 +1,4 @@
-Persona: rest-day (simulated data)   planned day: 2026-12-07   lambda: balanced (5.0)
+Persona: rest-day (simulated data)   planned day: 2026-12-07   lambda: balanced (1.0)
 Hours budget H = 6 h, from manual hours (6 h, cap 6 h)
 Stress evidence: days_left=d3_7, load_now=low, base_load_tomorrow=med
 
@@ -8,22 +8,22 @@ MATH 101: exam in 5 days, K = 5, w = 40%, target 85%, coursework 70% on 60% grad
   bounds first, P = 0 for every action, no network query: out of reach: full marks on everything still ungraded puts the final grade at 82.0%, below the 85.0% target
 
 course    hours  P(final>=t)  E[stress next]       EU
-ECON 101      0       1.0000          0.5068  -1.5340  <- chosen
-ECON 101      1       1.0000          0.5087  -1.5435
-ECON 101      2       1.0000          0.5106  -1.5530
-ECON 101      3       1.0000          0.5125  -1.5626
-ECON 101      4       1.0000          0.5144  -1.5721
-ECON 101      5       1.0000          0.5163  -1.5817
-MATH 101      0       0.0000          0.5068  -2.5340  <- chosen
-MATH 101      1       0.0000          0.5087  -2.5435
-MATH 101      2       0.0000          0.5106  -2.5530
-MATH 101      3       0.0000          0.5125  -2.5626
-MATH 101      4       0.0000          0.5144  -2.5721
-MATH 101      5       0.0000          0.5163  -2.5817
-plan: 0 h in total, E[stress next] 0.5068, EU -1.5340
+ECON 101      0       1.0000          0.5068   0.4932  <- chosen
+ECON 101      1       1.0000          0.5087   0.4913
+ECON 101      2       1.0000          0.5106   0.4894
+ECON 101      3       1.0000          0.5125   0.4875
+ECON 101      4       1.0000          0.5144   0.4856
+ECON 101      5       1.0000          0.5163   0.4837
+MATH 101      0       0.0000          0.5068  -0.5068  <- chosen
+MATH 101      1       0.0000          0.5087  -0.5087
+MATH 101      2       0.0000          0.5106  -0.5106
+MATH 101      3       0.0000          0.5125  -0.5125
+MATH 101      4       0.0000          0.5144  -0.5144
+MATH 101      5       0.0000          0.5163  -0.5163
+plan: 0 h in total, E[stress next] 0.5068, EU 0.4932
 
-DP plan:     ECON 101 = 0 h, MATH 101 = 0 h  (EU -1.5340)
-Greedy plan: ECON 101 = 0 h, MATH 101 = 0 h  (EU -1.5340)
+DP plan:     ECON 101 = 0 h, MATH 101 = 0 h  (EU 0.4932)
+Greedy plan: ECON 101 = 0 h, MATH 101 = 0 h  (EU 0.4932)
 EU difference (DP - greedy): 0.0000
 Rest day: no study blocks.
 

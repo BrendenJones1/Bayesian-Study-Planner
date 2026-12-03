@@ -177,8 +177,8 @@ async function setup(o: { connected?: boolean } = {}) {
   const world = new World([course(1, "MATH_O 100 001 2026W1", "2026-12-10"), course(2, "STAT_O 230 001 2026W1", "2026-12-08")]);
   await loadCanvasToDb(db, world.fetch);
   await stores(db).availability.put(availability);
-  // replanDay reads the stored preset. Grades first (lambda 1) is the only preset at which the fixture's MATH 100
-  // student gets study hours since the presets became 1 / 5 / 20 (#269), so the plan has blocks to download.
+  // replanDay reads the stored preset. At the presets 0.5 / 1 / 2 the fixture's MATH 100 student studies at every
+  // preset (#286); the expected blocks below are measured at Grades first (lambda 0.5).
   await stores(db).settings.put({ id: "default", lambda_preset: "grades" });
   const identity = {
     getAuthToken: vi.fn(async () => ({ token: "tok" })),

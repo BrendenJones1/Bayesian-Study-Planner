@@ -8,9 +8,9 @@ const cpts = JSON.parse(readFileSync(new URL("priors/tables/cpts-v3.json", root)
 const fx = JSON.parse(readFileSync(new URL("shared/fixtures/inference-v3.json", root), "utf8"));
 const decisionFx = JSON.parse(readFileSync(new URL("shared/fixtures/decision-v3.json", root), "utf8"));
 
-describe("issue 269: the lambda presets", () => {
-  it("LAMBDA_PRESETS is exactly Grades first 1, Balanced 5, Well-being first 20, the same values as the Python constants (cpts-v3.json and decision-v3.json are written from them)", () => {
-    expect(LAMBDA_PRESETS).toEqual({ grades: 1, balanced: 5, wellbeing: 20 });
+describe("issue 286: the lambda presets", () => {
+  it("LAMBDA_PRESETS is exactly Grades first 0.5, Balanced 1, Well-being first 2, the same values as the Python constants (cpts-v3.json and decision-v3.json are written from them)", () => {
+    expect(LAMBDA_PRESETS).toEqual({ grades: 0.5, balanced: 1, wellbeing: 2 });
     expect(Object.keys(LAMBDA_PRESETS)).toEqual(["grades", "balanced", "wellbeing"]);
     expect(cpts.constants.LAMBDA_PRESETS).toEqual(LAMBDA_PRESETS);
     expect(decisionFx.lambda_presets).toEqual(LAMBDA_PRESETS);
