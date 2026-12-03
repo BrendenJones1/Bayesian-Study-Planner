@@ -2,29 +2,38 @@ import type { CSSProperties } from "react";
 import type { CourseCache, Submission } from "../canvas/load";
 import { localDay } from "../model/shared";
 import { LAMBDA_PRESETS, PCT_EDGES } from "../model/v3/constants";
-import { bundledCptsV3, type CptsV3File } from "../model/v3/loadCpts";
-import { availableHours } from "../planner/availability";
 import type { EuRow } from "../planner/dp";
 import type { Level3 } from "../model/v3/evidence";
 import type { StudySoFarEvidence } from "../model/v3/studySoFar";
-import { planDay, type LambdaPreset } from "../planner/planDay";
-import { doneToday } from "../planner/replan";
-import { latestTap } from "../planner/stressTap";
-import { levelsOf } from "../planner/studySoFar";
+import type { LambdaPreset } from "../planner/planDay";
 import type { Availability, OwnBlock, StressTapRecord } from "../storage/db";
 import { courseSlots, courseStyle, inHundred, shortCode } from "./display";
+import { liveDay } from "./liveDay";
 import { StressToday } from "./StressToday";
 import { StudySoFar } from "./StudySoFar";
 
-const PRESETS: Record<LambdaPreset, string> = { grades: "Grades first", balanced: "Balanced", wellbeing: "Wellbeing first" };
+export const PRESETS: Record<LambdaPreset, string> = { grades: "Grades first", balanced: "Balanced", wellbeing: "Wellbeing first" };
 const SOURCE = { "free/busy": "Google Calendar free/busy", manual: "your manual hours" } as const;
 const n4 = (x: number) => x.toFixed(4);
 /** The grade targets the picker offers (percent): the interior edges of the v3 grade bins, 50 to 90. */
 const TARGETS: readonly number[] = PCT_EDGES.slice(1, -1);
 
-let tables: CptsV3File | undefined;
-/** The bundled v3 tables, validated once (bundledCptsV3) on first use. */
-const cptsV3 = () => (tables ??= bundledCptsV3());
+/** The priority control: the three lambda presets as one segmented choice. `name` keeps two of them on one page apart. */
+export function Priority({ preset, onPreset, name = "preset" }: { preset: LambdaPreset; onPreset: (p: LambdaPreset) => void; name?: string }) {
+  return (
+    <fieldset className="field">
+      <legend>Priority</legend>
+      <div className="seg">
+        {(Object.keys(LAMBDA_PRESETS) as LambdaPreset[]).map((p) => (
+          <label key={p}>
+            <input type="radio" name={name} value={p} checked={preset === p} onChange={() => onPreset(p)} />
+            {PRESETS[p]}
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
 
 /**
  * The six actions of one course: P(final >= target), E[stress next] and EU, the planned hours marked in text. Rows
@@ -152,22 +161,10 @@ export function Tonight({
   onPreset: (p: LambdaPreset) => void;
   now?: Date;
 }) {
-  const hours = calendarHours ?? availableHours(availability, now);
-  let day: ReturnType<typeof planDay>;
+  let day: ReturnType<typeof liveDay>["day"];
+  let hours: number;
   try {
-    day = planDay({
-      cpts: cptsV3(),
-      courses,
-      submissions,
-      now,
-      planned: now,
-      targets,
-      lambda: preset,
-      budget: { hours, source: hoursSource },
-      studySoFar: studyEvidence ? levelsOf(studyEvidence) : null, // the evidence order (override, timer, inferred) is planner/studySoFar.ts
-      tap: latestTap(taps),
-      done: doneToday(ownBlocks, courses, now, now),
-    });
+    ({ day, hours } = liveDay({ courses, submissions, availability, preset, targets, now, calendarHours, hoursSource, ownBlocks, studyEvidence, taps }));
   } catch (e) {
     // A bad table or input must not blank the rest of the popup (timer, grades, courses).
     return <section><h2>Tonight</h2><p role="alert">Could not work out today&apos;s plan: {e instanceof Error ? e.message : String(e)}</p></section>;
@@ -211,17 +208,7 @@ export function Tonight({
         </div>
       )}
       <div className="settings-block">
-        <fieldset className="field">
-          <legend>Priority</legend>
-          <div className="seg">
-            {(Object.keys(LAMBDA_PRESETS) as LambdaPreset[]).map((p) => (
-              <label key={p}>
-                <input type="radio" name="preset" value={p} checked={preset === p} onChange={() => onPreset(p)} />
-                {PRESETS[p]}
-              </label>
-            ))}
-          </div>
-        </fieldset>
+        <Priority preset={preset} onPreset={onPreset} />
         {onStressTap && (() => {
           const today = localDay(now.toISOString());
           return <StressToday day={today} today={taps.find((t) => t.day === today)} onTap={onStressTap} />;
