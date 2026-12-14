@@ -405,6 +405,9 @@ Bayesian-Study-Planner/
 │   │                           demonstration, limitations, CPT appendix
 │   ├── screenshots/            v0.3.0 screenshots used in this README
 │   └── release.md              how a release is cut
+├── github-setup/               issue plans (issues-v2.yaml, issues-v3.yaml) and create_issues.py
+├── mockups/                    design mockups behind the v0.3.0 UI redesign (PNGs, HTML sources)
+├── video/                      presentation video: script and Manim animation source (renders not committed)
 ├── scripts/ci-local.sh         runs exactly what CI runs
 └── .github/workflows/          CI, tagged release build, review automation
 ```

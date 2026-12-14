@@ -40,6 +40,7 @@ tonight to create a token and run one script.
 | `workflows/release.yml` | `.github/workflows/` | CD: tag → extension zip on a GitHub release |
 | `workflows/priors-nightly.yml` | `.github/workflows/` | CD: nightly model fit → `priors.json` on GitHub Pages |
 | `issues-v2.yaml`, `create_issues.py` | `github-setup/` | Backlog for the v2 design (the v1 plan was removed in #243; read it with `git show fb475ab:github-setup/archive/issues-v1.yaml`) |
+| `issues-v3.yaml` | `github-setup/` | Backlog for the v3 design (the current model); run with `--plan issues-v3.yaml` |
 
 **Labels:** `claude-ready` means the nightly agent may pick the issue, and it never
 starts a run by itself. `claude-now` starts the agent on that issue immediately.

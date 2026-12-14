@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Observatory</title>
+<style>
+@font-face { font-family: Geist; font-weight: 100 900; src: url(node_modules/@fontsource-variable/geist/files/geist-latin-wght-normal.woff2) format("woff2-variations"); }
+:root {
+  --bg: #0a0d1a; --panel: rgba(255,255,255,.035); --line: rgba(255,255,255,.08); --line-2: rgba(255,255,255,.16);
+  --ink: #eceffa; --ink-2: #9aa2bd; --ink-3: #5d6583; --you: #ffffff; --dot: #4a5273;
+  --math: #5b9dff; --stat: #ff9a5c; --cosc: #3ee0c0; --phys: #ffd15c;
+}
+* { box-sizing: border-box; margin: 0; }
+body { background: #05060c; padding: 40px; display: flex; gap: 40px; align-items: flex-start; font: 13px/1.45 Geist, sans-serif; color: var(--ink); -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums; }
+.artboard { position: relative; overflow: hidden; background:
+  radial-gradient(900px 500px at 78% -10%, rgba(91,157,255,.16), transparent 60%),
+  radial-gradient(700px 500px at -5% 105%, rgba(62,224,192,.10), transparent 60%), var(--bg); }
+h1 { font-size: 26px; font-weight: 600; letter-spacing: -.02em; }
+h2 { font-size: 13px; font-weight: 600; letter-spacing: 0; }
+.sub { color: var(--ink-2); font-size: 12px; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 18px; backdrop-filter: blur(8px); }
+.panel > header { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 4px; }
+.seg { display: inline-flex; padding: 3px; border-radius: 10px; background: rgba(255,255,255,.05); border: 1px solid var(--line); }
+.seg span { padding: 5px 12px; border-radius: 7px; color: var(--ink-2); font-weight: 500; font-size: 12px; }
+.seg .on { background: rgba(255,255,255,.12); color: var(--ink); box-shadow: inset 0 0 0 1px rgba(255,255,255,.1); }
+svg text { font-family: Geist, sans-serif; fill: var(--ink-2); font-size: 11px; }
+svg .name { fill: var(--ink); font-weight: 600; font-size: 12px; }
+svg .tick { fill: var(--ink-3); font-size: 10.5px; }
+svg .axis, svg .grid { stroke: var(--line); }
+svg .target { stroke: var(--ink-2); stroke-dasharray: 2 4; }
+svg .ridge { fill: none; stroke-width: 2; }
+svg .ghost { fill: none; stroke: var(--ink-3); stroke-width: 1; stroke-dasharray: 3 3; }
+svg .edge { stroke-width: 1; opacity: .34; }
+svg .edge.covers { stroke-dasharray: 2 4; opacity: .3; }
+svg .edge.trunk { stroke-width: 1.4; opacity: .6; }
+svg .node.course { fill: var(--col); stroke: var(--bg); stroke-width: 3; }
+svg .node.exam { fill: var(--bg); stroke: var(--col); stroke-width: 2; }
+svg .node.you { fill: #fff; stroke: var(--bg); stroke-width: 3; }
+svg .node.module.high { fill: var(--col); }
+svg .node.module.low { fill: var(--bg); stroke: var(--col); stroke-width: 1.6; }
+svg .node.module.pred { fill: color-mix(in srgb, var(--col) 26%, var(--bg)); stroke: var(--col); stroke-width: 1; stroke-dasharray: 2 2; }
+svg .curve { fill: none; stroke: url(#fr); stroke-width: 2.5; stroke: var(--ink); opacity: .85; }
+svg .pt { fill: var(--bg); stroke: var(--ink-3); stroke-width: 1.5; }
+svg .pt.on { stroke: var(--ink); }
+svg .pt.now { fill: #fff; stroke: #fff; filter: drop-shadow(0 0 8px rgba(255,255,255,.9)); }
+svg .spark-line { fill: none; stroke-width: 1.4; opacity: .5; }
+
+/* ---------- popup ---------- */
+#popup { width: 420px; height: 600px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+.p-top { display: flex; align-items: center; justify-content: space-between; }
+.wordmark { display: flex; align-items: center; gap: 9px; font-weight: 600; }
+.orb { width: 18px; height: 18px; border-radius: 50%; background: conic-gradient(var(--math), var(--cosc), var(--phys), var(--stat), var(--math)); box-shadow: 0 0 14px rgba(91,157,255,.7); }
+.dial { position: relative; height: 164px; display: grid; place-items: end center; }
+.dial svg { position: absolute; inset: 0; }
+.dial-fig { position: relative; text-align: center; padding-bottom: 14px; }
+.dial-fig b { display: block; font-size: 52px; line-height: 1; font-weight: 600; letter-spacing: -.04em; }
+.rows { display: grid; }
+.row { display: grid; grid-template-columns: 12px 1fr 84px 62px 34px; align-items: center; gap: 10px; padding: 7px 2px; border-top: 1px solid var(--line); }
+.row i.d { width: 9px; height: 9px; border-radius: 50%; box-shadow: 0 0 10px currentColor; }
+.row .code { font-weight: 600; }
+.row .hrs { font-size: 17px; font-weight: 600; text-align: right; }
+.row .chance { text-align: right; color: var(--ink-2); font-size: 12px; }
+.row .chance b { color: var(--ink); font-weight: 600; }
+.row.zero { opacity: .55; }
+.p-controls { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px 10px; margin-top: auto; font-weight: 500; }
+.cta { height: 42px; border-radius: 12px; display: grid; place-items: center; font-weight: 600; color: #0a0d1a; background: linear-gradient(180deg, #fff, #cfd8f5); box-shadow: 0 8px 30px rgba(120,160,255,.35); }
+.tabs { display: flex; gap: 4px; }
+.tabs span { padding: 5px 10px; border-radius: 8px; color: var(--ink-2); font-weight: 500; font-size: 12px; }
+.tabs .on { color: var(--ink); background: rgba(255,255,255,.08); }
+
+/* ---------- insights ---------- */
+#insights { width: 1280px; height: 820px; display: grid; grid-template-columns: 64px 1fr; }
+.rail { border-right: 1px solid var(--line); display: flex; flex-direction: column; align-items: center; gap: 22px; padding: 22px 0; }
+.rail .nav { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; color: var(--ink-3); }
+.rail .nav.on { background: rgba(255,255,255,.08); color: var(--ink); }
+.rail svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.main { padding: 24px 28px; display: grid; grid-template-rows: auto 1fr; gap: 18px; min-height: 0; }
+.head { display: flex; justify-content: space-between; align-items: flex-end; }
+.grid { display: grid; grid-template-columns: repeat(12, 1fr); grid-template-rows: 196px 196px 1fr; gap: 14px; min-height: 0; }
+.g-map { grid-column: 1 / 9; grid-row: 1 / 3; padding: 0; position: relative; }
+.g-map > header { position: absolute; inset: 18px 18px auto; z-index: 1; }
+.key { position: absolute; left: 18px; bottom: 16px; display: flex; gap: 16px; color: var(--ink-2); font-size: 11.5px; }
+.key span { display: inline-flex; align-items: center; gap: 6px; }
+.key i { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--ink-2); }
+.key i.h { background: var(--ink-2); } .key i.p { border-style: dashed; background: rgba(255,255,255,.12); }
+.key i.e { border-radius: 2px; transform: rotate(45deg); }
+.g-avg { grid-column: 9 / 13; }
+.big { display: inline-block; font-size: 56px; line-height: 1; font-weight: 600; letter-spacing: -.045em; margin: 8px 14px 0 0; vertical-align: middle; background: linear-gradient(180deg, #fff 20%, #9fb7ff); -webkit-background-clip: text; color: transparent; }
+.big small { font-size: 26px; letter-spacing: -.02em; }
+.mini { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+.mini div { font-size: 11.5px; color: var(--ink-2); } .mini b { display: block; font-size: 17px; font-weight: 600; color: var(--ink); }
+.mini i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 5px; }
+.note { color: var(--ink-3); font-size: 11.5px; margin-top: 8px; }
+.chip { display: inline-flex; gap: 6px; align-items: center; padding: 3px 9px; border-radius: 99px; background: rgba(62,224,192,.12); color: var(--cosc); font-weight: 500; font-size: 12px; }
+.g-front { grid-column: 9 / 13; padding-bottom: 6px; }
+.g-land { grid-column: 1 / 6; }
+.g-ladder { grid-column: 6 / 9; }
+.g-rhythm { grid-column: 9 / 13; }
+.rung { display: grid; grid-template-columns: 58px 92px 1fr 34px; gap: 8px; align-items: center; padding: 5px 0; font-size: 12px; }
+.rung-n { color: var(--ink-2); } .rung-c { display: flex; align-items: center; gap: 7px; font-weight: 500; }
+.rung-c i { width: 8px; height: 8px; border-radius: 50%; }
+.rung-bar { height: 6px; border-radius: 3px; background: rgba(255,255,255,.06); }
+.rung-bar i { display: block; height: 100%; border-radius: 3px; box-shadow: 0 0 12px currentColor; }
+.rung-g { text-align: right; font-weight: 600; }
+.rung.skipped { opacity: .4; } .rung.skipped .rung-bar i { box-shadow: none; }
+.rhythm-row { display: grid; grid-template-columns: 70px 1fr 34px; align-items: center; gap: 10px; padding: 6px 0; font-size: 12px; }
+.rhythm-c { font-weight: 500; } .rhythm-l { color: var(--ink-2); text-align: right; }
+.rhythm-cells { display: grid; grid-template-columns: repeat(28, 1fr); gap: 2px; }
+.rhythm-cells i { aspect-ratio: 1; border-radius: 2px; background: rgba(255,255,255,.06); }
+</style>
+</head>
+<body>
+
+<div class="artboard" id="popup">
+  <div class="p-top">
+    <div class="wordmark"><span class="orb"></span>Study Planner</div>
+    <div class="tabs"><span class="on">Today</span><span>Timer</span><span>Courses</span><span>Settings</span></div>
+  </div>
+  <div class="panel dial" style="padding:0">
+    <svg id="dial" viewBox="0 0 388 164"></svg>
+    <div class="dial-fig"><b>4 h</b><span class="sub">planned of 5 h free tonight</span></div>
+  </div>
+  <div class="rows" id="rows"></div>
+  <div class="p-controls">
+    <span>Priority</span><div class="seg"><span>Grades first</span><span class="on">Balanced</span><span>Wellbeing first</span></div>
+    <span>Stress today</span><div class="seg" style="justify-self:end"><span>low</span><span class="on">med</span><span>high</span></div>
+  </div>
+  <div class="cta">Plan today</div>
+</div>
+
+<div class="artboard" id="insights">
+  <nav class="rail">
+    <span class="orb"></span>
+    <span class="nav"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3v4M15 3v4"/></svg></span>
+    <span class="nav on"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="2.5"/><circle cx="5" cy="6" r="1.8"/><circle cx="19" cy="7" r="1.8"/><circle cx="17" cy="19" r="1.8"/><path d="M10 10.5 6.4 7.2M14.2 10.8 17.6 8.2M13.4 14.2 16 17.5"/></svg></span>
+    <span class="nav"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="7"/><path d="M12 9v4l2.5 2M9.5 3h5"/></svg></span>
+    <span class="nav"><svg viewBox="0 0 24 24"><path d="M5 5h14v14H5zM5 10h14M10 10v9"/></svg></span>
+  </nav>
+  <div class="main">
+    <div class="head">
+      <div><h1>Insights</h1><p class="sub">Thursday 3 December. Four finals in the next nine days.</p></div>
+      <div class="seg"><span>Grades first</span><span class="on">Balanced</span><span>Wellbeing first</span></div>
+    </div>
+    <div class="grid">
+      <section class="panel g-map">
+        <header><div><h2>Course map</h2><p class="sub">Every module the finals cover, and what the model knows about each</p></div></header>
+        <div id="map"></div>
+        <div class="key"><span><i class="h"></i>mastery seen: high</span><span><i></i>seen: low</span><span><i class="p"></i>predicted, no grade yet</span><span><i class="e"></i>exam</span></div>
+      </section>
+      <section class="panel g-avg">
+        <header><h2>Expected term average</h2><span class="sub">students like you, today's plan</span></header>
+        <div class="big">74.1<small>%</small></div>
+        <span class="chip">B &nbsp;+2.3 points over 0 h today</span>
+        <div class="mini"><div><i style="background:var(--cosc)"></i>COSC<b>B+</b></div><div><i style="background:var(--stat)"></i>STAT<b>B</b></div><div><i style="background:var(--math)"></i>MATH<b>B-</b></div><div><i style="background:var(--phys)"></i>PHYS<b>C</b></div></div>
+      </section>
+      <section class="panel g-front">
+        <header><h2>Grades against stress</h2><span class="sub">0 to 8 h today</span></header>
+        <div id="front"></div>
+      </section>
+      <section class="panel g-land">
+        <header><h2>Grade landscape</h2><span class="sub">final grade, 100 students like you</span></header>
+        <div id="land"></div>
+      </section>
+      <section class="panel g-ladder">
+        <header><h2>Where each hour goes</h2><span class="sub">per 100</span></header>
+        <div id="ladder" style="margin-top:2px"></div>
+        <p class="note">The 5th hour is left out: under Balanced its stress cost is larger than its gain.</p>
+      </section>
+      <section class="panel g-rhythm">
+        <header><h2>Study rhythm</h2><span class="sub">last four weeks</span></header>
+        <div id="rhythm" style="margin-top:8px"></div>
+        <p class="note">A day with 30 minutes or more counts in full. Low, med and high are the levels the plan uses as Study so far.</p>
+      </section>
+    </div>
+  </div>
+</div>
+
+<script src="charts.js"></script>
+<script>
+// Popup: the day dial, one arc segment per free hour.
+(() => {
+  const cx = 194, cy = 158, R = 132, seg = ["cosc", "stat", "math", "math", null], gap = 0.055, n = seg.length;
+  let s = "";
+  seg.forEach((c, i) => {
+    const a0 = Math.PI + (i / n) * Math.PI + gap, a1 = Math.PI + ((i + 1) / n) * Math.PI - gap;
+    const d = `M${cx + Math.cos(a0) * R},${cy + Math.sin(a0) * R}A${R},${R} 0 0 1 ${cx + Math.cos(a1) * R},${cy + Math.sin(a1) * R}`;
+    if (c) s += `<path d="${d}" stroke="var(--${c})" stroke-width="16" fill="none" stroke-linecap="round" opacity=".28" style="filter:blur(10px)"/><path d="${d}" stroke="var(--${c})" stroke-width="12" fill="none" stroke-linecap="round"/>`;
+    else s += `<path d="${d}" stroke="rgba(255,255,255,.1)" stroke-width="12" fill="none" stroke-linecap="round"/>`;
+  });
+  document.getElementById("dial").innerHTML = s;
+  document.getElementById("rows").innerHTML = COURSES.map((c) => `<div class="row ${c.hours ? "" : "zero"}"><i class="d" style="background:var(--${c.id});color:var(--${c.id})"></i><div><div class="code">${c.code}</div><div class="sub">${c.p ? `final in ${c.days} days` : "72% is out of reach"}</div></div>${spark(c)}<div class="chance">${c.p ? `<b>${pct(c)}</b> in 100` : "settled"}</div><div class="hrs">${c.hours} h</div></div>`).join("");
+})();
+document.getElementById("map").innerHTML = courseMap({ w: 760, h: 406, glow: true, spread: 0.95 });
+document.getElementById("front").innerHTML = frontier({ w: 352, h: 136 });
+document.getElementById("land").innerHTML = ridge({ w: 446, h: 214 });
+document.getElementById("ladder").innerHTML = ladder();
+document.getElementById("rhythm").innerHTML = rhythm();
+</script>
+</body>
+</html>
