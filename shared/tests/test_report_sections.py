@@ -209,7 +209,7 @@ def test_limitations_md_states_each_evaluation_finding_and_the_live_run_status()
     ):
         assert f"### {title}\n" in findings, title
     live = section(text, "Live Google Calendar run")
-    assert live.lstrip().startswith("Partly done.") and "#212" in live  # one live typical run on Dec 2 (#212); the recorded run is pending
+    assert live.lstrip().startswith("Done, and confirmed working") and "#212" in live  # live run on Dec 2, confirmed working Dec 14 (#212)
 
 
 def test_report_does_not_call_the_stress_tap_or_the_extension_ics_export_open():
@@ -426,10 +426,10 @@ def test_live_run_status_says_one_live_run_wrote_blocks_and_the_extension_never_
         assert "#212" in text, name
         assert "run only in dry-run mode" not in text and "No event has been written to a live Google Calendar" not in text
         assert "has not been done" not in text
-    assert "No live run of the extension against Google has been reported yet; its tests mock the requests." in flat(read("actions-and-utility.md"))
+    assert "in the extension against Google (issue #212, Dec 14)" in flat(read("actions-and-utility.md"))
     assert "at commit eff4268, before the λ-preset and table changes" in flat(read("actions-and-utility.md"))
     live_section = flat(section(read("limitations.md"), "Live Google Calendar run"))
-    assert "No live run of the extension against Google has been reported yet; its tests mock the requests." in live_section
+    assert "in the extension against Google (issue #212)" in live_section
     assert "at commit eff4268, before the λ-preset and table changes" in live_section
     assert "never sent a request" not in live_section
     assert "needs the project owner's Google OAuth client" not in read("limitations.md")
