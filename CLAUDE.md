@@ -40,9 +40,9 @@ Before every push, run exactly what CI runs, from the repo root:
 - Otherwise:
   - Extension: `cd extension && npm ci && npm run lint && npm test && npm run build`
   - Python (repo root): `pip install ruff pytest -e priors -e eval && ruff check . && pytest -q`
-- Rebuild the CSVs and `cpts.json` (entry point added by the `cpts.json` issue):
+- Rebuild the parked v2 tables (`cpts.json`; not used by the extension):
   `python -m bsp_priors.publish --out site/cpts.json`
-- Rebuild the v3 tables (entry point added by the v3 learning issues):
+- Rebuild the v3 tables (what the extension bundles):
   `python -m bsp_priors.publish_v3 --out priors/tables/cpts-v3.json`
 - Run the Python demo pipeline (dry-run by default; prints the EU table, the plan and the
   calendar requests): `python -m bsp_eval.demo --persona typical`

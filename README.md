@@ -4,7 +4,7 @@ A local-first Chrome extension for UBC Canvas that decides how many hours to stu
 
 The network tables are learned by counting, with Laplace smoothing, from three public datasets: OULAD, StudentLife and UBC Grades. The student's own Canvas data is the evidence. The same model also runs in Python on simulated students. That version is used for the demonstration, the evaluation and the reported results.
 
-**Latest release: [v0.3.0](https://github.com/BrendenJones1/Bayesian-Study-Planner/releases/tag/v0.3.0)**, which adds the redesigned interface shown below. Download `bayesian-study-planner-v0.3.0.zip` from the release page; installation steps are under [Install](#install).
+**Latest release: [v0.3.2](https://github.com/BrendenJones1/Bayesian-Study-Planner/releases/tag/v0.3.2)**, the final release: v0.3.0's redesigned interface shown below, with the repository cleaned up. Download `bayesian-study-planner-v0.3.2.zip` from the release page; installation steps are under [Install](#install).
 
 | Today (light) | Today (dark) | Courses | Timer |
 | --- | --- | --- | --- |
@@ -29,12 +29,13 @@ The network tables are learned by counting, with Laplace smoothing, from three p
 11. [Rebuild the CSVs and `cpts.json`](#rebuild-the-csvs-and-cptsjson)
 12. [Releases](#releases)
 13. [Data attribution](#data-attribution)
+14. [AI usage](#ai-usage)
 
 Further documents: the full design and the reasons behind each choice are in [`docs/design-v3.md`](docs/design-v3.md), with a summary in [`docs/overview-v3.md`](docs/overview-v3.md). The report sections are in [`docs/report/`](docs/report/). The older v2 design, [`docs/design-v2.md`](docs/design-v2.md), is kept as history.
 
 ## Project status
 
-**Complete and released (v0.3.0, December 13, 2026).** The v3 model, planner, extension and Python demo all work, and all tests pass (see [Testing](#testing)). This is the version the popup and the nightly job run.
+**Complete and released (v0.3.2, December 14, 2026; final release).** The v3 model, planner, extension and Python demo all work, and all tests pass (see [Testing](#testing)). This is the version the popup and the nightly job run.
 
 | Area | Status |
 | --- | --- |
@@ -42,9 +43,9 @@ Further documents: the full design and the reasons behind each choice are in [`d
 | Learned tables (5 learned and 1 linking table, Laplace smoothing) | Done. Every learned table has at least 10 data points per free parameter |
 | Decision layer (EU for all six actions, exact DP, greedy for comparison) | Done. The TypeScript planner matches Python on all 74 decision cases |
 | Chrome extension: Canvas loader, timer, stress tap, popup, Insights page | Done. v0.3.0 adds the redesigned popup with Today, Timer, Courses and Settings tabs, a full-tab Insights view, and a System / Light / Dark theme |
-| Google Calendar (free/busy and writing study blocks) and `.ics` export | Done in code, with tests that mock the Google requests. The OAuth client is configured (#285). A live Python demo run wrote study blocks to a test calendar on Dec 2. A recorded live run with screenshots of every action is still pending (#212) |
+| Google Calendar (free/busy and writing study blocks) and `.ics` export | Done in code, with tests that mock the Google requests. The OAuth client is configured (#285). A live Python demo run wrote study blocks to a test calendar on Dec 2, and the project owner has confirmed the live calendar path works in the Python demo and the extension (#212) |
 | Simulated students, held-out evaluation, sensitivity checks | Done. Results are in [`eval/results/`](eval/results/) and summarised under [Results](#results) |
-| Parked v2 model (three actions, personal offset) | Kept in the tree, off the active path, and marked `Parked (v2)`. Deletion is pending (#267) |
+| Parked v2 model (three actions, personal offset) | Kept in the tree as history and future work, off the active path, and marked `Parked (v2)` |
 
 **Known bugs and open issues.** None of these blocks running the extension or reproducing the results.
 
@@ -53,7 +54,6 @@ Further documents: the full design and the reasons behind each choice are in [`d
 - **Class-level leakage in the difficulty labels (#279).** Module-difficulty labels use the whole presentation's class means, including later assessments. This is open and needs the owner's decision.
 - **Load window W = 3 is not validated (#185).** The validation code exists and is tested, but it has not been run on the raw StudentLife files.
 - **Hidden Canvas statistics (#201).** When a course hides score statistics, mastery for that module is unobserved and is predicted instead. How often this happens in real courses has not been measured.
-- **No recorded live calendar run yet (#212)**, as noted in the table above.
 
 The full list of limitations and findings is in [`docs/report/limitations.md`](docs/report/limitations.md).
 
@@ -161,9 +161,9 @@ git clone https://github.com/BrendenJones1/Bayesian-Study-Planner.git
 cd Bayesian-Study-Planner
 ```
 
-### 1. Install the released extension (v0.3.0)
+### 1. Install the released extension (v0.3.2)
 
-1. Download `bayesian-study-planner-v0.3.0.zip` from the [v0.3.0 release](https://github.com/BrendenJones1/Bayesian-Study-Planner/releases/tag/v0.3.0).
+1. Download `bayesian-study-planner-v0.3.2.zip` from the [v0.3.2 release](https://github.com/BrendenJones1/Bayesian-Study-Planner/releases/tag/v0.3.2).
 2. Unzip it into a new folder.
 3. Open `chrome://extensions` and turn on **Developer mode** (top right).
 4. Click **Load unpacked** and pick the unzipped folder.
@@ -237,7 +237,7 @@ To rebuild the learned tables themselves, see [Rebuild the CSVs and `cpts.json`]
 
 ### Testing criteria
 
-A feature counts as working when all of these hold. All of them hold on the v0.3.0 commit.
+A feature counts as working when all of these hold. All of them hold on the v0.3.2 commit.
 
 1. **Unit and integration tests pass.** That is every Vitest test in `extension/` and every pytest test in `priors/` and `eval/`. Lint (ESLint and ruff) and the production build also pass.
 2. **Inference parity.** The TypeScript inference reproduces pgmpy `VariableElimination` to within 1e-9 on every golden vector: 58 grade-network vectors (K = 3, 4 and 6, every Days left state, all six hours) and 108 stress-network vectors.
@@ -256,14 +256,14 @@ cd extension && npm ci && npm run lint && npm test && npm run build && cd ..
 pip install -r requirements-dev.txt -e priors -e eval && ruff check . && pytest -q
 ```
 
-Result on the v0.3.0 commit (December 13, 2026), from `scripts/ci-local.sh`: all steps passed.
+Result on the v0.3.2 commit (December 14, 2026), from `scripts/ci-local.sh`: all steps passed.
 
 | Suite | Result |
 | --- | --- |
 | Extension: ESLint, `tsc` and Vite build | Pass |
 | Extension: Vitest (56 test files) | 1,842 passed, 0 failed |
 | Python: ruff | Pass |
-| Python: pytest (`priors/`, `eval/`, `shared/tests/`) | 668 passed, 0 failed, 6 expected failures, 1 skipped |
+| Python: pytest (`priors/`, `eval/`, `shared/tests/`) | 629 passed, 0 failed, 6 expected failures, 1 skipped |
 
 - **The 6 expected failures** are marked `xfail` on purpose. Each records a behaviour the design hoped for that the model does not show at the λ presets 0.5 / 1 / 2. For example, the advanced student's plan does not change between easy and hard modules, and Wellbeing first does not give any persona fewer hours than Grades first. They are kept as tests so that a future table or preset change that fixes them is noticed. They are explained under [Discussion](#discussion).
 - **The 1 skip** is the held-out calibration plot, which needs `matplotlib`. The numbers it plots are still checked.
@@ -358,6 +358,11 @@ All results use simulated students or held-out public data; no real student's da
 3. **More study can lower P(final ≥ t), very slightly.** This happens in 11 of 729 grid cases, by at most 0.04 percentage points, always at a high target in the table's upper tail. The tables are observational: OULAD students who prepared more are not a random sample. The dip is therefore a property of who chose to prepare in those courses, not evidence that study hurts. Each upper-tail cell is also estimated from fewer rows, so sampling noise contributes.
 4. **The exam-standing table is worse than coursework alone on real exams.** Only 6 OULAD presentations have exam scores, all of one difficulty. So the table was learned from ordinary assessments standing in for exams, which fills all 27 parent combinations. That helps on the assessments it was trained on, but it costs accuracy on real exams (Brier +0.016). This is a bias-variance trade: the proxy rows give more data but measure a different thing.
 5. **Part of the difficulty effect is built in.** A hard module lowers predicted mastery partly because the module's difficulty label and its outcome rank come from the same class's scores. That is a class-level form of leakage. Rebuilding the labels from earlier class means only is open (#279).
+
+**Scope changes.**
+
+- **On-device quizzes (v1 idea) were dropped from scope.** The v1 design generated practice quizzes on the device (Chrome's Prompt API, with a WebLLM fallback) and used the answers to measure mastery. Mastery is now observed from graded Canvas work instead. As a future addition, quizzes would measure mastery for modules that have nothing graded yet, which today are predicted rather than observed, and they would do it without any data leaving the browser.
+- **The personal offset (v2 idea) was dropped after instructor feedback to keep the model simpler.** v2 learned a per-student offset from how the student's past grades compared with the population model's predictions, and shifted exam standing by it. The code is kept in the tree as `Parked (v2)`, with its tests. As a future addition it would let the plan adapt to a student who consistently scores above or below students like them with the same evidence, which the population tables alone cannot capture.
 
 **How the results could be improved.**
 
@@ -477,11 +482,12 @@ python -m bsp_priors.publish --out site/cpts.json
 
 | Version | Date | What changed |
 | --- | --- | --- |
+| [v0.3.2](https://github.com/BrendenJones1/Bayesian-Study-Planner/releases/tag/v0.3.2) | Dec 14, 2026 | Final release. Repository clean-up: the empty v1 `quiz/` folder and the issue-plan scripts (`github-setup/`) are removed, and the docs are corrected (file tree, the parked v2 rebuild command). The live Google Calendar path is confirmed working (#212). No model or interface changes |
 | [v0.3.0](https://github.com/BrendenJones1/Bayesian-Study-Planner/releases/tag/v0.3.0) | Dec 13, 2026 | Redesigned interface: Today, Timer, Courses and Settings tabs, a day strip of hour blocks, a full-tab Insights view, and a System / Light / Dark theme. λ presets lowered to 0.5 / 1 / 2 (#286). Fixed extension ID and configured OAuth client for Google Calendar Connect (#285) |
 | [v0.2.0](https://github.com/BrendenJones1/Bayesian-Study-Planner/releases/tag/v0.2.0) | Dec 2, 2026 | First release of the v3 model: two networks, six actions, exact DP, `.ics` export |
 | [v0.1.2](https://github.com/BrendenJones1/Bayesian-Study-Planner/releases/tag/v0.1.2) and earlier | Nov 2026 | v2-era MVP releases |
 
-To cut a release, merge the version bump to `main` and push a tag such as `v0.3.0`. The `release.yml` workflow then runs the tests, builds `extension/dist`, and attaches the zip to a GitHub release. The steps are in [`docs/release.md`](docs/release.md).
+To cut a release, merge the version bump to `main` and push a tag such as `v0.3.2`. The `release.yml` workflow then runs the tests, builds `extension/dist`, and attaches the zip to a GitHub release. The steps are in [`docs/release.md`](docs/release.md).
 
 ## Data attribution
 
@@ -491,3 +497,7 @@ To cut a release, merge the version bump to `main` and push a tag such as `v0.3.
 - Typeface: Atkinson Hyperlegible Next, Braille Institute of America, SIL Open Font License 1.1. The font files are bundled into the extension from `@fontsource-variable/atkinson-hyperlegible-next`; nothing is fetched at run time.
 
 See [`docs/data-licences.md`](docs/data-licences.md) for the licence status of each source.
+
+## AI usage
+
+Claude (Anthropic), through Claude Code, was used throughout this project: system design, the Bayesian network and decision-layer design, coding and implementation of the extension and the Python packages, tests, the evaluation, documentation and this README, and project management (the GitHub issue plans and pull-request reviews). The project owner set the requirements, made the design decisions recorded in the issues, reviewed the work, and ran the checks that need a real browser and Google account.
