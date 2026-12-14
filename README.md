@@ -4,7 +4,7 @@ A local-first Chrome extension for UBC Canvas that decides how many hours to stu
 
 The network tables are learned by counting, with Laplace smoothing, from three public datasets: OULAD, StudentLife and UBC Grades. The student's own Canvas data is the evidence. The same model also runs in Python on simulated students. That version is used for the demonstration, the evaluation and the reported results.
 
-**Latest release: [v0.3.1](https://github.com/BrendenJones1/Bayesian-Study-Planner/releases/tag/v0.3.1)**, the final release: v0.3.0's redesigned interface shown below, with the repository cleaned up. Download `bayesian-study-planner-v0.3.1.zip` from the release page; installation steps are under [Install](#install).
+**Latest release: [v0.3.2](https://github.com/BrendenJones1/Bayesian-Study-Planner/releases/tag/v0.3.2)**, the final release: v0.3.0's redesigned interface shown below, with the repository cleaned up. Download `bayesian-study-planner-v0.3.2.zip` from the release page; installation steps are under [Install](#install).
 
 | Today (light) | Today (dark) | Courses | Timer |
 | --- | --- | --- | --- |
@@ -35,7 +35,7 @@ Further documents: the full design and the reasons behind each choice are in [`d
 
 ## Project status
 
-**Complete and released (v0.3.1, December 14, 2026; final release).** The v3 model, planner, extension and Python demo all work, and all tests pass (see [Testing](#testing)). This is the version the popup and the nightly job run.
+**Complete and released (v0.3.2, December 14, 2026; final release).** The v3 model, planner, extension and Python demo all work, and all tests pass (see [Testing](#testing)). This is the version the popup and the nightly job run.
 
 | Area | Status |
 | --- | --- |
@@ -161,9 +161,9 @@ git clone https://github.com/BrendenJones1/Bayesian-Study-Planner.git
 cd Bayesian-Study-Planner
 ```
 
-### 1. Install the released extension (v0.3.1)
+### 1. Install the released extension (v0.3.2)
 
-1. Download `bayesian-study-planner-v0.3.1.zip` from the [v0.3.1 release](https://github.com/BrendenJones1/Bayesian-Study-Planner/releases/tag/v0.3.1).
+1. Download `bayesian-study-planner-v0.3.2.zip` from the [v0.3.2 release](https://github.com/BrendenJones1/Bayesian-Study-Planner/releases/tag/v0.3.2).
 2. Unzip it into a new folder.
 3. Open `chrome://extensions` and turn on **Developer mode** (top right).
 4. Click **Load unpacked** and pick the unzipped folder.
@@ -237,7 +237,7 @@ To rebuild the learned tables themselves, see [Rebuild the CSVs and `cpts.json`]
 
 ### Testing criteria
 
-A feature counts as working when all of these hold. All of them hold on the v0.3.1 commit.
+A feature counts as working when all of these hold. All of them hold on the v0.3.2 commit.
 
 1. **Unit and integration tests pass.** That is every Vitest test in `extension/` and every pytest test in `priors/` and `eval/`. Lint (ESLint and ruff) and the production build also pass.
 2. **Inference parity.** The TypeScript inference reproduces pgmpy `VariableElimination` to within 1e-9 on every golden vector: 58 grade-network vectors (K = 3, 4 and 6, every Days left state, all six hours) and 108 stress-network vectors.
@@ -256,14 +256,14 @@ cd extension && npm ci && npm run lint && npm test && npm run build && cd ..
 pip install -r requirements-dev.txt -e priors -e eval && ruff check . && pytest -q
 ```
 
-Result on the v0.3.1 commit (December 14, 2026), from `scripts/ci-local.sh`: all steps passed.
+Result on the v0.3.2 commit (December 14, 2026), from `scripts/ci-local.sh`: all steps passed.
 
 | Suite | Result |
 | --- | --- |
 | Extension: ESLint, `tsc` and Vite build | Pass |
 | Extension: Vitest (56 test files) | 1,842 passed, 0 failed |
 | Python: ruff | Pass |
-| Python: pytest (`priors/`, `eval/`, `shared/tests/`) | 668 passed, 0 failed, 6 expected failures, 1 skipped |
+| Python: pytest (`priors/`, `eval/`, `shared/tests/`) | 629 passed, 0 failed, 6 expected failures, 1 skipped |
 
 - **The 6 expected failures** are marked `xfail` on purpose. Each records a behaviour the design hoped for that the model does not show at the λ presets 0.5 / 1 / 2. For example, the advanced student's plan does not change between easy and hard modules, and Wellbeing first does not give any persona fewer hours than Grades first. They are kept as tests so that a future table or preset change that fixes them is noticed. They are explained under [Discussion](#discussion).
 - **The 1 skip** is the held-out calibration plot, which needs `matplotlib`. The numbers it plots are still checked.
@@ -410,9 +410,6 @@ Bayesian-Study-Planner/
 │   │                           demonstration, limitations, CPT appendix
 │   ├── screenshots/            v0.3.0 screenshots used in this README
 │   └── release.md              how a release is cut
-├── github-setup/               issue plans (issues-v2.yaml, issues-v3.yaml) and create_issues.py
-├── mockups/                    the Daylight mockups chosen for the v0.3.0 redesign, and Insights as built
-├── video/                      presentation video: script and Manim animation source (renders not committed)
 ├── scripts/ci-local.sh         runs exactly what CI runs
 └── .github/workflows/          CI, tagged release build, review automation
 ```
@@ -485,12 +482,12 @@ python -m bsp_priors.publish --out site/cpts.json
 
 | Version | Date | What changed |
 | --- | --- | --- |
-| [v0.3.1](https://github.com/BrendenJones1/Bayesian-Study-Planner/releases/tag/v0.3.1) | Dec 14, 2026 | Final release. Repository clean-up: the design mockups behind the redesign and the presentation video's script and animation source are committed, the empty v1 `quiz/` folder is removed, and the docs are corrected (file tree, issue plans, the parked v2 rebuild command). The live Google Calendar path is confirmed working (#212). No model or interface changes |
+| [v0.3.2](https://github.com/BrendenJones1/Bayesian-Study-Planner/releases/tag/v0.3.2) | Dec 14, 2026 | Final release. Repository clean-up: the empty v1 `quiz/` folder and the issue-plan scripts (`github-setup/`) are removed, and the docs are corrected (file tree, the parked v2 rebuild command). The live Google Calendar path is confirmed working (#212). No model or interface changes |
 | [v0.3.0](https://github.com/BrendenJones1/Bayesian-Study-Planner/releases/tag/v0.3.0) | Dec 13, 2026 | Redesigned interface: Today, Timer, Courses and Settings tabs, a day strip of hour blocks, a full-tab Insights view, and a System / Light / Dark theme. λ presets lowered to 0.5 / 1 / 2 (#286). Fixed extension ID and configured OAuth client for Google Calendar Connect (#285) |
 | [v0.2.0](https://github.com/BrendenJones1/Bayesian-Study-Planner/releases/tag/v0.2.0) | Dec 2, 2026 | First release of the v3 model: two networks, six actions, exact DP, `.ics` export |
 | [v0.1.2](https://github.com/BrendenJones1/Bayesian-Study-Planner/releases/tag/v0.1.2) and earlier | Nov 2026 | v2-era MVP releases |
 
-To cut a release, merge the version bump to `main` and push a tag such as `v0.3.1`. The `release.yml` workflow then runs the tests, builds `extension/dist`, and attaches the zip to a GitHub release. The steps are in [`docs/release.md`](docs/release.md).
+To cut a release, merge the version bump to `main` and push a tag such as `v0.3.2`. The `release.yml` workflow then runs the tests, builds `extension/dist`, and attaches the zip to a GitHub release. The steps are in [`docs/release.md`](docs/release.md).
 
 ## Data attribution
 

@@ -1,5 +1,7 @@
 # Setup walkthrough: backlog, CI/CD, coding agent and reviewer agent
 
+*Note (v0.3.2): the `github-setup/` folder (the issue plans and `create_issues.py`) was removed from the tree, and the Claude nightly workflow is disabled. Read the files with `git show 8a26a6a:github-setup/<file>`.*
+
 About 45 minutes, for an existing GitHub repo. Everything runs on GitHub's
 servers: **your computer does not need to stay on.** You only need it once
 tonight to create a token and run one script.
