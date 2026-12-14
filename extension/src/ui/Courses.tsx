@@ -21,8 +21,10 @@ export function Courses({
   const today = localDay(now.toISOString());
   const last = localDay(new Date(now.getTime() + 14 * DAY).toISOString());
   const sorted = [...courses].sort((a, b) => a.course_code.localeCompare(b.course_code));
+  if (!sorted.length) return null;
   return (
-    <>
+    <section className="course-list">
+      <h2>Grades and exams</h2>
       {sorted.map((c) => {
         const rows = gradeRows(c, submissions, now);
         const counted = rows.filter((r) => !r.reason).length;
@@ -40,6 +42,6 @@ export function Courses({
           </details>
         );
       })}
-    </>
+    </section>
   );
 }

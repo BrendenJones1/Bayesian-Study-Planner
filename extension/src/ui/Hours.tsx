@@ -33,26 +33,33 @@ export function Hours({ availability, onSave }: { availability: Availability; on
   return (
     <form id="study-hours" onSubmit={submit}>
       <h2>Study hours</h2>
-      {DAYS.map((name, d) => (
-        <label key={name}>
-          {name}{" "}
-          <input type="number" step="any" aria-label={name} value={vals[d]} onChange={(e) => setVals(vals.map((v, i) => (i === d ? e.target.value : v)))} />
-        </label>
-      ))}
-      <label>
-        Study window starts{" "}
-        <input type="time" aria-label="Study window start" value={win[0]} onChange={(e) => setWin([e.target.value, win[1]])} />
-      </label>
-      <label>
-        Study window ends{" "}
-        <input type="time" aria-label="Study window end" value={win[1]} onChange={(e) => setWin([win[0], e.target.value])} />
-      </label>
-      <label>
-        Daily maximum (hours){" "}
-        <input type="number" step="any" aria-label="Daily maximum" value={cap} onChange={(e) => setCap(e.target.value)} />
-      </label>
-      {error && <p role="alert">{error}</p>}
-      <button type="submit">Save hours</button>
+      <div className="stack">
+        <p className="hint">Hours you can study on each day of the week. The plan never goes over them.</p>
+        <div className="week">
+          {DAYS.map((name, d) => (
+            <label key={name}>
+              {name.slice(0, 3)}
+              <input type="number" step="any" placeholder="0" aria-label={name} value={vals[d]} onChange={(e) => setVals(vals.map((v, i) => (i === d ? e.target.value : v)))} />
+            </label>
+          ))}
+        </div>
+        <div className="hours-row">
+          <label>
+            Study window starts
+            <input type="time" aria-label="Study window start" value={win[0]} onChange={(e) => setWin([e.target.value, win[1]])} />
+          </label>
+          <label>
+            Study window ends
+            <input type="time" aria-label="Study window end" value={win[1]} onChange={(e) => setWin([win[0], e.target.value])} />
+          </label>
+          <label>
+            Daily maximum (hours)
+            <input type="number" step="any" aria-label="Daily maximum" value={cap} onChange={(e) => setCap(e.target.value)} />
+          </label>
+        </div>
+        {error && <p role="alert">{error}</p>}
+        <button type="submit" className="primary wide">Save hours</button>
+      </div>
     </form>
   );
 }

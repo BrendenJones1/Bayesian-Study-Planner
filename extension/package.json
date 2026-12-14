@@ -15,6 +15,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.0.0",
+    "@fontsource-variable/atkinson-hyperlegible-next": "^5.3.0",
     "@testing-library/react": "^16.3.3",
     "@types/chrome": "^0.0.270",
     "@types/node": "^22.0.0",

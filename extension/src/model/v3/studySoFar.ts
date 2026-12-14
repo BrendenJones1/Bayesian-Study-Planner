@@ -63,6 +63,20 @@ export interface StudySoFarEvidence {
 }
 
 /**
+ * One day's share of the spacing count, per local day in [periodStart, today]: min(1, minutes that day / 30), the
+ * minutes of all sessions starting on the day added up before the cap. Days with no session are absent.
+ */
+export function spacingByDay(sessions: StudySoFarInput["sessions"], periodStart: string, now: Date, tz?: string): Map<string, number> {
+  const today = localDay(now.toISOString(), tz);
+  const minutesByDay = new Map<string, number>();
+  for (const s of sessions) {
+    const d = localDay(s.started_at, tz);
+    if (d >= periodStart && d <= today) minutesByDay.set(d, (minutesByDay.get(d) ?? 0) + s.active_minutes);
+  }
+  return new Map([...minutesByDay].map(([d, m]) => [d, Math.min(1, m / FULL_DAY_MINUTES)]));
+}
+
+/**
  * The spacing count: the sum over local days in [periodStart, today] of min(1, minutes that day / 30), where the
  * minutes of all sessions starting on a day add up before the cap. `perWeek` divides it by weeks elapsed: the days
  * counted (periodStart and today both included, the same days the count covers) over 7, but at least one week.
@@ -74,13 +88,8 @@ export function spacingPerWeek(
   tz?: string,
 ): { count: number; weeks: number; perWeek: number } {
   const today = localDay(now.toISOString(), tz);
-  const minutesByDay = new Map<string, number>();
-  for (const s of sessions) {
-    const d = localDay(s.started_at, tz);
-    if (d >= periodStart && d <= today) minutesByDay.set(d, (minutesByDay.get(d) ?? 0) + s.active_minutes);
-  }
   let count = 0;
-  for (const m of minutesByDay.values()) count += Math.min(1, m / FULL_DAY_MINUTES);
+  for (const c of spacingByDay(sessions, periodStart, now, tz).values()) count += c;
   const weeks = Math.max(1, ((Date.parse(today) - Date.parse(periodStart)) / DAY + 1) / WEEK_DAYS);
   return { count, weeks, perWeek: count / weeks };
 }

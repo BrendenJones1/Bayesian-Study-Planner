@@ -19,12 +19,13 @@ export function Undated({
   return (
     <section id="undated">
       <h2>Missing due dates</h2>
-      <ul>
+      <p className="hint">These have no date in Canvas. An exam is planned only once it has one.</p>
+      <ul className="undated">
         {rows.map(({ course, item }) => {
           const key = `${course.canvas_course_id}:${item.item_id}`;
           return (
             <li key={key}>
-              {course.course_code}: {item.name}{" "}
+              <span>{course.course_code}: {item.name}</span>
               <input
                 type="date"
                 aria-label={`Due date for ${item.name}`}

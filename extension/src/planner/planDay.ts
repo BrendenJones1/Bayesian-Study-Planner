@@ -24,7 +24,7 @@ import { checkExamModules, MIN_MODULES } from "../model/v3/examModules";
 import { LAMBDA_PRESETS } from "../model/v3/constants";
 import { wholeDaysBetween } from "../model/v3/daysLeft";
 import { buildGradeQuery, buildStressEvidence, type Level3, type StressTap } from "../model/v3/evidence";
-import { expectedStressNext, pFinalAtLeast } from "../model/v3/infer";
+import { expectedStressNext, pFinalAtLeast, type GradeQuery } from "../model/v3/infer";
 import type { CptsV3File } from "../model/v3/loadCpts";
 import { ACTIONS, euTable, solveDp, type EuRow, type Plan } from "./dp";
 
@@ -70,6 +70,8 @@ export interface CoursePlan {
   done: number;
   /** Set when bounds settled the target before inference. */
   bound: Bound | null;
+  /** The grade query the rows were computed from; null for a bounded course or one with no rows. For views that read more of the same posterior (planner/insights.ts). */
+  query: GradeQuery | null;
   /** From the evidence builder, in plain words. */
   notes: string[];
 }
@@ -81,6 +83,8 @@ export interface DayPlan {
   unconfirmed: CourseCache[];
   /** The DP plan over the courses with rows (hours in that order); null when no course has rows. */
   plan: Plan | null;
+  /** The day's stress curve, E[stress next | total hours = h] for h = 0 up to the most hours the solve could use; null when no course has rows. */
+  stress: number[] | null;
   /** The whole-hour budget the plan used. */
   H: number;
   source: BudgetSource;
@@ -145,7 +149,7 @@ export function planDay(input: DayInput): DayPlan {
         ...(exam.added_by_you ? [`You added this exam: under Courses, choose Edit next to it and tick at least ${MIN_MODULES} covered modules.`] : []),
       ];
     const done = Math.min(MAX_HOURS, Math.max(0, Math.floor(input.done?.[id] ?? 0)));
-    const cp: CoursePlan = { course, exam, daysToExam: days, target, rows: null, hours: 0, done, bound, notes };
+    const cp: CoursePlan = { course, exam, daysToExam: days, target, rows: null, hours: 0, done, bound, query, notes };
     courses.push(cp);
     // Bounds first (5g): a settled course is never queried.
     const row = bound ? ACTIONS.map(() => bound.p) : query ? ACTIONS.map((h) => pFinalAtLeast(cpts, query, h, target)) : null;
@@ -153,7 +157,7 @@ export function planDay(input: DayInput): DayPlan {
     p.push(row);
     solved.push(cp);
   }
-  if (!solved.length) return { courses, unconfirmed, plan: null, H, source: input.budget.source, lambda };
+  if (!solved.length) return { courses, unconfirmed, plan: null, stress: null, H, source: input.budget.source, lambda };
 
   const fixed = solved.map((c) => c.bound !== null);
   const lo = solved.map((c) => c.done);
@@ -169,5 +173,5 @@ export function planDay(input: DayInput): DayPlan {
     c.rows = table[i];
     c.hours = plan.hours[i];
   });
-  return { courses, unconfirmed, plan, H, source: input.budget.source, lambda };
+  return { courses, unconfirmed, plan, stress: s, H, source: input.budget.source, lambda };
 }

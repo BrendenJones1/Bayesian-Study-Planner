@@ -248,7 +248,7 @@ describe("issue 206 criteria: the v3 EU table and today's plan", () => {
     };
     check();
     // Still six after a preset and a target change.
-    fireEvent.change(screen.getByLabelText("Preset"), { target: { value: "grades" } });
+    fireEvent.click(screen.getByRole("radio", { name: "Grades first" }));
     check();
     fireEvent.change(screen.getByLabelText("Target for MATH_O 100 001 2026W1"), { target: { value: "80" } });
     check();
@@ -366,7 +366,7 @@ describe("popup: tonight's plan", () => {
     const wellbeing = expected([math], 6, LAMBDA_PRESETS.wellbeing).plan.hours;
     expect(grades).not.toEqual(wellbeing); // the fixture is chosen so the presets disagree
     expect(planned(code)).toEqual(grades);
-    fireEvent.change(screen.getByLabelText("Preset"), { target: { value: "wellbeing" } });
+    fireEvent.click(screen.getByRole("radio", { name: "Wellbeing first" }));
     expect(planned(code)).toEqual(wellbeing);
   });
 

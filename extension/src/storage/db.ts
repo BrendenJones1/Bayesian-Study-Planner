@@ -103,6 +103,8 @@ export interface Settings {
   ticked?: Record<number, boolean>;
   /** Set when the student clicks Connect and Google returns a token; the nightly job asks Chrome for a token only then. */
   calendar_connected?: boolean;
+  /** The popup's colours: forced light or dark; absent or "system" follows the device. */
+  theme?: "system" | "light" | "dark";
 }
 
 /** One course in a stored plan run: the hours planned and its six-row EU table (null when no query could be built). */
